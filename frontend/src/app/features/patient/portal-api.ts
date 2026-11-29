@@ -1,9 +1,21 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
+import { AppointmentType } from '../../shared/appointments/appointment-api';
 import { SessionStatus } from '../../shared/clinical/session-labels';
 import { ConsentType, PatientConsentView } from '../../shared/legal/legal-api';
 import { TreatmentStatus } from '../../shared/clinical/treatment-labels';
+
+/** An upcoming appointment of the authenticated patient (GET /api/portal/appointments, MEJ-07). */
+export interface PortalAppointment {
+  /** yyyy-MM-dd */
+  date: string;
+  /** HH:mm, Quito */
+  start: string;
+  end: string;
+  type: AppointmentType;
+  physiotherapistName: string | null;
+}
 
 /** A treatment of the authenticated patient (GET /api/portal/treatments, HU-12). */
 export interface PortalTreatment {
@@ -99,6 +111,11 @@ export class PortalApi {
   /** MEJ-06: only EMAIL_COMMUNICATIONS; the consent to process the data is revoked at the reception. */
   revokeConsent(type: ConsentType): Observable<PatientConsentView[]> {
     return this.http.post<PatientConsentView[]>(`/api/portal/consents/${type}/revocation`, null);
+  }
+
+  /** "Mis próximas citas" (MEJ-07): the scheduled appointments that have not ended, the nearest first. */
+  appointments(): Observable<PortalAppointment[]> {
+    return this.http.get<PortalAppointment[]>('/api/portal/appointments');
   }
 
   /** The active treatment first, then the others from the most recent to the oldest. */

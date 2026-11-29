@@ -46,6 +46,19 @@ public final class TestStaff {
                 userId);
     }
 
+    /**
+     * An active physiotherapist account with its staff record, inserted with SQL and without audit entries, for tests
+     * that only need it to exist (MEJ-07: the database constraints of the agenda); returns the staff record's id.
+     */
+    public static Long insertPhysiotherapist(JdbcTemplate jdbc) {
+        String email = "fisio-" + java.util.UUID.randomUUID() + "@rehabelite.test";
+        Long userId = jdbc.queryForObject("""
+                INSERT INTO users (email, password_hash, full_name, role, email_verified_at)
+                VALUES (?, 'not-a-real-hash', 'Fisio Prueba', 'PHYSIOTHERAPIST', now()) RETURNING id""", Long.class,
+                email);
+        return insertRecord(jdbc, userId, "Fisio", "Prueba " + userId);
+    }
+
     /** Slots of a schedule, inserted with SQL; each slot is "day start end" with the ISO day, e.g. "1 08:00 12:00". */
     public static void insertSlots(JdbcTemplate jdbc, Long staffId, String... slots) {
         for (String slot : slots) {

@@ -113,7 +113,7 @@ class PatientDirectoryService implements PatientDirectory {
         return new PatientProfile(patient.getId(), patient.getNationalId(), patient.getMedicalRecordNumber(),
                 patient.getFirstName(), patient.getLastName(), patient.getBirthDate(), patient.getSex().name(),
                 patient.getPhone(), patient.getEmail(), address.formatted(), address.complete(),
-                patient.getOccupation(), patient.getEducationLevel(), patient.isHasHealthInsurance(),
+                patient.getOccupation(), patient.getEducationLevel(), patient.getHasHealthInsurance(),
                 patient.getAdmissionDate());
     }
 

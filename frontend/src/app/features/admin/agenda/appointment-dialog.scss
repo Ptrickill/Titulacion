@@ -1,0 +1,53 @@
+@use '../../../shared/ui/dialog';
+
+mat-dialog-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.moving {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--re-text);
+  font-size: 13px;
+  background: var(--re-field);
+  border-radius: var(--re-radius-sm);
+
+  mat-icon {
+    flex-shrink: 0;
+    color: var(--re-text-teal);
+  }
+}
+
+.fixed {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+
+  .label {
+    color: var(--re-text-muted);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .value {
+    color: var(--re-text);
+    font-weight: 600;
+  }
+}
+
+.option-name {
+  display: block;
+  font-weight: 600;
+}
+
+.option-meta {
+  display: block;
+  color: var(--re-text-muted);
+  font-size: 12px;
+}

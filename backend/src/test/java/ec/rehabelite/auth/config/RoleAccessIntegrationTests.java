@@ -6,6 +6,7 @@ import static ec.rehabelite.auth.Role.PATIENT;
 import static ec.rehabelite.auth.Role.PHYSIOTHERAPIST;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -90,6 +91,10 @@ class RoleAccessIntegrationTests extends AbstractIntegrationTest {
             new Area("/api/patients/12/clinical-record/export.json", "patients", 12L, PHYSIOTHERAPIST),
             new Area("/api/patients/12/clinical-record/export.pdf", "patients", 12L, PHYSIOTHERAPIST),
             new Area("/api/data-requests/erasures", "data-requests", null, OPERATIONS_DIRECTOR),
+            // MEJ-07: the reception's agenda, "Mi agenda" of the physiotherapist and the patient's upcoming appointments
+            new Area("/api/appointments/agenda", "appointments", null, ADMINISTRATOR),
+            new Area("/api/physio/appointments", "physio", null, PHYSIOTHERAPIST),
+            new Area("/api/portal/appointments", "portal", null, PATIENT),
             new Area("/api/portal/consents", "portal", null, PATIENT),
             new Area("/api/icd10-diagnoses", "icd10-diagnoses", null, PHYSIOTHERAPIST),
             new Area("/api/physio/patients", "physio", null, PHYSIOTHERAPIST),
@@ -297,6 +302,45 @@ class RoleAccessIntegrationTests extends AbstractIntegrationTest {
                 switch (role) {
                     case OPERATIONS_DIRECTOR -> new Object[] {};
                     case ADMINISTRATOR, PHYSIOTHERAPIST, PATIENT -> new Object[] {"staff", "operations/treatments"};
+                });
+    }
+
+    /**
+     * MEJ-07: the reception books and reschedules; the status change is open to the reception (cancel) and the
+     * physiotherapist (attendance), and AppointmentService decides who sets each status.
+     */
+    @ParameterizedTest(name = "agenda: reserva y estado → {0}")
+    @MethodSource("roles")
+    void theReceptionBooksAndTheStatusChangeIsSharedWithThePhysiotherapist(Role role) throws Exception {
+        User user = createUser(role);
+        String token = tokenService.issue(user, Instant.now()).token();
+
+        var book = mockMvc.perform(post("/api/appointments").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content("{}"));
+        var reschedule = mockMvc.perform(put("/api/appointments/5")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content("{}"));
+        var statusChange = mockMvc.perform(patch("/api/appointments/5/status")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content("{}"));
+
+        if (role == ADMINISTRATOR) {
+            book.andExpect(status().isBadRequest());
+            reschedule.andExpect(status().isBadRequest());
+        } else {
+            book.andExpect(status().isForbidden());
+            reschedule.andExpect(status().isForbidden());
+        }
+        if (role == ADMINISTRATOR || role == PHYSIOTHERAPIST) {
+            statusChange.andExpect(status().isBadRequest());
+        } else {
+            statusChange.andExpect(status().isForbidden());
+        }
+        assertThat(accessDeniedEntries(user)).extracting(entry -> entry.get("entity_type")).containsExactlyInAnyOrder(
+                switch (role) {
+                    case ADMINISTRATOR -> new Object[] {};
+                    case PHYSIOTHERAPIST -> new Object[] {"appointments", "appointments"};
+                    case OPERATIONS_DIRECTOR, PATIENT -> new Object[] {"appointments", "appointments", "appointments"};
                 });
     }
 

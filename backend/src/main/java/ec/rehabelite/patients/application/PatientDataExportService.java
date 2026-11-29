@@ -57,10 +57,13 @@ public class PatientDataExportService {
 
     }
 
-    /** Admission, personal and contact data; email, phone and address are null after an accepted erasure. */
+    /**
+     * Admission, personal and contact data; email, phone, address, occupation, education level, insurance, ethnic
+     * self-identification and religion are null after an accepted erasure.
+     */
     public record PersonalDataExport(Long id, String nationalId, String medicalRecordNumber, String firstName,
             String lastName, LocalDate birthDate, String sex, String phone, String email, String address,
-            String occupation, String educationLevel, boolean hasHealthInsurance, String ethnicSelfIdentification,
+            String occupation, String educationLevel, Boolean hasHealthInsurance, String ethnicSelfIdentification,
             String religion, LocalDate admissionDate, Instant registeredAt, Instant blockedAt) {
     }
 
@@ -89,7 +92,7 @@ public class PatientDataExportService {
         PersonalDataExport personal = new PersonalDataExport(patient.getId(), patient.getNationalId(),
                 patient.getMedicalRecordNumber(), patient.getFirstName(), patient.getLastName(), patient.getBirthDate(),
                 patient.getSex().name(), patient.getPhone(), patient.getEmail(), address.isEmpty() ? null : address,
-                patient.getOccupation(), patient.getEducationLevel(), patient.isHasHealthInsurance(),
+                patient.getOccupation(), patient.getEducationLevel(), patient.getHasHealthInsurance(),
                 patient.getEthnicSelfIdentification(), patient.getReligion(), patient.getAdmissionDate(),
                 patient.getCreatedAt(), patient.getBlockedAt());
         PortalAccountExport account = accounts.summary(patient.getPortalUserId())

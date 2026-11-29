@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import ec.rehabelite.AbstractIntegrationTest;
+import ec.rehabelite.shared.crypto.EncryptClinicalTextMigration;
 import java.util.HashMap;
 import java.util.Map;
 import javax.sql.DataSource;
@@ -16,10 +17,12 @@ import org.flywaydb.core.api.configuration.FluentConfiguration;
 import org.flywaydb.core.api.exception.FlywayValidateException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
@@ -67,6 +70,12 @@ class DevSeedIntegrationTests {
     @Autowired
     private DevSeedPasswordInitializer initializer;
 
+    @Autowired
+    private ApplicationContext applicationContext;
+
+    @Autowired
+    private EncryptClinicalTextMigration encryptClinicalText;
+
     @Test
     void flywayAppliesTheSeedAsARepeatableMigration() {
         assertThat(jdbc.queryForObject("""
@@ -74,11 +83,15 @@ class DevSeedIntegrationTests {
                 WHERE script = 'R__dev_seed.sql' AND version IS NULL AND success""", Integer.class)).isEqualTo(1);
     }
 
-    /** A database seeded once must still start without the dev profile (seed script not on the locations). */
+    /**
+     * A database seeded once must still start without the dev profile (seed script not on the locations). V11 is a
+     * Java migration, registered as the application does (MEJ-06); since V12 it is no longer the latest, so it cannot
+     * pass as a "future" one.
+     */
     @Test
     void aSeededDatabaseValidatesWithoutTheDevProfile() {
         FluentConfiguration withoutDev = Flyway.configure().dataSource(dataSource)
-                .locations("classpath:db/migration");
+                .locations("classpath:db/migration").javaMigrations(encryptClinicalText);
 
         assertThatThrownBy(() -> withoutDev.load().validate()).isInstanceOf(FlywayValidateException.class);
         assertThatCode(() -> withoutDev.ignoreMigrationPatterns("*:future", "repeatable:missing").load().validate())
@@ -169,6 +182,33 @@ class DevSeedIntegrationTests {
         assertThat(jdbc.queryForObject(
                 "SELECT password_hash FROM users WHERE email = 'fisio.cevallos@dev-seed.rehabelite.test'",
                 String.class)).isEqualTo(hash);
+    }
+
+    /**
+     * MEJ-07 (D33): the current clinic week has appointments of the seed physiotherapists, each one inside a slot of
+     * its schedule, none for the patient without consent, and starting again on the same week adds none.
+     */
+    @Test
+    void seedsAppointmentsOfTheCurrentWeekInsideTheSchedules() throws Exception {
+        Integer appointments = jdbc.queryForObject("SELECT count(*) FROM appointments", Integer.class);
+        assertThat(appointments).isPositive();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM appointments a
+                WHERE NOT EXISTS (SELECT 1 FROM staff_schedule_slots s
+                                  WHERE s.staff_record_id = a.staff_record_id
+                                    AND s.day_of_week = EXTRACT(ISODOW FROM a.appointment_date)
+                                    AND s.start_time <= a.start_time AND s.end_time >= a.end_time)""",
+                Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM appointments a JOIN patients p ON p.id = a.patient_id
+                WHERE p.national_id = '3050000151'""", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM appointments WHERE appointment_type = 'INITIAL_ASSESSMENT'""", Integer.class))
+                .isPositive();
+
+        applicationContext.getBean("devSeedAppointmentsInitializer", ApplicationRunner.class).run(null);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM appointments", Integer.class)).isEqualTo(appointments);
     }
 
     /** Slots, clinical records, treatments, responsible assignments and status changes (MEJ-04). */

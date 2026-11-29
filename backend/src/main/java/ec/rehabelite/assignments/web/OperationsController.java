@@ -48,13 +48,15 @@ class OperationsController {
     @GetMapping("/schedules")
     @Operation(summary = "Tablero semanal de horarios",
             description = "Todos los fisioterapeutas, activos o no, ordenados por apellidos y nombres, con sus franjas "
-                    + "de lunes a sábado y su carga (tratamientos activos de los que son responsables vigentes), y la "
-                    + "jornada de la clínica. No se audita: no lleva datos clínicos.")
+                    + "de lunes a sábado, su carga (tratamientos activos de los que son responsables vigentes) y sus "
+                    + "citas de la semana actual sin contar las canceladas (weekAppointments, MEJ-07), y la jornada de "
+                    + "la clínica. No se audita: no lleva datos clínicos.")
     @ApiResponse(responseCode = "200", description = "Tablero de horarios")
     ScheduleBoardResponse schedules() {
         AppProperties.Clinic clinic = properties.clinic();
-        return new ScheduleBoardResponse(clinic.openingTime(), clinic.closingTime(),
-                assignmentService.board().stream().map(BoardPhysiotherapistResponse::of).toList());
+        AssignmentService.Board board = assignmentService.board();
+        return new ScheduleBoardResponse(clinic.openingTime(), clinic.closingTime(), board.weekStart(),
+                board.weekEnd(), board.rows().stream().map(BoardPhysiotherapistResponse::of).toList());
     }
 
     @GetMapping("/availability")

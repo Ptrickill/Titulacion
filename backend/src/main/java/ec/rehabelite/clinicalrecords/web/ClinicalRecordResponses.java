@@ -108,7 +108,8 @@ final class ClinicalRecordResponses {
             @Schema(description = "Si la dirección tiene parroquia, cantón, provincia y calles") boolean addressComplete,
             String occupation,
             String educationLevel,
-            @Schema(description = "¿Tiene seguro de salud?") boolean hasHealthInsurance,
+            @Schema(description = "¿Tiene seguro de salud?; null si se borró por una solicitud de eliminación")
+            Boolean hasHealthInsurance,
             LocalDate admissionDate) {
 
         @Override

@@ -36,10 +36,11 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 class OperationsPerformanceIntegrationTests extends AbstractIntegrationTest {
 
     /**
-     * Token check, physiotherapist accounts, their staff records, their slots, the active accounts and the loads.
+     * Token check, physiotherapist accounts, their staff records, their slots, the active accounts, the loads and,
+     * since MEJ-07, the appointments of the week of each physiotherapist (one GROUP BY).
      */
-    private static final long BOARD_STATEMENTS = 6;
-    /** The same as the board: the range is checked in memory. */
+    private static final long BOARD_STATEMENTS = 7;
+    /** The same as the board without the appointments: the range is checked in memory. */
     private static final long AVAILABILITY_STATEMENTS = 6;
     /**
      * With the inactive-responsible filter: token check, active accounts, every physiotherapist account, page, total,

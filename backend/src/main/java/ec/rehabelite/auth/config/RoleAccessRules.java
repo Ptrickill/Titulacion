@@ -46,6 +46,12 @@ final class RoleAccessRules {
             new Rule("/api/operations/**", Role.OPERATIONS_DIRECTOR),
             // Erasure requests (MEJ-06): only the operations director accepts them
             new Rule("/api/data-requests/**", Role.OPERATIONS_DIRECTOR),
+            // Agenda (MEJ-07): the reception cancels and the appointment's physiotherapist records the attendance
+            // (AppointmentService checks who may set each status); before /api/appointments/**
+            new Rule(HttpMethod.PATCH, "/api/appointments/*/status", Role.ADMINISTRATOR, Role.PHYSIOTHERAPIST),
+            // The reception's agenda, bookings and rescheduling (MEJ-07); the physiotherapist reads its own in
+            // /api/physio/appointments and the patient in /api/portal/appointments
+            new Rule("/api/appointments/**", Role.ADMINISTRATOR),
             // Portal account of a patient, created from its record (MEJ-02).
             // More specific than /api/patients/**, so it must stay before it (first match wins)
             new Rule("/api/patients/*/portal-account", Role.ADMINISTRATOR),

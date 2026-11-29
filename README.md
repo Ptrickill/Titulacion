@@ -32,7 +32,8 @@ rehab-elite/
 │       │   │                        responsible physiotherapists and status changes with their history
 │       │   ├── sessions/            therapy sessions
 │       │   ├── aisummary/           AI summaries
-│       │   ├── portal/              patient portal
+│       │   ├── appointments/        agenda of appointments: booking, rescheduling, attendance (MEJ-07)
+│       │   ├── portal/              patient portal (treatment progress, upcoming appointments)
 │       │   ├── reports/             operational reports
 │       │   ├── audit/               append-only audit log (read-only API: all of it for the director, the patients' part for the reception)
 │       │   │                        and Hibernate Envers revisions of treatments and therapy sessions
@@ -52,7 +53,7 @@ rehab-elite/
 
 Each module is split into `web/` (controllers and DTOs), `application/` (services) and `domain/` (entities and repositories). Modules talk to each other only through the public types in their root package; `ModularityTests` enforces it.
 
-REST endpoints live under `/api` in plural kebab-case (`/api/patients`, `/api/clinical-records`, `/api/therapy-sessions`, `/api/ai-summaries`, `/api/audit-logs`, ...). Errors are returned as RFC 9457 `ProblemDetail`.
+REST endpoints live under `/api` in plural kebab-case (`/api/patients`, `/api/clinical-records`, `/api/therapy-sessions`, `/api/appointments`, `/api/ai-summaries`, `/api/audit-logs`, ...). Errors are returned as RFC 9457 `ProblemDetail`.
 
 ## Documentation
 
@@ -140,6 +141,7 @@ The `dev` profile loads synthetic data so the screens can be tried without typin
 | Accounts | 1 reception (role `ADMINISTRATOR`), 1 operations director, 3 physiotherapists and 3 patient-portal accounts, all with emails ending in `@dev-seed.rehabelite.test` (`recepcion@…`, `direccion@…`, `fisio.andrade@…`, `fisio.cevallos@…`, `fisio.paredes@…`, `paciente.ortiz@…`, `paciente.quishpe@…`, `paciente.zambrano@…`) |
 | Patients | 15 fictitious patients with valid Ecuadorian national IDs; the three portal accounts are linked to three of them, and eight have a clinical record with a synthetic treatment |
 | Schedules | Weekly schedules of the three physiotherapists and different treatment loads (MEJ-04) |
+| Appointments | Appointments of the current week for each physiotherapist, inside their schedules, created at startup when the week has none (MEJ-07); past days are attended |
 | Consents | Every patient signed the consent to process its data except one, who stays "Consentimiento pendiente"; four also accept email communications (MEJ-06). The synthetic clinical text is encrypted at startup |
 | Password | Every seed account uses `DEV_SEED_PASSWORD` from `.env`. At startup it is stored as a BCrypt hash; neither the password nor the hash is in the repository. Change it in `.env` and restart to update it |
 

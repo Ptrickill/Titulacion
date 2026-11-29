@@ -59,11 +59,18 @@ export interface PatientAddress {
 }
 
 /** Patient as returned by the API; never includes clinical data. */
-export interface Patient extends Omit<PersonalDataRequest, 'address' | 'phone' | 'email'> {
+export interface Patient
+  extends Omit<
+    PersonalDataRequest,
+    'address' | 'phone' | 'email' | 'occupation' | 'educationLevel' | 'hasHealthInsurance'
+  > {
   id: number;
-  /** Null only after an accepted erasure request (MEJ-06). */
+  /** Null only after an accepted erasure request (MEJ-06), like occupation, education level and insurance. */
   phone: string | null;
   email: string | null;
+  occupation: string | null;
+  educationLevel: string | null;
+  hasHealthInsurance: boolean | null;
   address: PatientAddress;
   /** "Datos por completar": incomplete address or phone outside the rule (MEJ-03). */
   needsCompletion: boolean;

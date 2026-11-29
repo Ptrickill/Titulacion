@@ -29,7 +29,8 @@ record PatientResponse(
         @Schema(description = "Dirección estructurada (MEJ-03)") AddressView address,
         @Schema(description = "Ocupación", example = "Ingeniero civil") String occupation,
         @Schema(description = "Nivel de instrucción", example = "Superior") String educationLevel,
-        @Schema(description = "¿Tiene seguro de salud?", example = "true") boolean hasHealthInsurance,
+        @Schema(description = "¿Tiene seguro de salud?; null si se borró por una solicitud de eliminación (MEJ-06)",
+                example = "true") Boolean hasHealthInsurance,
         @Schema(description = "Autoidentificación étnica; null si no se indicó", example = "Mestizo")
         String ethnicSelfIdentification,
         @Schema(description = "Religión; null si no se indicó", example = "Católica") String religion,

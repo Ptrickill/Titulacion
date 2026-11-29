@@ -2,6 +2,8 @@ package ec.rehabelite.assignments.application;
 
 import static java.util.stream.Collectors.toSet;
 
+import ec.rehabelite.appointments.AppointmentQueries;
+import ec.rehabelite.appointments.WeekAppointmentCounts;
 import ec.rehabelite.assignments.domain.AvailabilityRange;
 import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
@@ -15,6 +17,7 @@ import ec.rehabelite.shared.config.AppProperties;
 import ec.rehabelite.staff.PhysiotherapistSchedule;
 import ec.rehabelite.staff.PhysiotherapistSchedules;
 import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Collection;
 import java.util.Comparator;
@@ -46,9 +49,18 @@ public class AssignmentService {
     private final PatientDirectory patientDirectory;
     private final AuditLogService auditLogService;
     private final AppProperties properties;
+    private final AppointmentQueries appointmentQueries;
 
     /** A physiotherapist of the board: its schedule, whether its account is active and its ACTIVE treatments. */
     public record PhysiotherapistLoad(PhysiotherapistSchedule schedule, boolean active, long activeTreatments) {
+    }
+
+    /** A row of the board: the physiotherapist's load and its appointments of the current week (MEJ-07). */
+    public record BoardRow(PhysiotherapistLoad load, long weekAppointments) {
+    }
+
+    /** The weekly board: the current clinic week (MEJ-07) and its rows. */
+    public record Board(LocalDate weekStart, LocalDate weekEnd, List<BoardRow> rows) {
     }
 
     /**
@@ -66,17 +78,20 @@ public class AssignmentService {
     }
 
     /**
-     * Every physiotherapist, active or not, with its schedule and load, ordered by last names and first names. Five
-     * statements: the physiotherapists, their records and slots, the active accounts and the loads.
+     * Every physiotherapist, active or not, with its schedule, load and appointments of the current week (MEJ-07),
+     * ordered by last names and first names. Six statements: the physiotherapists, their records and slots, the
+     * active accounts, the loads and the appointments of the week.
      */
     @Transactional(readOnly = true)
-    public List<PhysiotherapistLoad> board() {
+    public Board board() {
         Set<Long> active = activePhysiotherapistIds();
         Map<Long, Long> loads = treatmentQueries.activeLoadByResponsible();
-        return schedules.all().stream()
-                .map(schedule -> new PhysiotherapistLoad(schedule, active.contains(schedule.userId()),
-                        loads.getOrDefault(schedule.userId(), 0L)))
+        WeekAppointmentCounts appointments = appointmentQueries.currentWeekCounts();
+        List<BoardRow> rows = schedules.all().stream()
+                .map(schedule -> new BoardRow(new PhysiotherapistLoad(schedule, active.contains(schedule.userId()),
+                        loads.getOrDefault(schedule.userId(), 0L)), appointments.of(schedule.staffId())))
                 .toList();
+        return new Board(appointments.weekStart(), appointments.weekEnd(), rows);
     }
 
     /**

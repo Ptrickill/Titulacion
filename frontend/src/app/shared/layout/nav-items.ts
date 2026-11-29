@@ -18,12 +18,16 @@ export const NAV_ITEMS: Record<Role, readonly NavItem[]> = {
     { label: 'Línea de Tiempo', icon: 'schedule', route: '/physio/timeline' },
     // MEJ-04: read only; the operations director edits it (MEJ-05)
     { label: 'Mi Horario', icon: 'calendar_month', route: '/physio/schedule' },
+    // MEJ-07: the own appointments of the day and the week, with the attendance
+    { label: 'Mi Agenda', icon: 'event_note', route: '/physio/agenda' },
     { label: 'Asistente Clínico IA', icon: 'neurology', route: '/physio/ai-assistant' },
   ],
   ADMINISTRATOR: [
     { label: 'Inicio', icon: 'home', route: '/admin', exact: true },
     // MEJ-05: the reception registers the patients and their portal access; the staff is the director's
     { label: 'Registro de Pacientes', icon: 'group', route: '/admin/patients' },
+    // MEJ-07: the weekly agenda of appointments
+    { label: 'Agenda', icon: 'calendar_month', route: '/admin/agenda' },
     // No "Reportes Consolidados" (prototype 12): the reports carry clinical data (HU-06, HU-14)
     { label: 'Auditoría', icon: 'policy', route: '/admin/audit' },
   ],

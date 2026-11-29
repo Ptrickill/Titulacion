@@ -16,6 +16,12 @@ export const ADMIN_ROUTES: Routes = [
     title: 'Registro de Pacientes | Rehab Elite',
     loadComponent: () => import('./patients/patient-registry').then((m) => m.PatientRegistry),
   },
+  // MEJ-07: the weekly agenda of appointments
+  {
+    path: 'agenda',
+    title: 'Agenda | Rehab Elite',
+    loadComponent: () => import('./agenda/agenda-page').then((m) => m.AgendaPage),
+  },
   {
     path: 'patients/:id',
     title: 'Paciente | Rehab Elite',

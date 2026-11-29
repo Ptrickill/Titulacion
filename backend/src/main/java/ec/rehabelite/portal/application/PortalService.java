@@ -1,5 +1,7 @@
 package ec.rehabelite.portal.application;
 
+import ec.rehabelite.appointments.AppointmentQueries;
+import ec.rehabelite.appointments.UpcomingAppointment;
 import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
 import ec.rehabelite.auth.CurrentUserProvider;
@@ -50,6 +52,7 @@ public class PortalService {
     private final TherapySessionQueryPort sessionQuery;
     private final StaffDirectory staffDirectory;
     private final AuditLogService auditLogService;
+    private final AppointmentQueries appointmentQueries;
 
     /**
      * A treatment of the patient with the name of its current responsible (null if it has none or the account no
@@ -192,6 +195,17 @@ public class PortalService {
                     log.info("Portal treatment denied treatmentId={} patientId={}", treatmentId, patient.id());
                     return new ForbiddenOperationException(TREATMENT_NOT_ACCESSIBLE);
                 });
+    }
+
+    /**
+     * "Mis próximas citas" (MEJ-07): the scheduled appointments of the patient that have not ended, the nearest
+     * first. Not audited: an appointment carries no clinical data.
+     *
+     * @throws ResourceNotFoundException if the account has no linked patient
+     */
+    @Transactional(readOnly = true)
+    public List<UpcomingAppointment> upcomingAppointments() {
+        return appointmentQueries.upcomingOf(linkedPatient().id());
     }
 
     private PatientCard linkedPatient() {

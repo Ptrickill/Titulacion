@@ -79,4 +79,10 @@ export class ScheduleBoard {
     const count = physiotherapist.activeTreatments;
     return count === 1 ? '1 tratamiento activo' : `${count} tratamientos activos`;
   }
+
+  /** MEJ-07: the appointments of the current week, without the cancelled ones. */
+  protected appointmentsLabel(physiotherapist: BoardPhysiotherapist): string {
+    const count = physiotherapist.weekAppointments;
+    return count === 1 ? '1 cita esta semana' : `${count} citas esta semana`;
+  }
 }

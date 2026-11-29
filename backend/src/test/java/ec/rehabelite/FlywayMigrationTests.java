@@ -51,9 +51,9 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void appliesV1ToV11() {
+    void appliesV1ToV13() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13");
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -157,7 +157,8 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
             other.update(insert, "0912345675", "0912345675", "Mz 3 V 12, Guayaquil", "  ninguno ");
             other.update(insert, "1802345671", "1802345671", "Av. Cevallos, Ambato", "Seguro privado");
 
-            configure(dataSource).load().migrate();
+            // Up to V6 only: V13 (MEJ-07) makes the insurance optional again, for an accepted erasure
+            configure(dataSource).target("6").load().migrate();
 
             assertThat(other.queryForList("""
                     SELECT national_id || ':' || has_health_insurance || ':' || address_reference || ':'
@@ -493,6 +494,91 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
         }
+    }
+
+    /**
+     * MEJ-07: V12 and V13 on a database at V11 with a patient and a physiotherapist. V12 adds the empty agenda, whose
+     * constraints keep appointments inside the clinic hours, from Monday to Saturday and without overlaps (only
+     * scheduled and attended ones hold their time; back-to-back ones are allowed). V13 keeps the admission data of the
+     * existing patient and lets an erasure clear it.
+     */
+    @Test
+    void v12AndV13RunOnADatabaseAtV11() {
+        String database = "mej07_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE DATABASE " + database);
+        try {
+            String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+            DriverManagerDataSource dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                    POSTGRES.getPassword());
+            JdbcTemplate other = new JdbcTemplate(dataSource);
+            configure(dataSource).target("11").load().migrate();
+            Long physio = other.queryForObject("""
+                    INSERT INTO users (email, password_hash, full_name, role, email_verified_at)
+                    VALUES ('fisio@rehabelite.test', '$2a$10$hash', 'Fisio Uno', 'PHYSIOTHERAPIST', now())
+                    RETURNING id""", Long.class);
+            Long staff = other.queryForObject("""
+                    INSERT INTO staff_records (user_id, first_name, last_name, email)
+                    VALUES (?, 'Fisio', 'Uno', 'fisio@rehabelite.test') RETURNING id""", Long.class, physio);
+            String patientInsert = """
+                    INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex,
+                                          occupation, education_level, has_health_insurance)
+                    VALUES (?, ?, ?, 'Ortiz', DATE '1968-04-12', 'FEMALE', 'Contadora', 'Superior', true)
+                    RETURNING id""";
+            Long patient = other.queryForObject(patientInsert, Long.class, "1710034065", "1710034065", "Rosa");
+            Long another = other.queryForObject(patientInsert, Long.class, "0926687856", "0926687856", "Ana");
+
+            configure(dataSource).load().migrate();
+
+            assertThat(other.queryForObject("SELECT count(*) FROM appointments", Integer.class)).isZero();
+            String insert = """
+                    INSERT INTO appointments (patient_id, staff_record_id, appointment_date, start_time, end_time,
+                                              appointment_type, status)
+                    VALUES (?, ?, CAST(? AS date), CAST(? AS time), CAST(? AS time), 'FOLLOW_UP', ?)""";
+            // 2026-11-30 is a Monday
+            other.update(insert, patient, staff, "2026-11-30", "08:00", "08:45", "SCHEDULED");
+            assertThat(other.queryForObject("SELECT status FROM appointments", String.class)).isEqualTo("SCHEDULED");
+            // Back-to-back with the same physiotherapist: allowed
+            other.update(insert, another, staff, "2026-11-30", "08:45", "09:30", "SCHEDULED");
+            assertThatThrownBy(() -> other.update(insert, another, staff, "2026-11-30", "08:30", "09:15", "ATTENDED"))
+                    .rootCause().hasMessageContaining("ex_appointments_staff_overlap");
+            // A cancelled appointment frees its time
+            other.update(insert, another, staff, "2026-11-30", "08:30", "09:15", "CANCELLED");
+            assertThatThrownBy(() -> other.update(insert, patient, staff, "2026-12-05", "07:00", "07:45", "BOOKED"))
+                    .rootCause().hasMessageContaining("ck_appointments_status");
+            assertThatThrownBy(() -> other.update(insert, patient, staff, "2026-12-06", "08:00", "08:45", "SCHEDULED"))
+                    .rootCause().hasMessageContaining("ck_appointments_day");
+            assertThatThrownBy(() -> other.update(insert, patient, staff, "2026-12-01", "19:30", "20:15", "SCHEDULED"))
+                    .rootCause().hasMessageContaining("ck_appointments_clinic_hours");
+            assertThatThrownBy(() -> other.update(insert, patient, staff, "2026-12-01", "10:00", "09:00", "SCHEDULED"))
+                    .rootCause().hasMessageContaining("ck_appointments_order");
+
+            // V13: the existing admission data stays, and an accepted erasure may clear it
+            assertThat(other.queryForObject("SELECT occupation FROM patients WHERE id = ?", String.class, patient))
+                    .isEqualTo("Contadora");
+            other.update("""
+                    UPDATE patients SET occupation = NULL, education_level = NULL, has_health_insurance = NULL,
+                                        blocked_at = now()
+                    WHERE id = ?""", patient);
+            assertThat(other.queryForObject("SELECT has_health_insurance IS NULL FROM patients WHERE id = ?",
+                    Boolean.class, patient)).isTrue();
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
+        }
+    }
+
+    /** MEJ-07: the patient's overlap constraint holds across physiotherapists. */
+    @Test
+    void v12NeverOverlapsTwoAppointmentsOfAPatient() {
+        Long patient = TestPatients.insert(jdbc, "Paciente", "De Agenda");
+        Long first = TestStaff.insertPhysiotherapist(jdbc);
+        Long second = TestStaff.insertPhysiotherapist(jdbc);
+        String insert = """
+                INSERT INTO appointments (patient_id, staff_record_id, appointment_date, start_time, end_time,
+                                          appointment_type)
+                VALUES (?, ?, DATE '2027-01-04', CAST(? AS time), CAST(? AS time), 'FOLLOW_UP')""";
+        jdbc.update(insert, patient, first, "10:00", "10:45");
+        assertThatThrownBy(() -> jdbc.update(insert, patient, second, "10:30", "11:15"))
+                .rootCause().hasMessageContaining("ex_appointments_patient_overlap");
     }
 
     /** MEJ-06: one open consent per patient and type; a closed request has its response and its closing date. */

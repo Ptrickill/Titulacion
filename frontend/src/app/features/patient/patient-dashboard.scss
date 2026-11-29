@@ -58,7 +58,8 @@ mat-progress-bar {
   }
 }
 
-// MEJ-06: "Mis consentimientos", under the treatment
+// MEJ-07: "Mis próximas citas" and MEJ-06: "Mis consentimientos", under the treatment
+.appointments,
 .consents {
   display: block;
   margin-top: 20px;

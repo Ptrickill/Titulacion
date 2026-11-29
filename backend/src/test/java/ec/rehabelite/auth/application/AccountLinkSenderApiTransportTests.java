@@ -68,7 +68,8 @@ class AccountLinkSenderApiTransportTests {
                 new AppProperties.Clinic(LocalTime.of(7, 0), LocalTime.of(20, 0)),
                 new AppProperties.ClinicalData(TestClinicalText.KEY, ""),
                 new AppProperties.Session(Duration.ofMinutes(15), Duration.ofMinutes(2)),
-                new AppProperties.Compliance(15));
+                new AppProperties.Compliance(15),
+                new AppProperties.Appointments(Duration.ofMinutes(45)));
         BrevoApiMailGateway gateway = new BrevoApiMailGateway(baseUrl, mail.brevo().apiKey(), mail.from(),
                 mail.brevo().connectTimeout(), mail.brevo().readTimeout());
 

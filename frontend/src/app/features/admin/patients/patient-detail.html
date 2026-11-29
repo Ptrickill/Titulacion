@@ -165,15 +165,27 @@
         </div>
         <div class="item">
           <span class="label">Ocupación</span>
-          <span class="value">{{ patient.occupation }}</span>
+          @if (patient.occupation) {
+            <span class="value">{{ patient.occupation }}</span>
+          } @else {
+            <span class="value empty">Sin dato</span>
+          }
         </div>
         <div class="item">
           <span class="label">Nivel de instrucción</span>
-          <span class="value">{{ patient.educationLevel }}</span>
+          @if (patient.educationLevel) {
+            <span class="value">{{ patient.educationLevel }}</span>
+          } @else {
+            <span class="value empty">Sin dato</span>
+          }
         </div>
         <div class="item">
           <span class="label">Seguro de salud</span>
-          <span class="value">{{ patient.hasHealthInsurance ? 'Sí' : 'No' }}</span>
+          @if (patient.hasHealthInsurance === null) {
+            <span class="value empty">Sin dato</span>
+          } @else {
+            <span class="value">{{ patient.hasHealthInsurance ? 'Sí' : 'No' }}</span>
+          }
         </div>
         <div class="item">
           <span class="label">Autoidentificación étnica</span>
