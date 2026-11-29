@@ -32,8 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Requests of the data subject (MEJ-06): the reception registers them and follows them up to their response. An
  * erasure request is accepted only by the operations director, who confirms it by typing the patient's national ID;
- * accepting it blocks the patient, clears its email, phone and address, revokes its consents and anonymizes its portal
- * account, while the clinical record is kept. Every change is audited and locks the patient row.
+ * accepting it blocks the patient, clears its contact data (email, phone and address) and the rest of its personal data
+ * that does not identify the clinical record (occupation, education level, health insurance, ethnic self-identification
+ * and religion), revokes its consents and anonymizes its portal account, while the clinical record is kept. Every change is audited and locks the patient row.
  */
 @Service
 @RequiredArgsConstructor
@@ -159,7 +160,7 @@ public class DataSubjectRequestService {
 
         Long userId = currentUserProvider.currentUserId().orElse(null);
         Instant now = clock.instant();
-        patient.blockAndClearContactData(userId, now);
+        patient.blockAndClearPersonalData(userId, now);
         auditLogService.record(AuditAction.ANONYMIZATION, PatientRegistrationService.AUDITED_ENTITY, patient.getId());
         consentService.revokeAllForErasure(patient);
         if (patient.getPortalUserId() != null) {

@@ -36,7 +36,8 @@ public record AppProperties(
         @Valid @DefaultValue Clinic clinic,
         @Valid @NotNull ClinicalData clinicalData,
         @Valid @DefaultValue Session session,
-        @Valid @DefaultValue Compliance compliance) {
+        @Valid @DefaultValue Compliance compliance,
+        @Valid @DefaultValue Appointments appointments) {
 
     /**
      * Base URL of the Angular application (APP_FRONTEND_URL), without the trailing slash: the emailed links
@@ -222,6 +223,20 @@ public record AppProperties(
      * is to be confirmed by the clinic (docs/compliance/lopdp.md).
      */
     public record Compliance(@DefaultValue("15") @Positive int requestResponseDays) {
+    }
+
+    /**
+     * Appointments (MEJ-07): every appointment lasts {@code defaultDuration} (45 minutes), and the free slots of the
+     * agenda start at the beginning of each schedule slot, in steps of that duration.
+     */
+    public record Appointments(@DefaultValue("45m") @NotNull Duration defaultDuration) {
+
+        @AssertTrue(message = "app.appointments.default-duration must be between 5 minutes and 4 hours, in whole minutes")
+        public boolean isDurationValid() {
+            return defaultDuration == null || (defaultDuration.toMinutes() >= 5 && defaultDuration.toMinutes() <= 240
+                    && defaultDuration.toSeconds() % 60 == 0);
+        }
+
     }
 
     /** Synthetic development data (dev profile only, otherwise null): password of the seed accounts. */

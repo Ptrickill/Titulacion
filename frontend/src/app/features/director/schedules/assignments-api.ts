@@ -13,6 +13,8 @@ export interface BoardPhysiotherapist {
   active: boolean;
   /** Load: ACTIVE treatments it is the current responsible of. */
   activeTreatments: number;
+  /** Appointments of the current week, without the cancelled ones (MEJ-07). */
+  weekAppointments: number;
   slots: ScheduleSlot[];
 }
 
@@ -21,6 +23,9 @@ export interface ScheduleBoard {
   openingTime: string;
   /** HH:mm */
   closingTime: string;
+  /** Monday and Saturday of the current clinic week (MEJ-07), yyyy-MM-dd. */
+  weekStart: string;
+  weekEnd: string;
   /** Ordered by last names and first names. */
   physiotherapists: BoardPhysiotherapist[];
 }

@@ -1,6 +1,7 @@
 package ec.rehabelite.assignments.web;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import ec.rehabelite.assignments.application.AssignmentService.BoardRow;
 import ec.rehabelite.assignments.application.AssignmentService.PhysiotherapistLoad;
 import ec.rehabelite.assignments.application.AssignmentService.TreatmentAssignment;
 import ec.rehabelite.staff.ScheduleSlot;
@@ -30,10 +31,15 @@ final class OperationsResponses {
 
     }
 
-    /** The weekly board: the clinic hours and every physiotherapist, active or not, by last names. */
+    /**
+     * The weekly board: the clinic hours, the current clinic week (MEJ-07) and every physiotherapist, active or not,
+     * by last names.
+     */
     record ScheduleBoardResponse(
             @JsonFormat(pattern = "HH:mm") @Schema(type = "string", example = "07:00") LocalTime openingTime,
             @JsonFormat(pattern = "HH:mm") @Schema(type = "string", example = "20:00") LocalTime closingTime,
+            @Schema(description = "Lunes de la semana actual de la clínica") LocalDate weekStart,
+            @Schema(description = "Sábado de la semana actual de la clínica") LocalDate weekEnd,
             List<BoardPhysiotherapistResponse> physiotherapists) {
     }
 
@@ -42,13 +48,15 @@ final class OperationsResponses {
      *
      * @param physiotherapistId its account, the id a treatment keeps as its responsible
      * @param activeTreatments its load: the ACTIVE treatments it is the current responsible of
+     * @param weekAppointments its appointments of the current week, not cancelled (MEJ-07)
      */
     record BoardPhysiotherapistResponse(Long staffId, Long physiotherapistId, String fullName, boolean active,
-            long activeTreatments, List<SlotResponse> slots) {
+            long activeTreatments, long weekAppointments, List<SlotResponse> slots) {
 
-        static BoardPhysiotherapistResponse of(PhysiotherapistLoad load) {
+        static BoardPhysiotherapistResponse of(BoardRow row) {
+            PhysiotherapistLoad load = row.load();
             return new BoardPhysiotherapistResponse(load.schedule().staffId(), load.schedule().userId(),
-                    load.schedule().fullName(), load.active(), load.activeTreatments(),
+                    load.schedule().fullName(), load.active(), load.activeTreatments(), row.weekAppointments(),
                     SlotResponse.of(load.schedule().slots()));
         }
 

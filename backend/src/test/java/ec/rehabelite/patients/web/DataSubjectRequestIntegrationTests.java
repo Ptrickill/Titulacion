@@ -138,16 +138,23 @@ class DataSubjectRequestIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.status").value("RESOLVED"));
 
         Map<String, Object> patient = jdbc.queryForMap("""
-                SELECT email, phone, province_code, main_street, address_reference, blocked_at, blocked_by,
-                       first_name, national_id, medical_record_number, birth_date
+                SELECT email, phone, province_code, main_street, address_reference, occupation, education_level,
+                       has_health_insurance, ethnic_self_identification, religion, blocked_at, blocked_by,
+                       first_name, national_id, medical_record_number, birth_date, sex, admission_date
                 FROM patients WHERE id = ?""", erasure.patientId());
         assertThat(patient).containsEntry("email", null).containsEntry("phone", null)
                 .containsEntry("province_code", null).containsEntry("main_street", null)
                 .containsEntry("address_reference", null).containsEntry("blocked_by", director.getId())
+                // Adjustment delivered with MEJ-07: the admission data that does not identify the record goes too
+                .containsEntry("occupation", null).containsEntry("education_level", null)
+                .containsEntry("has_health_insurance", null).containsEntry("ethnic_self_identification", null)
+                .containsEntry("religion", null)
                 .containsEntry("first_name", "Paciente").containsEntry("national_id", erasure.nationalId())
                 .containsEntry("medical_record_number", erasure.nationalId());
         assertThat(patient.get("blocked_at")).isNotNull();
         assertThat(patient.get("birth_date")).isNotNull();
+        assertThat(patient.get("sex")).isNotNull();
+        assertThat(patient.get("admission_date")).isNotNull();
         User account = userRepository.findById(erasure.userId()).orElseThrow();
         assertThat(account.isActive()).isFalse();
         assertThat(account.getEmail()).isEqualTo("borrado+" + erasure.userId() + "@invalid.rehabelite");
@@ -162,7 +169,9 @@ class DataSubjectRequestIntegrationTests extends AbstractIntegrationTest {
         // Blocked: nobody edits it nor gives it new care, and the record stays readable for the physiotherapist
         perform(reception, get("/api/patients/{id}", erasure.patientId()))
                 .andExpect(jsonPath("$.blocked").value(true))
-                .andExpect(jsonPath("$.email").doesNotExist());
+                .andExpect(jsonPath("$.email").doesNotExist())
+                .andExpect(jsonPath("$.occupation").doesNotExist())
+                .andExpect(jsonPath("$.hasHealthInsurance").doesNotExist());
         perform(reception, put("/api/patients/{id}", erasure.patientId()).contentType(MediaType.APPLICATION_JSON)
                         .content(updateBody()))
                 .andExpect(status().isUnprocessableContent())
@@ -210,8 +219,9 @@ class DataSubjectRequestIntegrationTests extends AbstractIntegrationTest {
 
     private Erasure patientWithRecordAndPortal() throws Exception {
         Long patientId = TestPatients.insert(jdbc, "Paciente", "Por Eliminar");
-        jdbc.update("UPDATE patients SET email = ? WHERE id = ?", "eliminar-" + UUID.randomUUID() + "@rehabelite.test",
-                patientId);
+        jdbc.update("""
+                UPDATE patients SET email = ?, ethnic_self_identification = 'Mestiza', religion = 'Católica'
+                WHERE id = ?""", "eliminar-" + UUID.randomUUID() + "@rehabelite.test", patientId);
         TestPatients.grantConsent(jdbc, patientId, "EMAIL_COMMUNICATIONS");
         perform(physio, post("/api/patients/{id}/clinical-record", patientId).contentType(MediaType.APPLICATION_JSON)
                 .content(TestClinicalRecords.record("No fuma"))).andExpect(status().isCreated());

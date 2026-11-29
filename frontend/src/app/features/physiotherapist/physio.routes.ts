@@ -89,6 +89,12 @@ export const PHYSIO_ROUTES: Routes = [
     title: 'Mi Horario | Rehab Elite',
     loadComponent: () => import('./schedule/my-schedule').then((m) => m.MySchedule),
   },
+  // MEJ-07: the own appointments of the day and the week, with the attendance and "Crear historial"
+  {
+    path: 'agenda',
+    title: 'Mi Agenda | Rehab Elite',
+    loadComponent: () => import('./agenda/my-agenda').then((m) => m.MyAgenda),
+  },
   {
     path: 'ai-assistant',
     title: 'Asistente Clínico IA | Rehab Elite',

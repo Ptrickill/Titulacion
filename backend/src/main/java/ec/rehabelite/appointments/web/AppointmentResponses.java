@@ -1,0 +1,148 @@
+package ec.rehabelite.appointments.web;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
+import ec.rehabelite.appointments.AppointmentStatus;
+import ec.rehabelite.appointments.AppointmentType;
+import ec.rehabelite.appointments.application.AppointmentService.Agenda;
+import ec.rehabelite.appointments.application.AppointmentService.AppointmentView;
+import ec.rehabelite.appointments.application.AppointmentService.PhysioAgenda;
+import ec.rehabelite.appointments.application.AppointmentService.PhysioAppointment;
+import ec.rehabelite.appointments.domain.Appointment;
+import ec.rehabelite.appointments.domain.AppointmentSlot;
+import ec.rehabelite.shared.config.AppProperties;
+import ec.rehabelite.staff.PhysiotherapistSchedule;
+import ec.rehabelite.staff.ScheduleSlot;
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.List;
+
+/** Response bodies of the agenda (MEJ-07). No clinical data: only who, when and the type. */
+final class AppointmentResponses {
+
+    private AppointmentResponses() {
+    }
+
+    @Schema(description = "Cita agendada")
+    record AppointmentResponse(
+            Long id,
+            Long patientId,
+            @Schema(description = "Nombres y apellidos del paciente") String patientName,
+            @Schema(description = "Registro del personal del fisioterapeuta") Long staffId,
+            String physiotherapistName,
+            @Schema(example = "2026-12-01") LocalDate date,
+            @JsonFormat(pattern = "HH:mm") @Schema(type = "string", example = "08:00") LocalTime start,
+            @JsonFormat(pattern = "HH:mm") @Schema(type = "string", example = "08:45") LocalTime end,
+            AppointmentType type,
+            AppointmentStatus status) {
+
+        static AppointmentResponse of(AppointmentView view) {
+            Appointment appointment = view.appointment();
+            return new AppointmentResponse(appointment.getId(), appointment.getPatientId(), view.patientName(),
+                    appointment.getStaffRecordId(), view.physiotherapistName(), appointment.getAppointmentDate(),
+                    appointment.getStartTime(), appointment.getEndTime(), appointment.getType(),
+                    appointment.getStatus());
+        }
+
+    }
+
+    record SlotResponse(
+            @Schema(example = "MONDAY") DayOfWeek day,
+            @JsonFormat(pattern = "HH:mm") @Schema(type = "string", example = "08:00") LocalTime start,
+            @JsonFormat(pattern = "HH:mm") @Schema(type = "string", example = "12:00") LocalTime end) {
+
+        static SlotResponse of(ScheduleSlot slot) {
+            return new SlotResponse(slot.day(), slot.start(), slot.end());
+        }
+
+    }
+
+    @Schema(description = "Fisioterapeuta activo de la agenda, con su horario semanal")
+    record AgendaPhysiotherapistResponse(Long staffId, String fullName, List<SlotResponse> slots) {
+
+        static AgendaPhysiotherapistResponse of(PhysiotherapistSchedule schedule) {
+            return new AgendaPhysiotherapistResponse(schedule.staffId(), schedule.fullName(),
+                    schedule.slots().stream().map(SlotResponse::of).toList());
+        }
+
+    }
+
+    @Schema(description = "Espacio libre: una cita completa cabe en la franja y no se cruza con otra")
+    record FreeSlotResponse(
+            Long staffId,
+            LocalDate date,
+            @JsonFormat(pattern = "HH:mm") @Schema(type = "string", example = "08:45") LocalTime start,
+            @JsonFormat(pattern = "HH:mm") @Schema(type = "string", example = "09:30") LocalTime end) {
+
+        static FreeSlotResponse of(AppointmentSlot slot) {
+            return new FreeSlotResponse(slot.staffId(), slot.date(), slot.start(), slot.end());
+        }
+
+    }
+
+    @Schema(description = "Agenda semanal de la recepción, de lunes a sábado")
+    record AgendaResponse(
+            LocalDate weekStart,
+            @Schema(description = "Sábado de la semana") LocalDate weekEnd,
+            @Schema(description = "Hoy en Quito") LocalDate today,
+            @JsonFormat(pattern = "HH:mm") @Schema(type = "string", example = "07:00") LocalTime openingTime,
+            @JsonFormat(pattern = "HH:mm") @Schema(type = "string", example = "20:00") LocalTime closingTime,
+            @Schema(description = "Duración de cada cita, en minutos", example = "45") long durationMinutes,
+            List<AgendaPhysiotherapistResponse> physiotherapists,
+            @Schema(description = "Citas de la semana (agendadas, atendidas y no asistidas), en orden cronológico")
+            List<AppointmentResponse> appointments,
+            List<FreeSlotResponse> freeSlots) {
+
+        static AgendaResponse of(Agenda agenda, AppProperties.Clinic clinic) {
+            return new AgendaResponse(agenda.week().start(), agenda.week().end(), agenda.today(),
+                    clinic.openingTime(), clinic.closingTime(), agenda.duration().toMinutes(),
+                    agenda.physiotherapists().stream().map(AgendaPhysiotherapistResponse::of).toList(),
+                    agenda.appointments().stream().map(AppointmentResponse::of).toList(),
+                    agenda.freeSlots().stream().map(FreeSlotResponse::of).toList());
+        }
+
+    }
+
+    @Schema(description = "Cita de \"Mi agenda\"")
+    record PhysioAppointmentResponse(
+            Long id,
+            Long patientId,
+            String patientName,
+            LocalDate date,
+            @JsonFormat(pattern = "HH:mm") @Schema(type = "string", example = "08:00") LocalTime start,
+            @JsonFormat(pattern = "HH:mm") @Schema(type = "string", example = "08:45") LocalTime end,
+            AppointmentType type,
+            AppointmentStatus status,
+            @Schema(description = "El paciente ya tiene historial clínico") boolean hasClinicalRecord,
+            @Schema(description = "Agendada y ya empezó: se puede marcar como atendida o no asistida")
+            boolean canRecordAttendance) {
+
+        static PhysioAppointmentResponse of(PhysioAppointment row) {
+            Appointment appointment = row.appointment();
+            return new PhysioAppointmentResponse(appointment.getId(), appointment.getPatientId(), row.patientName(),
+                    appointment.getAppointmentDate(), appointment.getStartTime(), appointment.getEndTime(),
+                    appointment.getType(), appointment.getStatus(), row.hasClinicalRecord(),
+                    row.canRecordAttendance());
+        }
+
+    }
+
+    @Schema(description = "Agenda semanal del fisioterapeuta autenticado")
+    record PhysioAgendaResponse(
+            LocalDate weekStart,
+            LocalDate weekEnd,
+            LocalDate today,
+            Long staffId,
+            String fullName,
+            List<PhysioAppointmentResponse> appointments) {
+
+        static PhysioAgendaResponse of(PhysioAgenda agenda) {
+            return new PhysioAgendaResponse(agenda.week().start(), agenda.week().end(), agenda.today(),
+                    agenda.schedule().staffId(), agenda.schedule().fullName(),
+                    agenda.appointments().stream().map(PhysioAppointmentResponse::of).toList());
+        }
+
+    }
+
+}

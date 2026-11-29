@@ -127,3 +127,6 @@ app:
   # MEJ-06: days to answer a request of the data subject (to be confirmed by the clinic, docs/compliance/lopdp.md)
   compliance:
     request-response-days: 15
+  # MEJ-07: length of an appointment; the free slots of the agenda start at each schedule slot in steps of it
+  appointments:
+    default-duration: 45m

@@ -1,0 +1,150 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { PhysioAgenda } from '../../../shared/appointments/appointment-api';
+import {
+  fakePhysioAgenda,
+  fakePhysioAppointment,
+  WEEK_START,
+} from '../../../shared/appointments/appointment-testing';
+import { MyAgenda } from './my-agenda';
+
+describe('MyAgenda (MEJ-07)', () => {
+  let fixture: ComponentFixture<MyAgenda>;
+  let element: HTMLElement;
+  let backend: HttpTestingController;
+
+  const clean = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
+  const button = (text: string) =>
+    Array.from(element.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      b.textContent?.includes(text),
+    );
+
+  async function answer(agenda: PhysioAgenda | null, error?: number) {
+    TestBed.tick();
+    const request = backend.expectOne((req) => req.url === '/api/physio/appointments');
+    if (error) {
+      request.flush({ detail: 'Su cuenta no tiene un registro del personal.' }, { status: error, statusText: 'Error' });
+    } else {
+      request.flush(agenda);
+    }
+    await fixture.whenStable();
+  }
+
+  async function open(agenda: PhysioAgenda | null, error?: number): Promise<void> {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    backend = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(MyAgenda);
+    element = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    await answer(agenda, error);
+  }
+
+  afterEach(() => backend.verify());
+
+  it('shows today first and then the appointments of the week by day', async () => {
+    await open(
+      fakePhysioAgenda({
+        appointments: [
+          fakePhysioAppointment(1),
+          fakePhysioAppointment(2, {
+            date: '2026-12-02',
+            start: '14:00',
+            end: '14:45',
+            patientName: 'Luis Alberto Quishpe Mena',
+          }),
+        ],
+      }),
+    );
+
+    expect(element.querySelector('h1')?.textContent).toContain('Mi Agenda');
+    const today = element.querySelector('.today');
+    expect(clean(today?.querySelector('h2'))).toBe('Hoy · Lunes 30/11');
+    expect(today?.textContent).toContain('Rosa Elena Ortiz Vega');
+    expect(today?.textContent).not.toContain('Quishpe');
+    const headings = Array.from(element.querySelectorAll('.day-heading')).map(clean);
+    expect(headings).toEqual(['Lunes 30/11', 'Miércoles 02/12']);
+    expect(element.textContent).toContain('14:00 – 14:45');
+    expect(element.textContent).toContain('Seguimiento');
+  });
+
+  it('records the attendance of a started appointment', async () => {
+    await open(fakePhysioAgenda({ appointments: [fakePhysioAppointment(1, { canRecordAttendance: true })] }));
+
+    button('Atendida')!.click();
+    const request = backend.expectOne('/api/appointments/1/status');
+    expect(request.request.method).toBe('PATCH');
+    expect(request.request.body).toEqual({ status: 'ATTENDED' });
+    request.flush({});
+    await answer(
+      fakePhysioAgenda({ appointments: [fakePhysioAppointment(1, { status: 'ATTENDED' })] }),
+    );
+
+    expect(element.querySelector('.message')?.textContent).toContain(
+      'La cita de Rosa Elena Ortiz Vega quedó como atendida.',
+    );
+    expect(button('Atendida')).toBeUndefined();
+    expect(element.textContent).toContain('Atendida');
+  });
+
+  it('marks a no-show and shows the message of the API when it fails', async () => {
+    await open(fakePhysioAgenda({ appointments: [fakePhysioAppointment(1, { canRecordAttendance: true })] }));
+
+    button('No asistió')!.click();
+    backend
+      .expectOne('/api/appointments/1/status')
+      .flush(
+        { detail: 'La asistencia se registra desde la hora de inicio de la cita.' },
+        { status: 422, statusText: 'Unprocessable' },
+      );
+    await fixture.whenStable();
+
+    expect(element.querySelector('.message.error')?.textContent).toContain(
+      'La asistencia se registra desde la hora de inicio de la cita.',
+    );
+  });
+
+  it('offers "Crear historial" on an initial assessment of a patient without a record (D31)', async () => {
+    await open(
+      fakePhysioAgenda({
+        appointments: [
+          fakePhysioAppointment(1, { type: 'INITIAL_ASSESSMENT', hasClinicalRecord: false, patientId: 77 }),
+          fakePhysioAppointment(2, { start: '09:00', end: '09:45', patientId: 78 }),
+        ],
+      }),
+    );
+
+    const links = Array.from(element.querySelectorAll('a')).map((a) => [
+      clean(a),
+      a.getAttribute('href'),
+    ]);
+    expect(links).toContainEqual(['note_add Crear historial', '/physio/patients/77/clinical-record/new']);
+    expect(links).toContainEqual(['Ver historial', '/physio/patients/78/clinical-record']);
+    // Not started yet: no attendance buttons
+    expect(button('Atendida')).toBeUndefined();
+  });
+
+  it('moves to another week, where today is not shown', async () => {
+    await open(fakePhysioAgenda());
+
+    element.querySelector<HTMLButtonElement>('[aria-label="Semana siguiente"]')!.click();
+    TestBed.tick();
+    const request = backend.expectOne((req) => req.url === '/api/physio/appointments');
+    expect(request.request.params.get('weekStart')).toBe('2026-12-07');
+    request.flush(fakePhysioAgenda({ weekStart: '2026-12-07', weekEnd: '2026-12-12' }));
+    await fixture.whenStable();
+
+    expect(element.querySelector('.today')).toBeNull();
+    expect(element.textContent).toContain('No tiene citas esta semana.');
+    expect(WEEK_START).toBe('2026-11-30');
+  });
+
+  it('says when the account has no staff record', async () => {
+    await open(null, 404);
+
+    expect(element.textContent).toContain('Su cuenta no tiene un registro del personal');
+  });
+});

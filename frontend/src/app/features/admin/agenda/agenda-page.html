@@ -1,0 +1,162 @@
+<app-page-header
+  title="Agenda"
+  subtitle="Citas de los pacientes con los fisioterapeutas, de lunes a sábado"
+/>
+
+<section class="toolbar" aria-label="Semana y fisioterapeuta">
+  @if (agenda.hasValue()) {
+    <app-week-navigator
+      [weekStart]="agenda.value().weekStart"
+      [weekEnd]="agenda.value().weekEnd"
+      [today]="agenda.value().today"
+      [disabled]="agenda.isLoading()"
+      (previous)="previousWeek()"
+      (next)="nextWeek()"
+      (current)="currentWeek()"
+    />
+  }
+  <mat-form-field class="filter" appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Fisioterapeuta</mat-label>
+    <mat-select [value]="staffFilter()" (valueChange)="selectPhysiotherapist($event)">
+      <mat-option value="">Todos</mat-option>
+      @for (option of physiotherapists(); track option.staffId) {
+        <mat-option [value]="option.staffId">{{ option.fullName }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+</section>
+
+@if (agenda.hasValue()) {
+  <p class="hint">
+    <mat-icon aria-hidden="true">touch_app</mat-icon>
+    <span
+      >Elija un espacio libre para agendar una cita. Cada cita dura
+      {{ agenda.value().durationMinutes }} minutos.</span
+    >
+  </p>
+}
+
+@if (rescheduling(); as moving) {
+  <div class="rescheduling" role="status">
+    <mat-icon aria-hidden="true">event_repeat</mat-icon>
+    <span>
+      Elija el nuevo espacio para la cita de <strong>{{ moving.patientName }}</strong> ({{
+        moving.start
+      }}
+      del {{ moving.date.slice(8, 10) }}/{{ moving.date.slice(5, 7) }}).
+    </span>
+    <button mat-stroked-button type="button" (click)="stopRescheduling()">
+      Dejar de reprogramar
+    </button>
+  </div>
+}
+
+@if (message(); as text) {
+  <p class="message" role="status">
+    <mat-icon aria-hidden="true">check_circle</mat-icon>
+    <span>{{ text }}</span>
+  </p>
+}
+@if (errorMessage(); as text) {
+  <p class="message error" role="alert">
+    <mat-icon aria-hidden="true">error</mat-icon>
+    <span>{{ text }}</span>
+  </p>
+}
+
+@if (agenda.isLoading()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Cargando la agenda" />
+}
+
+@if (agenda.error() && !agenda.isLoading()) {
+  <app-empty-state
+    icon="cloud_off"
+    title="No se pudo cargar la agenda"
+    message="Revise su conexión e intente nuevamente."
+  >
+    <button mat-stroked-button type="button" (click)="agenda.reload()">Reintentar</button>
+  </app-empty-state>
+} @else if (agenda.hasValue()) {
+  @if (agenda.value().physiotherapists.length === 0 && agenda.value().appointments.length === 0) {
+    <app-empty-state
+      icon="event_busy"
+      title="No hay fisioterapeutas con horario"
+      message="La dirección operativa registra los horarios de los fisioterapeutas en la Gestión de Personal."
+    />
+  } @else {
+    <div class="week">
+      @for (day of days(); track day.date) {
+        <section class="day" [attr.aria-label]="day.heading">
+          <h2 class="day-heading">
+            <span class="long">{{ day.heading }}</span>
+            <span class="short" aria-hidden="true">{{ day.shortHeading }}</span>
+          </h2>
+          @if (day.items.length === 0) {
+            <p class="nothing">Sin espacios ni citas</p>
+          } @else {
+            <ul class="items">
+              @for (item of day.items; track item.kind + item.start + $index) {
+                <li>
+                  @if (item.kind === 'appointment') {
+                    <article class="appointment" [class.closed]="item.appointment.status !== 'SCHEDULED'">
+                      <div class="appointment-head">
+                        <span class="time"
+                          >{{ item.appointment.start
+                          }}<span class="until"> – {{ item.appointment.end }}</span></span
+                        >
+                        @if (item.appointment.status === 'SCHEDULED') {
+                          <button
+                            mat-icon-button
+                            type="button"
+                            class="menu-button"
+                            [matMenuTriggerFor]="actions"
+                            [attr.aria-label]="'Acciones de la cita de ' + item.appointment.patientName"
+                          >
+                            <mat-icon>more_vert</mat-icon>
+                          </button>
+                          <mat-menu #actions="matMenu" xPosition="before">
+                            <button mat-menu-item type="button" (click)="startRescheduling(item.appointment)">
+                              <mat-icon>event_repeat</mat-icon>
+                              <span>Reprogramar</span>
+                            </button>
+                            <button mat-menu-item type="button" (click)="cancel(item.appointment)">
+                              <mat-icon>event_busy</mat-icon>
+                              <span>Cancelar cita</span>
+                            </button>
+                          </mat-menu>
+                        }
+                      </div>
+                      <span class="patient">{{ item.appointment.patientName }}</span>
+                      @if (showsAll() && item.appointment.physiotherapistName) {
+                        <span class="physio">{{ item.appointment.physiotherapistName }}</span>
+                      }
+                      <span class="meta">
+                        <span class="type">{{ typeLabels[item.appointment.type] }}</span>
+                        <app-status-badge
+                          [label]="statusLabels[item.appointment.status]"
+                          [tone]="statusTones[item.appointment.status]"
+                        />
+                      </span>
+                    </article>
+                  } @else {
+                    <button
+                      type="button"
+                      class="free"
+                      [class.target]="rescheduling() !== null"
+                      [attr.aria-label]="freeAriaLabel(item.free)"
+                      (click)="openFree(item.free)"
+                    >
+                      <span class="time">{{ item.free.start }}</span>
+                      <span class="free-label">{{ freeLabel(item.free) }}</span>
+                      <mat-icon aria-hidden="true">add</mat-icon>
+                    </button>
+                  }
+                </li>
+              }
+            </ul>
+          }
+        </section>
+      }
+    </div>
+  }
+}

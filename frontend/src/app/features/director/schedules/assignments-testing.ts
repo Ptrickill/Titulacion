@@ -12,6 +12,8 @@ export function fakeBoard(overrides: Partial<ScheduleBoard> = {}): ScheduleBoard
   return {
     openingTime: '07:00',
     closingTime: '20:00',
+    weekStart: '2026-11-30',
+    weekEnd: '2026-12-05',
     physiotherapists: [
       fakeBoardPhysiotherapist(1, 'Valeria Andrade Mora', 4, [
         slot('MONDAY', '08:00', '13:00'),
@@ -41,6 +43,8 @@ export function fakeBoardPhysiotherapist(
     fullName,
     active: true,
     activeTreatments,
+    // MEJ-07: the appointments of the week, one per active treatment in the fakes
+    weekAppointments: activeTreatments,
     slots,
   };
 }

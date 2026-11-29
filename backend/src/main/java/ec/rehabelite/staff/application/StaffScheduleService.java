@@ -16,6 +16,7 @@ import ec.rehabelite.shared.domain.BusinessRuleException;
 import ec.rehabelite.shared.domain.ResourceNotFoundException;
 import ec.rehabelite.staff.PhysiotherapistSchedule;
 import ec.rehabelite.staff.PhysiotherapistSchedules;
+import ec.rehabelite.staff.ScheduleChangeGuard;
 import ec.rehabelite.staff.ScheduleSlot;
 import ec.rehabelite.staff.domain.StaffRecord;
 import ec.rehabelite.staff.domain.StaffRecordRepository;
@@ -33,11 +34,13 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -59,6 +62,7 @@ public class StaffScheduleService implements PhysiotherapistSchedules {
     private final AccountProvisioning accounts;
     private final CurrentUserProvider currentUserProvider;
     private final AuditLogService auditLogService;
+    private final ScheduleChangeGuard scheduleChangeGuard;
     private final AppProperties properties;
     private final Clock clock;
 
@@ -90,6 +94,8 @@ public class StaffScheduleService implements PhysiotherapistSchedules {
      * @throws ResourceNotFoundException if the record does not exist
      * @throws BusinessRuleException if the record is not a physiotherapist's
      * @throws ec.rehabelite.shared.domain.InvalidRequestException if a slot breaks a rule of {@link WeeklySchedule}
+     * @throws BusinessRuleException if future appointments would fall outside the new slots (MEJ-07,
+     *         {@link ScheduleChangeGuard})
      */
     @Transactional
     public StaffSchedule replace(Long staffId, List<ScheduleSlot> requested) {
@@ -101,6 +107,8 @@ public class StaffScheduleService implements PhysiotherapistSchedules {
         if (slots.equals(slotsOf(record.getId()))) {
             return new StaffSchedule(record, slots);
         }
+        // MEJ-07: no future appointment may fall outside the new slots
+        scheduleChangeGuard.checkScheduleChange(record.getId(), slots);
 
         Long userId = currentUserProvider.currentUserId().orElse(null);
         Instant now = clock.instant();
@@ -160,6 +168,34 @@ public class StaffScheduleService implements PhysiotherapistSchedules {
         return slotRepository.findWorkingDays(userIds).stream()
                 .collect(groupingBy(WorkingDay::userId, mapping(day -> DayOfWeek.of(day.dayOfWeek()),
                         toCollection(() -> EnumSet.noneOf(DayOfWeek.class)))));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<PhysiotherapistSchedule> find(Long staffId) {
+        return staffRepository.findById(staffId).filter(this::isPhysiotherapist).map(this::toSchedule);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<PhysiotherapistSchedule> ofUser(Long userId) {
+        return staffRepository.findByUserId(userId).filter(this::isPhysiotherapist).map(this::toSchedule);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<PhysiotherapistSchedule> lockForBooking(Long staffId) {
+        return staffRepository.findForUpdate(staffId).filter(this::isPhysiotherapist).map(this::toSchedule);
+    }
+
+    private PhysiotherapistSchedule toSchedule(StaffRecord record) {
+        return new PhysiotherapistSchedule(record.getId(), record.getUserId(), record.getFirstName(),
+                record.getLastName(), slotsOf(record.getId()));
+    }
+
+    private boolean isPhysiotherapist(StaffRecord record) {
+        return accounts.summary(record.getUserId()).map(AccountSummary::role)
+                .filter(role -> role == Role.PHYSIOTHERAPIST).isPresent();
     }
 
     private void requirePhysiotherapist(StaffRecord record) {

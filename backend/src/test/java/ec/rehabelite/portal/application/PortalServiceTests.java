@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ec.rehabelite.audit.AuditAction;
+import ec.rehabelite.appointments.AppointmentQueries;
 import ec.rehabelite.audit.AuditLogService;
 import ec.rehabelite.auth.CurrentUserProvider;
 import ec.rehabelite.auth.StaffDirectory;
@@ -52,8 +53,10 @@ class PortalServiceTests {
     private final StaffDirectory staffDirectory = mock(StaffDirectory.class);
     private final AuditLogService auditLogService = mock(AuditLogService.class);
 
+    private final AppointmentQueries appointmentQueries = mock(AppointmentQueries.class);
+
     private final PortalService service = new PortalService(currentUserProvider, patientDirectory, treatmentQuery,
-            sessionQuery, staffDirectory, auditLogService);
+            sessionQuery, staffDirectory, auditLogService, appointmentQueries);
 
     @BeforeEach
     void aPatientIsLoggedIn() {

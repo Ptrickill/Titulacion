@@ -22,7 +22,8 @@ export type SummaryCardPatient = Pick<
     email: string | null;
     /** The composed address (clinical record view) or the address of GET /api/patients/{id} (MEJ-03). */
     address: string | Pick<PatientAddress, 'formatted'>;
-    hasHealthInsurance: boolean;
+    /** Null after an accepted erasure request (MEJ-06). */
+    hasHealthInsurance: boolean | null;
     admissionDate: string;
   }>;
 
@@ -60,7 +61,7 @@ export type SummaryCardPatient = Pick<
         </div>
         <div>
           <dt>Ocupación</dt>
-          <dd>{{ p.occupation }}</dd>
+          <dd>{{ p.occupation || '—' }}</dd>
         </div>
         <div>
           <dt>Teléfono</dt>
@@ -75,7 +76,7 @@ export type SummaryCardPatient = Pick<
             <mat-icon aria-hidden="true">mail</mat-icon
             ><span class="cdk-visually-hidden">Correo</span>
           </dt>
-          <dd>{{ p.email }}</dd>
+          <dd>{{ p.email || '—' }}</dd>
         </div>
         <div>
           <dt>
@@ -89,7 +90,10 @@ export type SummaryCardPatient = Pick<
             <mat-icon aria-hidden="true">verified_user</mat-icon
             ><span class="cdk-visually-hidden">Seguro de salud</span>
           </dt>
-          <dd>Seguro de salud: {{ p.hasHealthInsurance ? 'Sí' : 'No' }}</dd>
+          <dd>
+            Seguro de salud:
+            {{ p.hasHealthInsurance === null ? '—' : p.hasHealthInsurance ? 'Sí' : 'No' }}
+          </dd>
         </div>
       </dl>
     }

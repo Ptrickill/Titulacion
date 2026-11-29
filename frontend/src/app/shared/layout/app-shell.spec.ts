@@ -42,6 +42,7 @@ describe('AppShell', () => {
       'Historial Clínico',
       'Línea de Tiempo',
       'Mi Horario',
+      'Mi Agenda',
       'Asistente Clínico IA',
     ]);
     expect(element.querySelector('.panel-label')?.textContent?.trim()).toBe(
@@ -64,7 +65,7 @@ describe('AppShell', () => {
   it('shows the administrator, director and patient menus', async () => {
     await renderAs('ADMINISTRATOR');
     // MEJ-05: the reception registers patients; the director manages the staff
-    expect(menuLabels()).toEqual(['Inicio', 'Registro de Pacientes', 'Auditoría']);
+    expect(menuLabels()).toEqual(['Inicio', 'Registro de Pacientes', 'Agenda', 'Auditoría']);
     fixture.destroy();
 
     await renderAs('OPERATIONS_DIRECTOR');

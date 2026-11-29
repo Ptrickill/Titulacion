@@ -73,15 +73,17 @@ public class Patient {
     @Embedded
     private PostalAddress address;
 
-    @Column(nullable = false, length = 100)
+    /** Null only after an accepted erasure request (MEJ-06, V13). */
+    @Column(length = 100)
     private String occupation;
 
-    @Column(name = "education_level", nullable = false, length = 50)
+    /** Null only after an accepted erasure request (MEJ-06, V13). */
+    @Column(name = "education_level", length = 50)
     private String educationLevel;
 
-    /** "¿Tiene seguro de salud?" (MEJ-03). */
-    @Column(name = "has_health_insurance", nullable = false)
-    private boolean hasHealthInsurance;
+    /** "¿Tiene seguro de salud?" (MEJ-03); null only after an accepted erasure request (MEJ-06, V13). */
+    @Column(name = "has_health_insurance")
+    private Boolean hasHealthInsurance;
 
     @Column(name = "ethnic_self_identification", length = 50)
     private String ethnicSelfIdentification;
@@ -154,7 +156,7 @@ public class Patient {
 
     public PersonalData personalData() {
         return new PersonalData(firstName, lastName, birthDate, sex, phone, email, address, occupation,
-                educationLevel, hasHealthInsurance, ethnicSelfIdentification, religion);
+                educationLevel, Boolean.TRUE.equals(hasHealthInsurance), ethnicSelfIdentification, religion);
     }
 
     private void apply(LocalDate admissionDate, PersonalData data) {
@@ -199,14 +201,20 @@ public class Patient {
     }
 
     /**
-     * Accepted erasure request (MEJ-06): blocks the patient and clears its email, phone and address. Names, national
-     * ID, medical record number, birth date, sex and admission date stay: they identify the clinical record the law
-     * requires to keep. Irreversible.
+     * Accepted erasure request (MEJ-06): blocks the patient and clears its email, phone and address and, since the
+     * adjustment delivered with MEJ-07, its occupation, education level, health insurance, ethnic self-identification
+     * and religion. Names, national ID, medical record number, birth date, sex and admission date stay: they identify
+     * the clinical record the law requires to keep. Irreversible.
      */
-    public void blockAndClearContactData(Long blockedBy, Instant now) {
+    public void blockAndClearPersonalData(Long blockedBy, Instant now) {
         email = null;
         phone = null;
         address = null;
+        occupation = null;
+        educationLevel = null;
+        hasHealthInsurance = null;
+        ethnicSelfIdentification = null;
+        religion = null;
         this.blockedBy = blockedBy;
         this.blockedAt = now;
         this.updatedBy = blockedBy;

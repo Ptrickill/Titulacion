@@ -413,8 +413,8 @@ export class PersonFormDialog {
       const patient = this.patient;
       this.admission.patchValue({
         admissionDate: patient.admissionDate,
-        occupation: patient.occupation,
-        educationLevel: patient.educationLevel,
+        occupation: patient.occupation ?? '',
+        educationLevel: patient.educationLevel ?? '',
         hasHealthInsurance: patient.hasHealthInsurance,
         ethnicSelfIdentification: patient.ethnicSelfIdentification ?? '',
         religion: patient.religion ?? '',

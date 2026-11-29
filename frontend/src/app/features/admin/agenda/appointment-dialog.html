@@ -1,0 +1,100 @@
+<header class="header">
+  <div class="icon-tile" aria-hidden="true">
+    <mat-icon>{{ rescheduling ? 'event_repeat' : 'event_available' }}</mat-icon>
+  </div>
+  <div>
+    <h2 mat-dialog-title class="title">{{ rescheduling ? 'Reprogramar cita' : 'Agendar cita' }}</h2>
+    <p class="subtitle">{{ when }}</p>
+  </div>
+</header>
+
+<form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <mat-dialog-content>
+    @if (data.appointment; as appointment) {
+      <p class="moving">
+        <mat-icon aria-hidden="true">swap_vert</mat-icon>
+        <span>
+          <strong>{{ appointment.patientName }}</strong>
+          · Antes: {{ before }}
+          @if (appointment.physiotherapistName) {
+            con {{ appointment.physiotherapistName }}
+          }
+        </span>
+      </p>
+    } @else {
+      <mat-form-field appearance="fill" subscriptSizing="dynamic">
+        <mat-label>Paciente</mat-label>
+        <input
+          matInput
+          formControlName="patient"
+          [matAutocomplete]="patientList"
+          placeholder="Nombre o cédula"
+          autocomplete="off"
+        />
+        <mat-icon matIconSuffix aria-hidden="true">search</mat-icon>
+        <mat-autocomplete #patientList [displayWith]="displayPatient">
+          @for (patient of matches(); track patient.id) {
+            <mat-option [value]="patient">
+              <span class="option-name">{{ patient.lastName }} {{ patient.firstName }}</span>
+              <span class="option-meta">Cédula {{ patient.nationalId }}</span>
+            </mat-option>
+          }
+        </mat-autocomplete>
+        <mat-hint>Escriba al menos dos letras del nombre o el inicio de la cédula.</mat-hint>
+        @if (form.controls.patient.hasError('required')) {
+          <mat-error>Elija al paciente.</mat-error>
+        } @else if (form.controls.patient.hasError('patientNotChosen')) {
+          <mat-error>Elija al paciente de la lista.</mat-error>
+        }
+      </mat-form-field>
+    }
+
+    @if (data.physiotherapists.length > 1) {
+      <mat-form-field appearance="fill" subscriptSizing="dynamic">
+        <mat-label>Fisioterapeuta</mat-label>
+        <mat-select formControlName="staffId">
+          @for (option of data.physiotherapists; track option.staffId) {
+            <mat-option [value]="option.staffId">{{ option.fullName }}</mat-option>
+          }
+        </mat-select>
+        <mat-hint>Solo los que tienen libre este espacio.</mat-hint>
+      </mat-form-field>
+    } @else {
+      <p class="fixed">
+        <span class="label">Fisioterapeuta</span>
+        <span class="value">{{ physiotherapistName() }}</span>
+      </p>
+    }
+
+    <mat-form-field appearance="fill" subscriptSizing="dynamic">
+      <mat-label>Tipo de cita</mat-label>
+      <mat-select formControlName="type">
+        @for (type of types; track type) {
+          <mat-option [value]="type">{{ typeLabels[type] }}</mat-option>
+        }
+      </mat-select>
+      @if (form.controls.type.invalid) {
+        <mat-error>Elija el tipo de cita.</mat-error>
+      }
+    </mat-form-field>
+
+    @if (errorMessage(); as message) {
+      <div class="error" role="alert">
+        <mat-icon aria-hidden="true">error</mat-icon>
+        <span>{{ message }}</span>
+      </div>
+    }
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    <button mat-stroked-button type="button" mat-dialog-close [disabled]="submitting()">
+      Cancelar
+    </button>
+    <button mat-flat-button type="submit" [disabled]="submitting()">
+      @if (submitting()) {
+        <mat-spinner diameter="18" aria-label="Guardando" />
+      }
+      {{ rescheduling ? 'Reprogramar' : 'Agendar' }}
+    </button>
+  </mat-dialog-actions>
+</form>

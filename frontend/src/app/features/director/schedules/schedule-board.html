@@ -33,6 +33,10 @@
                   [label]="loadLabel(row.physiotherapist)"
                   [tone]="row.physiotherapist.activeTreatments > 0 ? 'teal' : 'neutral'"
                 />
+                <app-status-badge
+                  [label]="appointmentsLabel(row.physiotherapist)"
+                  [tone]="row.physiotherapist.weekAppointments > 0 ? 'info' : 'neutral'"
+                />
                 @if (!row.physiotherapist.active) {
                   <app-status-badge label="Cuenta inactiva" tone="danger" />
                 }
@@ -84,7 +88,10 @@
           <div class="entry" [class.inactive]="!entry.physiotherapist.active">
             <div class="entry-name">
               <span class="name">{{ entry.physiotherapist.fullName }}</span>
-              <span class="load">{{ loadLabel(entry.physiotherapist) }}</span>
+              <span class="load"
+                >{{ loadLabel(entry.physiotherapist) }} ·
+                {{ appointmentsLabel(entry.physiotherapist) }}</span
+              >
               @if (!entry.physiotherapist.active) {
                 <app-status-badge label="Cuenta inactiva" tone="danger" />
               }

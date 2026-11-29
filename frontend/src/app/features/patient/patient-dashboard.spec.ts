@@ -64,6 +64,8 @@ describe('PatientDashboard', () => {
 
   function answerConsents(): void {
     backend.match('/api/portal/consents').forEach((request) => request.flush(fakeConsents()));
+    // MEJ-07: "Mis próximas citas" loads on its own, next to the consents
+    backend.match('/api/portal/appointments').forEach((request) => request.flush([]));
     flushConsentTexts(backend);
   }
 

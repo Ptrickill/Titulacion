@@ -114,9 +114,10 @@ export interface PatientProfile {
   /** Composed with the place names of INEC's catalog; the former text for an incomplete address (MEJ-03). */
   address: string;
   addressComplete: boolean;
-  occupation: string;
-  educationLevel: string;
-  hasHealthInsurance: boolean;
+  /** Occupation, education level and insurance are null after an accepted erasure request (MEJ-06). */
+  occupation: string | null;
+  educationLevel: string | null;
+  hasHealthInsurance: boolean | null;
   admissionDate: string;
 }
 

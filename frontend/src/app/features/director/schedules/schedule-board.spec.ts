@@ -31,6 +31,15 @@ describe('ScheduleBoard (MEJ-04)', () => {
     expect(rows[3].textContent).toContain('1 tratamiento activo');
   });
 
+  it('shows the appointments of the current week of each physiotherapist (MEJ-07)', () => {
+    const rows = Array.from(element.querySelectorAll('tbody tr'));
+
+    expect(rows[0].textContent).toContain('4 citas esta semana');
+    expect(rows[3].textContent).toContain('1 cita esta semana');
+    // The narrow-screen list says it too
+    expect(element.querySelector('.entry-name')?.textContent).toContain('citas esta semana');
+  });
+
   it('draws each slot as a block on the clinic hours with its range', () => {
     const monday = element.querySelectorAll('tbody tr')[0].querySelectorAll('td')[0];
 

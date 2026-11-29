@@ -1,0 +1,139 @@
+<app-page-header title="Mi Agenda" subtitle="Sus citas de hoy y de la semana, de lunes a sábado" />
+
+@if (agenda.hasValue()) {
+  <div class="toolbar">
+    <app-week-navigator
+      [weekStart]="agenda.value().weekStart"
+      [weekEnd]="agenda.value().weekEnd"
+      [today]="agenda.value().today"
+      [disabled]="agenda.isLoading()"
+      (previous)="previousWeek()"
+      (next)="nextWeek()"
+      (current)="currentWeek()"
+    />
+  </div>
+}
+
+@if (message(); as text) {
+  <p class="message" role="status">
+    <mat-icon aria-hidden="true">check_circle</mat-icon>
+    <span>{{ text }}</span>
+  </p>
+}
+@if (errorMessage(); as text) {
+  <p class="message error" role="alert">
+    <mat-icon aria-hidden="true">error</mat-icon>
+    <span>{{ text }}</span>
+  </p>
+}
+
+@if (agenda.isLoading()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Cargando su agenda" />
+}
+
+@if (agenda.error() && !agenda.isLoading()) {
+  @if (notFound()) {
+    <app-empty-state
+      icon="event_busy"
+      title="Su cuenta no tiene un registro del personal"
+      message="Pida a la dirección operativa que revise su registro en la Gestión de Personal."
+    />
+  } @else {
+    <app-empty-state
+      icon="cloud_off"
+      title="No se pudo cargar su agenda"
+      message="Revise su conexión e intente nuevamente."
+    >
+      <button mat-stroked-button type="button" (click)="agenda.reload()">Reintentar</button>
+    </app-empty-state>
+  }
+} @else if (agenda.hasValue()) {
+  @if (todayAppointments(); as today) {
+    <section class="card today" aria-labelledby="today-title">
+      <h2 id="today-title" class="card-title">Hoy · {{ todayHeading() }}</h2>
+      @if (today.length === 0) {
+        <p class="nothing">No tiene citas hoy.</p>
+      } @else {
+        <ul class="appointments">
+          @for (appointment of today; track appointment.id) {
+            <li>
+              <ng-container
+                [ngTemplateOutlet]="row"
+                [ngTemplateOutletContext]="{ $implicit: appointment }"
+              />
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  }
+
+  <section class="card" aria-labelledby="week-title">
+    <h2 id="week-title" class="card-title">Semana</h2>
+    @if (agenda.value().appointments.length === 0) {
+      <p class="nothing">No tiene citas esta semana.</p>
+    } @else {
+      @for (day of days(); track day.date) {
+        @if (day.appointments.length > 0) {
+          <h3 class="day-heading">{{ day.heading }}</h3>
+          <ul class="appointments">
+            @for (appointment of day.appointments; track appointment.id) {
+              <li>
+                <ng-container
+                  [ngTemplateOutlet]="row"
+                  [ngTemplateOutletContext]="{ $implicit: appointment }"
+                />
+              </li>
+            }
+          </ul>
+        }
+      }
+    }
+  </section>
+}
+
+<ng-template #row let-appointment>
+  <article class="appointment" [attr.aria-label]="appointment.start + ' ' + appointment.patientName">
+    <span class="time">{{ appointment.start }} – {{ appointment.end }}</span>
+    <div class="who">
+      <span class="patient">{{ appointment.patientName }}</span>
+      <span class="meta">
+        <span class="type">{{ typeLabel(appointment) }}</span>
+        <app-status-badge [label]="statusLabel(appointment)" [tone]="statusTone(appointment)" />
+      </span>
+    </div>
+    <div class="actions">
+      @if (appointment.canRecordAttendance) {
+        <button
+          mat-flat-button
+          type="button"
+          [disabled]="saving() !== null"
+          (click)="record(appointment, 'ATTENDED')"
+        >
+          Atendida
+        </button>
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="saving() !== null"
+          (click)="record(appointment, 'NO_SHOW')"
+        >
+          No asistió
+        </button>
+      }
+      @if (offersNewRecord(appointment)) {
+        <a
+          mat-stroked-button
+          [routerLink]="['/physio/patients', appointment.patientId, 'clinical-record', 'new']"
+        >
+          <mat-icon aria-hidden="true">note_add</mat-icon>
+          Crear historial
+        </a>
+      } @else if (appointment.hasClinicalRecord) {
+        <a mat-button [routerLink]="['/physio/patients', appointment.patientId, 'clinical-record']">
+          Ver historial
+        </a>
+      }
+    </div>
+  </article>
+</ng-template>

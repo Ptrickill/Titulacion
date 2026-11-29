@@ -11,7 +11,7 @@ import java.time.Period;
  * @param address the composed address (MEJ-03), with the place names of the INEC catalog; for a patient registered
  *                before MEJ-03, its former free text
  * @param addressComplete whether the address has its place and streets (false until an old patient is edited)
- * @param hasHealthInsurance "¿Tiene seguro de salud?" (MEJ-03)
+ * @param hasHealthInsurance "¿Tiene seguro de salud?" (MEJ-03); null after an accepted erasure (MEJ-06)
  */
 public record PatientProfile(
         Long id,
@@ -27,7 +27,7 @@ public record PatientProfile(
         boolean addressComplete,
         String occupation,
         String educationLevel,
-        boolean hasHealthInsurance,
+        Boolean hasHealthInsurance,
         LocalDate admissionDate) {
 
     /** Completed years on the given date; the age is never stored. */

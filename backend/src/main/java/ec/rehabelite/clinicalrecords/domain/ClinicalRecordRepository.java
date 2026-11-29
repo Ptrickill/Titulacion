@@ -22,6 +22,10 @@ public interface ClinicalRecordRepository extends JpaRepository<ClinicalRecord, 
             WHERE r.patientId = :patientId""")
     Optional<ClinicalRecord> findWithTreatmentsByPatientId(@Param("patientId") Long patientId);
 
+    /** The patients among the ids that have a clinical record (MEJ-07), in one statement. */
+    @Query("SELECT r.patientId FROM ClinicalRecord r WHERE r.patientId IN :patientIds")
+    List<Long> findPatientIdsWithRecord(@Param("patientIds") Collection<Long> patientIds);
+
     /**
      * One row per patient that has a clinical record, with its current treatment: the active one, otherwise the
      * most recent (by start date, then id). One query for a whole page of patients.

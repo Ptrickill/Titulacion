@@ -36,15 +36,18 @@ src/
         │                     .../clinical-record/edit (habits and medical history, HU-09),
         │                     /physio/patients/:id/treatments/:treatmentId (therapy plan card with the
         │                     responsible and status changes and their history, HU-08),
-        │                     /physio/clinical-records, /physio/timeline, /physio/ai-assistant
+        │                     /physio/clinical-records, /physio/timeline, /physio/schedule (MEJ-04),
+        │                     /physio/agenda ("Mi agenda": attendance and "Crear historial", MEJ-07),
+        │                     /physio/ai-assistant
         ├── admin/            /admin, /admin/users (users/: list + create dialog, HU-02; activate/deactivate, HU-03),
         │                     /admin/patients and /admin/patients/:id (patients/: search with server-side pagination,
         │                     register/edit form dialog and patient record, HU-05 and HU-06),
-        │                     /admin/reports, /admin/audit
+        │                     /admin/agenda (weekly agenda: book, reschedule and cancel appointments, MEJ-07),
+        │                     /admin/audit
         ├── director/         /director/reports, /director/audit
         ├── audit/            audit log page shared by /admin/audit and /director/audit (filters by user, action,
         │                     entity and dates; metadata only, HU-18)
-        ├── patient/          /patient
+        ├── patient/          /patient (treatment progress, "Mis próximas citas" (MEJ-07) and consents)
         └── dev/              /ui-kit (development only)
 ```
 

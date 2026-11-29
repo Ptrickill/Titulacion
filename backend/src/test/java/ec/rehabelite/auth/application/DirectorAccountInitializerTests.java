@@ -83,7 +83,8 @@ class DirectorAccountInitializerTests {
                 new AppProperties.Clinic(LocalTime.of(7, 0), LocalTime.of(20, 0)),
                 new AppProperties.ClinicalData(TestClinicalText.KEY, ""),
                 new AppProperties.Session(Duration.ofMinutes(15), Duration.ofMinutes(2)),
-                new AppProperties.Compliance(15));
+                new AppProperties.Compliance(15),
+                new AppProperties.Appointments(Duration.ofMinutes(45)));
         return new DirectorAccountInitializer(users, encoder, properties, events,
                 Clock.fixed(Instant.parse("2026-11-25T15:00:00Z"), ZoneOffset.UTC));
     }
