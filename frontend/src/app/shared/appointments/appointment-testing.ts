@@ -16,6 +16,7 @@ export function fakeAppointment(id: number, overrides: Partial<Appointment> = {}
     end: '08:45',
     type: 'FOLLOW_UP',
     status: 'SCHEDULED',
+    cancellationReason: null,
     ...overrides,
   };
 }
@@ -51,6 +52,7 @@ export function fakeAgenda(overrides: Partial<Agenda> = {}): Agenda {
       freeSlot(5, WEEK_START, '08:00', '08:45'),
       freeSlot(5, WEEK_START, '08:45', '09:30'),
     ],
+    systemCancelled: [],
     ...overrides,
   };
 }

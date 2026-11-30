@@ -3,8 +3,10 @@ package ec.rehabelite.appointments.application;
 import static java.util.stream.Collectors.toMap;
 import static java.util.stream.Collectors.toSet;
 
+import ec.rehabelite.appointments.AppointmentLifecycle;
 import ec.rehabelite.appointments.AppointmentStatus;
 import ec.rehabelite.appointments.AppointmentType;
+import ec.rehabelite.appointments.RescheduledAppointment;
 import ec.rehabelite.appointments.domain.Appointment;
 import ec.rehabelite.appointments.domain.AppointmentRepository;
 import ec.rehabelite.appointments.domain.AppointmentSlot;
@@ -41,6 +43,7 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -91,6 +94,7 @@ public class AppointmentService {
     private final ClinicalRecordLookup clinicalRecordLookup;
     private final CurrentUserProvider currentUserProvider;
     private final AuditLogService auditLogService;
+    private final ObjectProvider<AppointmentLifecycle> lifecycle;
     private final AppProperties properties;
     private final Clock clock;
 
@@ -105,11 +109,12 @@ public class AppointmentService {
 
     /**
      * The reception's week: the active physiotherapists shown (all, or the one chosen) with their schedules, the
-     * appointments of the week and the free slots of the shown physiotherapists.
+     * appointments of the week, the free slots of the shown physiotherapists and, when asked for, the appointments
+     * the system cancelled that week (TEC-17; empty otherwise).
      */
     public record Agenda(ClinicWeek week, LocalDate today, Duration duration,
             List<PhysiotherapistSchedule> physiotherapists, List<AppointmentView> appointments,
-            List<AppointmentSlot> freeSlots) {
+            List<AppointmentSlot> freeSlots, List<AppointmentView> systemCancelled) {
     }
 
     /** An appointment of "Mi agenda". */
@@ -127,11 +132,13 @@ public class AppointmentService {
      *
      * @param weekStart the Monday of the week; the current clinic week when null
      * @param staffId the physiotherapist's staff record, or null for all of them
+     * @param includeSystemCancelled whether to add the appointments the system cancelled that week (TEC-17), also
+     *        those of physiotherapists no longer active
      * @throws ec.rehabelite.shared.domain.InvalidRequestException if the week does not start on a Monday
      * @throws ResourceNotFoundException if the staff record is not a physiotherapist's
      */
     @Transactional(readOnly = true)
-    public Agenda agenda(LocalDate weekStart, Long staffId) {
+    public Agenda agenda(LocalDate weekStart, Long staffId, boolean includeSystemCancelled) {
         LocalDate today = ClinicCalendar.today(clock);
         LocalTime now = ClinicCalendar.timeNow(clock);
         ClinicWeek week = ClinicWeek.startingOn(weekStart, today);
@@ -147,7 +154,12 @@ public class AppointmentService {
         List<Appointment> appointments = staffId == null
                 ? repository.findBetween(week.start(), week.end(), VISIBLE)
                 : repository.findOfStaffBetween(staffId, week.start(), week.end(), VISIBLE);
-        Map<Long, String> patientNames = patientNames(appointments);
+        List<Appointment> cancelled = !includeSystemCancelled ? List.of()
+                : staffId == null ? repository.findSystemCancelledBetween(week.start(), week.end())
+                : repository.findSystemCancelledOfStaffBetween(staffId, week.start(), week.end());
+        List<Appointment> named = new ArrayList<>(appointments);
+        named.addAll(cancelled);
+        Map<Long, String> patientNames = patientNames(named);
         Map<Long, String> staffNames = all.stream()
                 .collect(toMap(PhysiotherapistSchedule::staffId, PhysiotherapistSchedule::fullName));
         Duration duration = duration();
@@ -164,11 +176,16 @@ public class AppointmentService {
                         busy, today, now));
             }
         }
-        List<AppointmentView> views = appointments.stream()
+        return new Agenda(week, today, duration, shown, views(appointments, patientNames, staffNames), free,
+                views(cancelled, patientNames, staffNames));
+    }
+
+    private static List<AppointmentView> views(List<Appointment> appointments, Map<Long, String> patientNames,
+            Map<Long, String> staffNames) {
+        return appointments.stream()
                 .map(appointment -> new AppointmentView(appointment, patientNames.get(appointment.getPatientId()),
                         staffNames.get(appointment.getStaffRecordId())))
                 .toList();
-        return new Agenda(week, today, duration, shown, views, free);
     }
 
     /**
@@ -207,7 +224,8 @@ public class AppointmentService {
      */
     @Transactional
     public AppointmentView book(AppointmentCommand command) {
-        patientConsents.checkCareAllowed(command.patientId());
+        // TEC-17: the patient row stays locked in share mode, so a revocation or an erasure waits for this booking
+        patientConsents.lockCareAllowed(command.patientId());
         PhysiotherapistSchedule schedule = lockActivePhysiotherapist(command.staffId());
         AppointmentSlot slot = checkedSlot(schedule, command.date(), command.start(), command.patientId(), NONE);
         Appointment appointment = saveChecked(Appointment.book(command.patientId(), slot, command.type(),
@@ -238,13 +256,20 @@ public class AppointmentService {
         if (requested.equals(appointment.slot()) && command.type() == appointment.getType()) {
             return view(appointment, schedules.find(appointment.getStaffRecordId()).orElse(null));
         }
-        patientConsents.checkCareAllowed(appointment.getPatientId());
+        patientConsents.lockCareAllowed(appointment.getPatientId());
         PhysiotherapistSchedule schedule = lockActivePhysiotherapist(command.staffId());
         AppointmentSlot slot = checkedSlot(schedule, command.date(), command.start(), appointment.getPatientId(),
                 appointment.getId());
+        AppointmentSlot previous = appointment.slot();
         appointment.reschedule(slot, command.type(), currentUser().id(), Instant.now(clock));
         saveChecked(appointment);
         auditLogService.record(AuditAction.UPDATE, ENTITY, appointment.getId());
+        if (!previous.equals(slot)) {
+            RescheduledAppointment change = new RescheduledAppointment(appointment.getId(), previous.staffId(),
+                    previous.date(), previous.start(), previous.end(), slot.staffId(), slot.date(), slot.start(),
+                    slot.end());
+            lifecycle.orderedStream().forEach(extension -> extension.rescheduled(change));
+        }
         return view(appointment, schedule);
     }
 
@@ -290,9 +315,17 @@ public class AppointmentService {
         }
         appointment.changeStatus(newStatus, user.id(), Instant.now(clock));
         auditLogService.record(AuditAction.STATUS_CHANGE, ENTITY, appointment.getId());
+        if (newStatus == AppointmentStatus.CANCELLED) {
+            List<Long> cancelled = List.of(appointment.getId());
+            lifecycle.orderedStream().forEach(extension -> extension.cancelled(cancelled));
+        }
         return view(appointment, schedule);
     }
 
+    /**
+     * Locks the physiotherapist's staff record, then checks it is active: a deactivation running at the same time
+     * takes the same lock (TEC-17), so this booking either sees the account inactive or is cancelled by it.
+     */
     private PhysiotherapistSchedule lockActivePhysiotherapist(Long staffId) {
         PhysiotherapistSchedule schedule = schedules.lockForBooking(staffId)
                 .orElseThrow(() -> new ResourceNotFoundException(STAFF_NOT_FOUND));

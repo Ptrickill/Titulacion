@@ -11,6 +11,14 @@
   margin-bottom: 12px;
 }
 
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  max-width: 100%;
+}
+
 .filter {
   width: 280px;
   max-width: 100%;
@@ -121,6 +129,25 @@
     background: var(--re-field);
     border-left-color: var(--re-gray-300);
   }
+
+  // TEC-17: cancelled by the system, shown only with the chip
+  &.system-cancelled {
+    background: var(--re-card);
+    border: 1px dashed var(--re-gray-300);
+    border-left: 3px solid var(--re-danger);
+
+    .patient {
+      text-decoration: line-through;
+      text-decoration-color: var(--re-gray-300);
+    }
+  }
+}
+
+.reason {
+  color: var(--re-danger);
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .appointment-head {

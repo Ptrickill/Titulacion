@@ -86,6 +86,47 @@ describe('StaffDetail (MEJ-02)', () => {
     );
   });
 
+  it('says how many appointments the deactivation of a physiotherapist cancels (TEC-17)', async () => {
+    logInForTest('OPERATIONS_DIRECTOR', 'Dirección Operativa', 99);
+    await loaded(fakeStaff(4));
+    const confirm = vi
+      .spyOn(TestBed.inject(MatDialog), 'open')
+      .mockReturnValue({ afterClosed: () => of(true) } as never);
+
+    button('Desactivar cuenta')!.click();
+    const preview = backend.expectOne(
+      (req) => req.url === '/api/appointments/cancellation-preview',
+    );
+    expect(preview.request.params.get('staffId')).toBe('4');
+    preview.flush({ count: 3 });
+    await settle();
+
+    const message = (confirm.mock.calls[0][1] as { data: { message: string } }).data.message;
+    expect(message).toContain('¿Desactivar la cuenta de Valeria Andrade Mora?');
+    expect(message).toContain('Se cancelarán 3 citas agendadas que aún no empiezan.');
+    expect(message).toContain('«Canceladas por el sistema»');
+    backend
+      .expectOne('/api/users/12/status')
+      .flush(fakeUser(12, 'Valeria Andrade Mora', 'PHYSIOTHERAPIST', { status: 'INACTIVE' }));
+    await settle();
+  });
+
+  it('asks nothing about appointments when deactivating someone who is not a physiotherapist', async () => {
+    logInForTest('OPERATIONS_DIRECTOR', 'Dirección Operativa', 99);
+    await loaded(fakeStaff(6, { role: 'ADMINISTRATOR', account: fakeAccount({ userId: 13, status: 'ACTIVE' }) }));
+    const confirm = vi
+      .spyOn(TestBed.inject(MatDialog), 'open')
+      .mockReturnValue({ afterClosed: () => of(false) } as never);
+
+    button('Desactivar cuenta')!.click();
+    await settle();
+
+    backend.expectNone((req) => req.url === '/api/appointments/cancellation-preview');
+    expect((confirm.mock.calls[0][1] as { data: { message: string } }).data.message).not.toContain(
+      'cita',
+    );
+  });
+
   it('shows the data to complete of a record created for an existing account', async () => {
     await loaded(legacyStaff(5));
 

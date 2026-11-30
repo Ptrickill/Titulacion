@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { fakeDataRequest } from '../../../shared/legal/legal-testing';
@@ -7,9 +9,11 @@ import { ErasureDialog, ErasureDialogData } from './erasure-dialog';
 describe('ErasureDialog', () => {
   let fixture: ComponentFixture<ErasureDialog>;
   let element: HTMLElement;
+  let backend: HttpTestingController;
   const ref = { close: vi.fn() };
 
-  async function open(decision: 'accept' | 'reject'): Promise<void> {
+  /** TEC-17: accepting asks how many appointments it cancels; `count` answers it (none when rejecting). */
+  async function open(decision: 'accept' | 'reject', count = 0): Promise<void> {
     const data: ErasureDialogData = {
       decision,
       erasure: {
@@ -21,14 +25,33 @@ describe('ErasureDialog', () => {
     };
     TestBed.configureTestingModule({
       providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
         { provide: MatDialogRef, useValue: ref },
         { provide: MAT_DIALOG_DATA, useValue: data },
       ],
     });
+    backend = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(ErasureDialog);
     element = fixture.nativeElement as HTMLElement;
+    if (decision === 'accept') {
+      const preview = backend.expectOne(
+        (req) => req.url === '/api/appointments/cancellation-preview',
+      );
+      expect(preview.request.params.get('patientId')).toBe('25');
+      preview.flush({ count });
+    }
     await fixture.whenStable();
   }
+
+  afterEach(() => backend.verify());
+
+  it('says how many appointments the acceptance cancels (TEC-17)', async () => {
+    await open('accept', 2);
+    expect(element.querySelector('.appointments')?.textContent).toContain(
+      'Se cancelarán 2 citas agendadas que aún no empiezan.',
+    );
+  });
 
   async function type(selector: string, value: string): Promise<void> {
     const input = element.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!;

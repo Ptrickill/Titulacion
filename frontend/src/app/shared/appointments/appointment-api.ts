@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { ScheduleSlot } from '../schedules/schedule-api';
 
 /** Type of an appointment (MEJ-07). */
@@ -8,6 +8,9 @@ export type AppointmentType = 'INITIAL_ASSESSMENT' | 'FOLLOW_UP';
 
 /** Status of an appointment (MEJ-07); only SCHEDULED changes. */
 export type AppointmentStatus = 'SCHEDULED' | 'ATTENDED' | 'CANCELLED' | 'NO_SHOW';
+
+/** Why the system cancelled an appointment (TEC-17); null when the reception cancelled it or it is not cancelled. */
+export type CancellationReason = 'PHYSIOTHERAPIST_INACTIVE' | 'CONSENT_REVOKED' | 'PATIENT_BLOCKED';
 
 /** An appointment of the reception's agenda; dates as yyyy-MM-dd and hours as HH:mm (Quito). */
 export interface Appointment {
@@ -22,6 +25,7 @@ export interface Appointment {
   end: string;
   type: AppointmentType;
   status: AppointmentStatus;
+  cancellationReason: CancellationReason | null;
 }
 
 /** An active physiotherapist of the agenda, with its weekly schedule. */
@@ -53,7 +57,12 @@ export interface Agenda {
   /** Scheduled, attended and no-show appointments, in chronological order; never the cancelled ones. */
   appointments: Appointment[];
   freeSlots: FreeSlot[];
+  /** The appointments of the week cancelled by the system (TEC-17), only when asked for; empty otherwise. */
+  systemCancelled: Appointment[];
 }
+
+/** Whose appointments would be cancelled: a physiotherapist (its staff record) or a patient. */
+export type CancellationTarget = { staffId: number } | { patientId: number };
 
 export interface BookAppointmentRequest {
   patientId: number;
@@ -104,8 +113,15 @@ export interface PhysioAgenda {
 export class AppointmentApi {
   private readonly http = inject(HttpClient);
 
-  /** The week of the given Monday (the current one without it), of every physiotherapist or of one. */
-  agenda(weekStart: string | null, staffId: number | null): Observable<Agenda> {
+  /**
+   * The week of the given Monday (the current one without it), of every physiotherapist or of one; with
+   * `includeSystemCancelled`, also the appointments the system cancelled that week (TEC-17).
+   */
+  agenda(
+    weekStart: string | null,
+    staffId: number | null,
+    includeSystemCancelled = false,
+  ): Observable<Agenda> {
     let params = new HttpParams();
     if (weekStart) {
       params = params.set('weekStart', weekStart);
@@ -113,7 +129,24 @@ export class AppointmentApi {
     if (staffId !== null) {
       params = params.set('staffId', staffId);
     }
+    if (includeSystemCancelled) {
+      params = params.set('includeSystemCancelled', true);
+    }
     return this.http.get<Agenda>('/api/appointments/agenda', { params });
+  }
+
+  /**
+   * TEC-17: how many scheduled appointments that have not started the system would cancel, for the notice before
+   * deactivating a physiotherapist (the director), revoking a consent or accepting an erasure.
+   */
+  cancellationPreview(target: CancellationTarget): Observable<number> {
+    const params =
+      'staffId' in target
+        ? new HttpParams().set('staffId', target.staffId)
+        : new HttpParams().set('patientId', target.patientId);
+    return this.http
+      .get<{ count: number }>('/api/appointments/cancellation-preview', { params })
+      .pipe(map((answer) => answer.count));
   }
 
   book(request: BookAppointmentRequest): Observable<Appointment> {

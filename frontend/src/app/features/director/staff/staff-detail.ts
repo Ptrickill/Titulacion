@@ -29,6 +29,7 @@ import { formatAge } from '../../../shared/people/patient-age';
 import { SEX_LABELS } from '../../../shared/people/patient-options';
 import { PERSON_ROLE_LABELS, PERSON_ROLE_TONES } from '../../../shared/people/people-labels';
 import { AccountActions } from '../../../shared/people/account-actions';
+import { AppointmentApi } from '../../../shared/appointments/appointment-api';
 import { PersonAccountCard } from '../../../shared/people/person-account-card';
 import { openPersonFormDialog } from '../../../shared/people/person-form-dialog';
 import { Staff, StaffApi } from '../../../shared/people/staff-api';
@@ -65,6 +66,7 @@ type DetailState =
 export class StaffDetail {
   private readonly api = inject(StaffApi);
   private readonly accounts = inject(AccountActions);
+  private readonly appointments = inject(AppointmentApi);
   private readonly auth = inject(AuthService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
@@ -119,7 +121,14 @@ export class StaffDetail {
     }
     this.accountBusy.set(true);
     this.accounts
-      .toggleStatusOf(account, `${staff.firstName} ${staff.lastName}`)
+      .toggleStatusOf(
+        account,
+        `${staff.firstName} ${staff.lastName}`,
+        // TEC-17: deactivating a physiotherapist cancels its appointments that have not started
+        staff.role === 'PHYSIOTHERAPIST'
+          ? this.appointments.cancellationPreview({ staffId: staff.id })
+          : undefined,
+      )
       .pipe(finalize(() => this.accountBusy.set(false)))
       .subscribe((updated) => this.saved.next({ ...staff, account: updated }));
   }

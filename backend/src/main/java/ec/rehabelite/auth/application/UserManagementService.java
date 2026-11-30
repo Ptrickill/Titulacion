@@ -2,6 +2,7 @@ package ec.rehabelite.auth.application;
 
 import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
+import ec.rehabelite.auth.AccountDeactivated;
 import ec.rehabelite.auth.CurrentUser;
 import ec.rehabelite.auth.CurrentUserProvider;
 import ec.rehabelite.auth.PortalAccessPolicy;
@@ -18,6 +19,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,6 +48,7 @@ public class UserManagementService {
     private final CurrentUserProvider currentUserProvider;
     private final AuditLogService auditLogService;
     private final PortalAccessPolicy portalAccessPolicy;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     /**
@@ -79,7 +82,8 @@ public class UserManagementService {
 
     /**
      * Activates or deactivates an account (HU-03). A deactivated account cannot log in and its issued tokens stop
-     * working (see {@link ActiveAccountTokenValidator}). Asking for the status the account already has changes
+     * working (see {@link ActiveAccountTokenValidator}); a deactivation publishes {@link AccountDeactivated} (TEC-17).
+     * Asking for the status the account already has changes
      * nothing and is not audited.
      *
      * @throws ResourceNotFoundException if the account does not exist
@@ -113,6 +117,8 @@ public class UserManagementService {
             user.activate(changedBy, clock.instant());
         } else {
             user.deactivate(changedBy, clock.instant());
+            // TEC-17: a deactivated physiotherapist's future appointments are cancelled in this transaction
+            events.publishEvent(new AccountDeactivated(user.getId(), user.getRole()));
         }
         auditLogService.record(AuditAction.STATUS_CHANGE, AUDITED_ENTITY, user.getId());
         log.info("User account status changed userId={} active={} changedBy={}", user.getId(), active, changedBy);

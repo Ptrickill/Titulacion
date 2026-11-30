@@ -4,6 +4,8 @@ import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
 import ec.rehabelite.auth.AccountProvisioning;
 import ec.rehabelite.auth.CurrentUserProvider;
+import ec.rehabelite.patients.CareRestriction;
+import ec.rehabelite.patients.PatientCareRestricted;
 import ec.rehabelite.patients.domain.DataRequestStatus;
 import ec.rehabelite.patients.domain.DataRequestType;
 import ec.rehabelite.patients.domain.DataSubjectRequest;
@@ -26,6 +28,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -59,6 +62,7 @@ public class DataSubjectRequestService {
     private final AccountProvisioning accounts;
     private final CurrentUserProvider currentUserProvider;
     private final AuditLogService auditLogService;
+    private final ApplicationEventPublisher events;
     private final AppProperties properties;
     private final Clock clock;
 
@@ -138,7 +142,9 @@ public class DataSubjectRequestService {
      * The operations director accepts an erasure request, confirming it with the patient's national ID: the patient
      * is blocked and its email, phone and address cleared (ANONYMIZATION Patient), its consents revoked, its portal
      * account deactivated and anonymized (ANONYMIZATION User), and the request resolved with the response
-     * (STATUS_CHANGE DataSubjectRequest). The clinical record is kept, readable by the physiotherapists. Irreversible.
+     * (STATUS_CHANGE DataSubjectRequest). Its future scheduled appointments are cancelled in the same transaction
+     * (TEC-17, {@link PatientCareRestricted} with PATIENT_BLOCKED, published before the consents are revoked so the
+     * reason is the erasure). The clinical record is kept, readable by the physiotherapists. Irreversible.
      *
      * @throws ResourceNotFoundException if the request does not exist
      * @throws BusinessRuleException if it is not an open erasure request, the national ID does not match, the
@@ -162,6 +168,7 @@ public class DataSubjectRequestService {
         Instant now = clock.instant();
         patient.blockAndClearPersonalData(userId, now);
         auditLogService.record(AuditAction.ANONYMIZATION, PatientRegistrationService.AUDITED_ENTITY, patient.getId());
+        events.publishEvent(new PatientCareRestricted(patient.getId(), CareRestriction.PATIENT_BLOCKED));
         consentService.revokeAllForErasure(patient);
         if (patient.getPortalUserId() != null) {
             accounts.anonymize(patient.getPortalUserId(),

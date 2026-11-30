@@ -1,9 +1,11 @@
 <header class="header">
   <div class="icon-tile" aria-hidden="true">
-    <mat-icon>{{ rescheduling ? 'event_repeat' : 'event_available' }}</mat-icon>
+    <mat-icon>{{ rescheduling || rebooking ? 'event_repeat' : 'event_available' }}</mat-icon>
   </div>
   <div>
-    <h2 mat-dialog-title class="title">{{ rescheduling ? 'Reprogramar cita' : 'Agendar cita' }}</h2>
+    <h2 mat-dialog-title class="title">
+      {{ rescheduling ? 'Reprogramar cita' : rebooking ? 'Reagendar cita' : 'Agendar cita' }}
+    </h2>
     <p class="subtitle">{{ when }}</p>
   </div>
 </header>
@@ -19,6 +21,14 @@
           @if (appointment.physiotherapistName) {
             con {{ appointment.physiotherapistName }}
           }
+        </span>
+      </p>
+    } @else if (data.rebook; as rebook) {
+      <p class="moving">
+        <mat-icon aria-hidden="true">event_busy</mat-icon>
+        <span>
+          <strong>{{ rebook.patientName }}</strong>
+          · Cancelada por el sistema: {{ rebookBefore }}
         </span>
       </p>
     } @else {
@@ -94,7 +104,7 @@
       @if (submitting()) {
         <mat-spinner diameter="18" aria-label="Guardando" />
       }
-      {{ rescheduling ? 'Reprogramar' : 'Agendar' }}
+      {{ rescheduling ? 'Reprogramar' : rebooking ? 'Reagendar' : 'Agendar' }}
     </button>
   </mat-dialog-actions>
 </form>

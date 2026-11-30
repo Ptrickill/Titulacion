@@ -85,6 +85,61 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     List<Appointment> findUpcomingOfStaff(@Param("staffId") Long staffId, @Param("today") LocalDate today,
             @Param("now") LocalTime now);
 
+    /**
+     * The scheduled appointments of the physiotherapist that have not started at that day and time (TEC-17), locked
+     * until the transaction ends: a rescheduling or a status change of one of them waits for the cancellation.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT a FROM Appointment a
+            WHERE a.staffRecordId = :staffId AND a.status = ec.rehabelite.appointments.AppointmentStatus.SCHEDULED
+              AND (a.appointmentDate > :today OR (a.appointmentDate = :today AND a.startTime > :now))
+            ORDER BY a.id""")
+    List<Appointment> findNotStartedOfStaffForUpdate(@Param("staffId") Long staffId, @Param("today") LocalDate today,
+            @Param("now") LocalTime now);
+
+    /** The same as {@link #findNotStartedOfStaffForUpdate} for the patient, with any physiotherapist. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT a FROM Appointment a
+            WHERE a.patientId = :patientId AND a.status = ec.rehabelite.appointments.AppointmentStatus.SCHEDULED
+              AND (a.appointmentDate > :today OR (a.appointmentDate = :today AND a.startTime > :now))
+            ORDER BY a.id""")
+    List<Appointment> findNotStartedOfPatientForUpdate(@Param("patientId") Long patientId,
+            @Param("today") LocalDate today, @Param("now") LocalTime now);
+
+    /** How many scheduled appointments of the physiotherapist have not started (TEC-17: the notice before). */
+    @Query("""
+            SELECT count(a) FROM Appointment a
+            WHERE a.staffRecordId = :staffId AND a.status = ec.rehabelite.appointments.AppointmentStatus.SCHEDULED
+              AND (a.appointmentDate > :today OR (a.appointmentDate = :today AND a.startTime > :now))""")
+    long countNotStartedOfStaff(@Param("staffId") Long staffId, @Param("today") LocalDate today,
+            @Param("now") LocalTime now);
+
+    /** The same as {@link #countNotStartedOfStaff} for the patient. */
+    @Query("""
+            SELECT count(a) FROM Appointment a
+            WHERE a.patientId = :patientId AND a.status = ec.rehabelite.appointments.AppointmentStatus.SCHEDULED
+              AND (a.appointmentDate > :today OR (a.appointmentDate = :today AND a.startTime > :now))""")
+    long countNotStartedOfPatient(@Param("patientId") Long patientId, @Param("today") LocalDate today,
+            @Param("now") LocalTime now);
+
+    /** The appointments cancelled by the system between both days (included), in chronological order (TEC-17). */
+    @Query("""
+            SELECT a FROM Appointment a
+            WHERE a.appointmentDate BETWEEN :from AND :to AND a.cancellationReason IS NOT NULL
+            ORDER BY a.appointmentDate, a.startTime, a.id""")
+    List<Appointment> findSystemCancelledBetween(@Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    /** The same as {@link #findSystemCancelledBetween}, only of one physiotherapist. */
+    @Query("""
+            SELECT a FROM Appointment a
+            WHERE a.staffRecordId = :staffId AND a.appointmentDate BETWEEN :from AND :to
+              AND a.cancellationReason IS NOT NULL
+            ORDER BY a.appointmentDate, a.startTime, a.id""")
+    List<Appointment> findSystemCancelledOfStaffBetween(@Param("staffId") Long staffId, @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
+
     /** The appointments of each physiotherapist between both days (included) in those statuses, in one statement. */
     @Query("""
             SELECT a.staffRecordId AS staffId, count(a) AS total FROM Appointment a

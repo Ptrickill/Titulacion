@@ -51,9 +51,9 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void appliesV1ToV13() {
+    void appliesV1ToV14() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -561,6 +561,59 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
                     WHERE id = ?""", patient);
             assertThat(other.queryForObject("SELECT has_health_insurance IS NULL FROM patients WHERE id = ?",
                     Boolean.class, patient)).isTrue();
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
+        }
+    }
+
+    /**
+     * TEC-17: V14 on a database at V13 with appointments. The existing ones keep no reason (a cancellation of the
+     * reception), and only a cancelled appointment can have one of the three reasons of the system.
+     */
+    @Test
+    void v14AddsTheCancellationReasonToADatabaseWithAppointments() {
+        String database = "tec17_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE DATABASE " + database);
+        try {
+            String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+            DriverManagerDataSource dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                    POSTGRES.getPassword());
+            JdbcTemplate other = new JdbcTemplate(dataSource);
+            configure(dataSource).target("13").load().migrate();
+            Long physio = other.queryForObject("""
+                    INSERT INTO users (email, password_hash, full_name, role, email_verified_at)
+                    VALUES ('fisio@rehabelite.test', '$2a$10$hash', 'Fisio Uno', 'PHYSIOTHERAPIST', now())
+                    RETURNING id""", Long.class);
+            Long staff = other.queryForObject("""
+                    INSERT INTO staff_records (user_id, first_name, last_name, email)
+                    VALUES (?, 'Fisio', 'Uno', 'fisio@rehabelite.test') RETURNING id""", Long.class, physio);
+            Long patient = other.queryForObject("""
+                    INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex,
+                                          occupation, education_level, has_health_insurance)
+                    VALUES ('1710034065', '1710034065', 'Rosa', 'Ortiz', DATE '1968-04-12', 'FEMALE', 'Contadora',
+                            'Superior', true)
+                    RETURNING id""", Long.class);
+            String insert = """
+                    INSERT INTO appointments (patient_id, staff_record_id, appointment_date, start_time, end_time,
+                                              appointment_type, status)
+                    VALUES (?, ?, CAST(? AS date), CAST(? AS time), CAST(? AS time), 'FOLLOW_UP', ?) RETURNING id""";
+            // 2026-11-30 is a Monday
+            Long cancelled = other.queryForObject(insert, Long.class, patient, staff, "2026-11-30", "08:00", "08:45",
+                    "CANCELLED");
+            Long scheduled = other.queryForObject(insert, Long.class, patient, staff, "2026-11-30", "09:00", "09:45",
+                    "SCHEDULED");
+
+            configure(dataSource).load().migrate();
+
+            assertThat(other.queryForObject("SELECT count(*) FROM appointments WHERE cancellation_reason IS NULL",
+                    Integer.class)).isEqualTo(2);
+            other.update("UPDATE appointments SET cancellation_reason = 'PATIENT_BLOCKED' WHERE id = ?", cancelled);
+            assertThatThrownBy(() -> other.update(
+                    "UPDATE appointments SET cancellation_reason = 'CONSENT_REVOKED' WHERE id = ?", scheduled))
+                    .rootCause().hasMessageContaining("ck_appointments_cancellation_reason_status");
+            assertThatThrownBy(() -> other.update(
+                    "UPDATE appointments SET cancellation_reason = 'RECEPTION' WHERE id = ?", cancelled))
+                    .rootCause().hasMessageContaining("ck_appointments_cancellation_reason");
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
         }

@@ -1,11 +1,24 @@
 import { inject, Injectable } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { catchError, EMPTY, filter, map, Observable, switchMap, tap } from 'rxjs';
+import { catchError, EMPTY, filter, map, Observable, of, switchMap, tap } from 'rxjs';
 import { problemDetailMessage } from '../../core/http/problem-detail';
+import { appointmentsToCancel } from '../appointments/appointment-labels';
 import { openConfirmDialog } from '../ui/confirm-dialog';
 import { PersonAccount } from './people-api';
 import { UserAccount, UserApi } from './user-api';
+
+/**
+ * TEC-17: what the deactivation of a physiotherapist does to its appointments; null when the count could not be read.
+ */
+function cancellationNotice(appointments: number | null): string {
+  if (appointments === null) {
+    return ' Sus citas agendadas que aún no empiezan se cancelarán.';
+  }
+  return appointments > 0
+    ? ` ${appointmentsToCancel(appointments)} La recepción podrá reagendarlas desde «Canceladas por el sistema».`
+    : '';
+}
 
 /** The updated account, as the registry and the records show it. */
 function toPersonAccount(account: UserAccount): PersonAccount {
@@ -28,18 +41,33 @@ export class AccountActions {
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
 
-  /** Asks for confirmation, then activates a deactivated account or deactivates an enabled one. */
-  toggleStatus(account: PersonAccount, fullName: string): Observable<UserAccount> {
+  /**
+   * Asks for confirmation, then activates a deactivated account or deactivates an enabled one. For a physiotherapist,
+   * `appointmentsToCancel` counts the appointments its deactivation will cancel (TEC-17), and the confirmation says
+   * how many.
+   */
+  toggleStatus(
+    account: PersonAccount,
+    fullName: string,
+    appointmentsToCancel?: Observable<number>,
+  ): Observable<UserAccount> {
     const deactivate = account.status !== 'INACTIVE';
-    return openConfirmDialog(this.dialog, {
-      title: deactivate ? 'Desactivar cuenta' : 'Activar cuenta',
-      message: deactivate
-        ? `¿Desactivar la cuenta de ${fullName}? No podrá iniciar sesión hasta que la reactive.`
-        : `¿Activar la cuenta de ${fullName}? Podrá volver a iniciar sesión.`,
-      confirmLabel: deactivate ? 'Desactivar' : 'Activar',
-      tone: deactivate ? 'danger' : 'primary',
-      icon: deactivate ? 'lock' : 'lock_open',
-    }).pipe(
+    const count: Observable<number | null> =
+      deactivate && appointmentsToCancel
+        ? appointmentsToCancel.pipe(catchError(() => of(null)))
+        : of(0);
+    return count.pipe(
+      switchMap((appointments) =>
+        openConfirmDialog(this.dialog, {
+          title: deactivate ? 'Desactivar cuenta' : 'Activar cuenta',
+          message: deactivate
+            ? `¿Desactivar la cuenta de ${fullName}? No podrá iniciar sesión hasta que la reactive.${cancellationNotice(appointments)}`
+            : `¿Activar la cuenta de ${fullName}? Podrá volver a iniciar sesión.`,
+          confirmLabel: deactivate ? 'Desactivar' : 'Activar',
+          tone: deactivate ? 'danger' : 'primary',
+          icon: deactivate ? 'lock' : 'lock_open',
+        }),
+      ),
       filter(Boolean),
       switchMap(() => this.api.changeStatus(account.userId, !deactivate)),
       tap((updated) =>
@@ -72,8 +100,12 @@ export class AccountActions {
   }
 
   /** The same actions, answering the account as a {@link PersonAccount}. */
-  toggleStatusOf(account: PersonAccount, fullName: string): Observable<PersonAccount> {
-    return this.toggleStatus(account, fullName).pipe(map(toPersonAccount));
+  toggleStatusOf(
+    account: PersonAccount,
+    fullName: string,
+    appointmentsToCancel?: Observable<number>,
+  ): Observable<PersonAccount> {
+    return this.toggleStatus(account, fullName, appointmentsToCancel).pipe(map(toPersonAccount));
   }
 
   resendOf(account: PersonAccount, email: string): Observable<PersonAccount> {

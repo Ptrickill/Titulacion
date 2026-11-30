@@ -32,7 +32,9 @@ rehab-elite/
 │       │   │                        responsible physiotherapists and status changes with their history
 │       │   ├── sessions/            therapy sessions
 │       │   ├── aisummary/           AI summaries
-│       │   ├── appointments/        agenda of appointments: booking, rescheduling, attendance (MEJ-07)
+│       │   ├── appointments/        agenda of appointments: booking, rescheduling, attendance (MEJ-07);
+│       │   │                        cancels the orphan appointments of inactive physiotherapists and of
+│       │   │                        patients who can no longer receive care (TEC-17)
 │       │   ├── portal/              patient portal (treatment progress, upcoming appointments)
 │       │   ├── reports/             operational reports
 │       │   ├── audit/               append-only audit log (read-only API: all of it for the director, the patients' part for the reception)

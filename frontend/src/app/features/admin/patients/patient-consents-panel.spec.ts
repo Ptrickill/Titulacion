@@ -100,6 +100,12 @@ describe('PatientConsentsPanel (MEJ-06)', () => {
       .mockReturnValue({ afterClosed: () => of(true) } as never);
 
     button('Revocar')!.click();
+    // TEC-17: the confirmation says how many appointments the revocation cancels
+    const preview = backend.expectOne(
+      (req) => req.url === '/api/appointments/cancellation-preview',
+    );
+    expect(preview.request.params.get('patientId')).toBe('25');
+    preview.flush({ count: 2 });
     await fixture.whenStable();
 
     expect(confirm).toHaveBeenCalledWith(
@@ -110,6 +116,9 @@ describe('PatientConsentsPanel (MEJ-06)', () => {
           tone: 'danger',
         }),
       }),
+    );
+    expect((confirm.mock.calls[0][1] as { data: { message: string } }).data.message).toContain(
+      'Se cancelarán 2 citas agendadas que aún no empiezan.',
     );
     backend.expectOne('/api/patients/25/consents/DATA_PROCESSING/revocation').flush({
       consents: fakeConsents({

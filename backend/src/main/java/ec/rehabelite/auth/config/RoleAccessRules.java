@@ -49,6 +49,10 @@ final class RoleAccessRules {
             // Agenda (MEJ-07): the reception cancels and the appointment's physiotherapist records the attendance
             // (AppointmentService checks who may set each status); before /api/appointments/**
             new Rule(HttpMethod.PATCH, "/api/appointments/*/status", Role.ADMINISTRATOR, Role.PHYSIOTHERAPIST),
+            // TEC-17: the notice before deactivating a physiotherapist, revoking a consent or accepting an erasure;
+            // the service lets the reception ask only for patients. Before /api/appointments/**
+            new Rule(HttpMethod.GET, "/api/appointments/cancellation-preview", Role.ADMINISTRATOR,
+                    Role.OPERATIONS_DIRECTOR),
             // The reception's agenda, bookings and rescheduling (MEJ-07); the physiotherapist reads its own in
             // /api/physio/appointments and the patient in /api/portal/appointments
             new Rule("/api/appointments/**", Role.ADMINISTRATOR),

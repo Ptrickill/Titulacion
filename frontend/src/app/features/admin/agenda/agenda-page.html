@@ -15,15 +15,26 @@
       (current)="currentWeek()"
     />
   }
-  <mat-form-field class="filter" appearance="outline" subscriptSizing="dynamic">
-    <mat-label>Fisioterapeuta</mat-label>
-    <mat-select [value]="staffFilter()" (valueChange)="selectPhysiotherapist($event)">
-      <mat-option value="">Todos</mat-option>
-      @for (option of physiotherapists(); track option.staffId) {
-        <mat-option [value]="option.staffId">{{ option.fullName }}</mat-option>
-      }
-    </mat-select>
-  </mat-form-field>
+  <div class="filters">
+    <mat-chip-listbox aria-label="Filtros de la agenda">
+      <mat-chip-option
+        class="system-cancelled-chip"
+        [selected]="showSystemCancelled()"
+        (selectionChange)="toggleSystemCancelled($event.selected)"
+      >
+        Canceladas por el sistema
+      </mat-chip-option>
+    </mat-chip-listbox>
+    <mat-form-field class="filter" appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Fisioterapeuta</mat-label>
+      <mat-select [value]="staffFilter()" (valueChange)="selectPhysiotherapist($event)">
+        <mat-option value="">Todos</mat-option>
+        @for (option of physiotherapists(); track option.staffId) {
+          <mat-option [value]="option.staffId">{{ option.fullName }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  </div>
 </section>
 
 @if (agenda.hasValue()) {
@@ -34,6 +45,38 @@
       {{ agenda.value().durationMinutes }} minutos.</span
     >
   </p>
+}
+
+@if (showSystemCancelled() && agenda.hasValue()) {
+  <p class="hint system-cancelled-hint">
+    <mat-icon aria-hidden="true">event_busy</mat-icon>
+    @if (agenda.value().systemCancelled.length === 0) {
+      <span>No hay citas canceladas por el sistema esta semana.</span>
+    } @else {
+      <span
+        >{{ agenda.value().systemCancelled.length }}
+        {{
+          agenda.value().systemCancelled.length === 1
+            ? 'cita cancelada por el sistema'
+            : 'citas canceladas por el sistema'
+        }}
+        esta semana. Las de un fisioterapeuta desactivado se pueden reagendar.</span
+      >
+    }
+  </p>
+}
+
+@if (rebooking(); as rebook) {
+  <div class="rescheduling" role="status">
+    <mat-icon aria-hidden="true">event_repeat</mat-icon>
+    <span>
+      Elija el nuevo espacio para reagendar la cita de <strong>{{ rebook.patientName }}</strong> ({{
+        rebook.start
+      }}
+      del {{ rebook.date.slice(8, 10) }}/{{ rebook.date.slice(5, 7) }}, cancelada por el sistema).
+    </span>
+    <button mat-stroked-button type="button" (click)="stopRebooking()">Dejar de reagendar</button>
+  </div>
 }
 
 @if (rescheduling(); as moving) {
@@ -138,11 +181,41 @@
                         />
                       </span>
                     </article>
+                  } @else if (item.kind === 'cancelled') {
+                    <article class="appointment system-cancelled">
+                      <div class="appointment-head">
+                        <span class="time"
+                          >{{ item.appointment.start
+                          }}<span class="until"> – {{ item.appointment.end }}</span></span
+                        >
+                        @if (canRebook(item.appointment)) {
+                          <button
+                            mat-icon-button
+                            type="button"
+                            class="menu-button"
+                            [attr.aria-label]="'Reagendar la cita de ' + item.appointment.patientName"
+                            (click)="startRebooking(item.appointment)"
+                          >
+                            <mat-icon>event_repeat</mat-icon>
+                          </button>
+                        }
+                      </div>
+                      <span class="patient">{{ item.appointment.patientName }}</span>
+                      @if (item.appointment.physiotherapistName) {
+                        <span class="physio">{{ item.appointment.physiotherapistName }}</span>
+                      }
+                      <span class="meta">
+                        <app-status-badge label="Cancelada" tone="neutral" />
+                        @if (item.appointment.cancellationReason; as reason) {
+                          <span class="reason">{{ reasonLabels[reason] }}</span>
+                        }
+                      </span>
+                    </article>
                   } @else {
                     <button
                       type="button"
                       class="free"
-                      [class.target]="rescheduling() !== null"
+                      [class.target]="rescheduling() !== null || rebooking() !== null"
                       [attr.aria-label]="freeAriaLabel(item.free)"
                       (click)="openFree(item.free)"
                     >

@@ -3,6 +3,7 @@ package ec.rehabelite.appointments.web;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import ec.rehabelite.appointments.AppointmentStatus;
 import ec.rehabelite.appointments.AppointmentType;
+import ec.rehabelite.appointments.CancellationReason;
 import ec.rehabelite.appointments.application.AppointmentService.Agenda;
 import ec.rehabelite.appointments.application.AppointmentService.AppointmentView;
 import ec.rehabelite.appointments.application.AppointmentService.PhysioAgenda;
@@ -35,14 +36,16 @@ final class AppointmentResponses {
             @JsonFormat(pattern = "HH:mm") @Schema(type = "string", example = "08:00") LocalTime start,
             @JsonFormat(pattern = "HH:mm") @Schema(type = "string", example = "08:45") LocalTime end,
             AppointmentType type,
-            AppointmentStatus status) {
+            AppointmentStatus status,
+            @Schema(description = "Motivo de la cancelación del sistema (TEC-17); null si no la canceló el sistema",
+                    nullable = true) CancellationReason cancellationReason) {
 
         static AppointmentResponse of(AppointmentView view) {
             Appointment appointment = view.appointment();
             return new AppointmentResponse(appointment.getId(), appointment.getPatientId(), view.patientName(),
                     appointment.getStaffRecordId(), view.physiotherapistName(), appointment.getAppointmentDate(),
                     appointment.getStartTime(), appointment.getEndTime(), appointment.getType(),
-                    appointment.getStatus());
+                    appointment.getStatus(), appointment.getCancellationReason());
         }
 
     }
@@ -92,14 +95,18 @@ final class AppointmentResponses {
             List<AgendaPhysiotherapistResponse> physiotherapists,
             @Schema(description = "Citas de la semana (agendadas, atendidas y no asistidas), en orden cronológico")
             List<AppointmentResponse> appointments,
-            List<FreeSlotResponse> freeSlots) {
+            List<FreeSlotResponse> freeSlots,
+            @Schema(description = "Citas de la semana canceladas por el sistema (TEC-17), solo con "
+                    + "includeSystemCancelled=true; si no, vacía")
+            List<AppointmentResponse> systemCancelled) {
 
         static AgendaResponse of(Agenda agenda, AppProperties.Clinic clinic) {
             return new AgendaResponse(agenda.week().start(), agenda.week().end(), agenda.today(),
                     clinic.openingTime(), clinic.closingTime(), agenda.duration().toMinutes(),
                     agenda.physiotherapists().stream().map(AgendaPhysiotherapistResponse::of).toList(),
                     agenda.appointments().stream().map(AppointmentResponse::of).toList(),
-                    agenda.freeSlots().stream().map(FreeSlotResponse::of).toList());
+                    agenda.freeSlots().stream().map(FreeSlotResponse::of).toList(),
+                    agenda.systemCancelled().stream().map(AppointmentResponse::of).toList());
         }
 
     }
@@ -126,6 +133,11 @@ final class AppointmentResponses {
                     row.canRecordAttendance());
         }
 
+    }
+
+    @Schema(description = "Citas que cancelaría el sistema (TEC-17)")
+    record CancellationPreviewResponse(
+            @Schema(description = "Citas agendadas que aún no empiezan", example = "3") long count) {
     }
 
     @Schema(description = "Agenda semanal del fisioterapeuta autenticado")

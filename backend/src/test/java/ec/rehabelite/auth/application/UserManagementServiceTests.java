@@ -2,13 +2,16 @@ package ec.rehabelite.auth.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
+import ec.rehabelite.auth.AccountDeactivated;
 import ec.rehabelite.auth.CurrentUser;
 import ec.rehabelite.auth.CurrentUserProvider;
 import ec.rehabelite.auth.PortalAccessPolicy;
@@ -25,6 +28,7 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class UserManagementServiceTests {
@@ -39,8 +43,9 @@ class UserManagementServiceTests {
     private final AuditLogService auditLogService = mock(AuditLogService.class);
 
     private final PortalAccessPolicy portalAccessPolicy = mock(PortalAccessPolicy.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final UserManagementService service = new UserManagementService(userRepository, linkSender,
-            currentUserProvider, auditLogService, portalAccessPolicy, Clock.fixed(NOW, ZoneOffset.UTC));
+            currentUserProvider, auditLogService, portalAccessPolicy, events, Clock.fixed(NOW, ZoneOffset.UTC));
 
     /** The operations director acts by default (MEJ-05: staff accounts); the tests of patients act as the reception. */
     @BeforeEach
@@ -106,6 +111,8 @@ class UserManagementServiceTests {
         assertThat(result.getUpdatedAt()).isEqualTo(NOW);
         assertThat(result).isSameAs(user);
         verify(auditLogService).record(AuditAction.STATUS_CHANGE, UserManagementService.AUDITED_ENTITY, USER_ID);
+        // TEC-17: appointments hears about it and cancels the physiotherapist's future appointments
+        verify(events).publishEvent(new AccountDeactivated(USER_ID, Role.PHYSIOTHERAPIST));
     }
 
     @Test
@@ -123,6 +130,7 @@ class UserManagementServiceTests {
         assertThat(result.getFailedAttempts()).isZero();
         assertThat(result.isLocked(NOW)).isFalse();
         verify(auditLogService).record(AuditAction.STATUS_CHANGE, UserManagementService.AUDITED_ENTITY, USER_ID);
+        verify(events, never()).publishEvent(any(Object.class));
     }
 
     @Test
@@ -146,7 +154,7 @@ class UserManagementServiceTests {
         assertThat(result.isActive()).isTrue();
         assertThat(result.getUpdatedAt()).isNull();
         assertThat(result).isSameAs(user);
-        verifyNoInteractions(auditLogService);
+        verifyNoInteractions(auditLogService, events);
     }
 
     @Test

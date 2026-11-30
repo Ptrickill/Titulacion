@@ -1,5 +1,6 @@
 package ec.rehabelite;
 
+import ec.rehabelite.appointments.RecordingAppointmentLifecycle;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -16,10 +17,11 @@ import org.testcontainers.utility.DockerImageName;
  * not rely on an empty database; create the data they need with unique values.
  * <p>
  * Emails are never sent: {@link RecordingMailSender} keeps them in memory (MEJ-01).
+ * {@link RecordingAppointmentLifecycle} records what the appointments' extension point hears (TEC-17).
  */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(RecordingMailSender.class)
+@Import({RecordingMailSender.class, RecordingAppointmentLifecycle.class})
 public abstract class AbstractIntegrationTest {
 
     /** Same major version as production and as docker-compose.yml. */

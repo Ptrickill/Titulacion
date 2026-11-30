@@ -201,6 +201,72 @@ describe('AgendaPage (MEJ-07)', () => {
     expect(button('Reintentar')).toBeTruthy();
   });
 
+  it('shows the appointments cancelled by the system with the chip and rebooks the ones of a deactivated physiotherapist (TEC-17)', async () => {
+    await open();
+    expect(element.querySelector('.system-cancelled')).toBeNull();
+
+    element.querySelector<HTMLElement>('.system-cancelled-chip [role="option"]')!.click();
+    await answer(
+      fakeAgenda({
+        systemCancelled: [
+          fakeAppointment(7, {
+            patientName: 'Luis Andrés Mena Paz',
+            start: '09:30',
+            end: '10:15',
+            status: 'CANCELLED',
+            cancellationReason: 'PHYSIOTHERAPIST_INACTIVE',
+            type: 'INITIAL_ASSESSMENT',
+          }),
+          fakeAppointment(8, {
+            patientName: 'Marta Lucía Pozo Rey',
+            start: '10:15',
+            end: '11:00',
+            status: 'CANCELLED',
+            cancellationReason: 'CONSENT_REVOKED',
+          }),
+        ],
+      }),
+      { includeSystemCancelled: 'true' },
+    );
+
+    expect(element.querySelector('.system-cancelled-hint')?.textContent).toContain(
+      '2 citas canceladas por el sistema esta semana.',
+    );
+    const cancelled = Array.from(element.querySelectorAll('.system-cancelled')).map(clean);
+    expect(cancelled[0]).toContain('Luis Andrés Mena Paz');
+    expect(cancelled[0]).toContain('Fisioterapeuta desactivado');
+    expect(cancelled[1]).toContain('Consentimiento revocado');
+    // Only the appointment of a deactivated physiotherapist can be booked again
+    expect(element.querySelector('[aria-label="Reagendar la cita de Marta Lucía Pozo Rey"]')).toBeNull();
+    element.querySelector<HTMLButtonElement>('[aria-label="Reagendar la cita de Luis Andrés Mena Paz"]')!.click();
+    await fixture.whenStable();
+    expect(element.querySelector('.rescheduling')?.textContent).toContain(
+      'Elija el nuevo espacio para reagendar la cita de Luis Andrés Mena Paz',
+    );
+
+    dialog.open.mockReturnValue({
+      afterClosed: () => of(fakeAppointment(20, { start: '08:45', end: '09:30' })),
+    });
+    element.querySelector<HTMLButtonElement>('[aria-label^="Reagendar la cita el lunes 30/11 a las 08:45"]')!.click();
+    const data = dialog.open.mock.calls[0][1].data as AppointmentDialogData;
+    expect(data.rebook?.id).toBe(7);
+    expect(data.appointment).toBeUndefined();
+    await answer(fakeAgenda(), { includeSystemCancelled: 'true' });
+    expect(element.querySelector('.message')?.textContent).toContain(
+      'Cita reagendada para el lunes 30/11 a las 08:45.',
+    );
+  });
+
+  it('says when the system cancelled nothing that week', async () => {
+    await open();
+    element.querySelector<HTMLElement>('.system-cancelled-chip [role="option"]')!.click();
+    await answer(fakeAgenda(), { includeSystemCancelled: 'true' });
+
+    expect(element.querySelector('.system-cancelled-hint')?.textContent).toContain(
+      'No hay citas canceladas por el sistema esta semana.',
+    );
+  });
+
   it('groups the free slots of the same start and puts the appointments first', () => {
     const [monday] = daysOf(fakeAgenda());
 
@@ -209,6 +275,22 @@ describe('AgendaPage (MEJ-07)', () => {
       'free:08:00',
       'free:08:45',
       'free:09:30',
+    ]);
+  });
+
+  it('puts the appointments cancelled by the system after the ones of the same time', () => {
+    const [monday] = daysOf(
+      fakeAgenda({
+        systemCancelled: [
+          fakeAppointment(9, { status: 'CANCELLED', cancellationReason: 'PATIENT_BLOCKED' }),
+        ],
+      }),
+    );
+
+    expect(monday.items.slice(0, 3).map((item) => `${item.kind}:${item.start}`)).toEqual([
+      'appointment:08:00',
+      'cancelled:08:00',
+      'free:08:00',
     ]);
   });
 });

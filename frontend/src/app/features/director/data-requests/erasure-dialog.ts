@@ -11,7 +11,9 @@ import {
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
-import { Observable, startWith } from 'rxjs';
+import { catchError, Observable, of, startWith } from 'rxjs';
+import { AppointmentApi } from '../../../shared/appointments/appointment-api';
+import { appointmentsToCancel } from '../../../shared/appointments/appointment-labels';
 import { ErasureRequest } from './erasure-api';
 
 /** What the director decided: accept (with the typed national ID) or reject, with the response. */
@@ -28,6 +30,7 @@ export interface ErasureDialogData {
 /**
  * Acceptance or rejection of an erasure request (MEJ-06). Accepting is irreversible, so the director types the
  * patient's national ID to confirm it, as in other destructive actions; both need the response to the data subject.
+ * TEC-17: the warning says how many of the patient's appointments the acceptance will cancel.
  */
 @Component({
   selector: 'app-erasure-dialog',
@@ -53,6 +56,9 @@ export interface ErasureDialogData {
               dirección, se revocan sus consentimientos y se desactiva su acceso al portal.
             </p>
             <p>La historia clínica se conserva, como exige la normativa sanitaria.</p>
+            @if (cancellationNotice(); as notice) {
+              <p class="appointments">{{ notice }}</p>
+            }
           </div>
         </div>
       }
@@ -146,6 +152,27 @@ export class ErasureDialog {
     { initialValue: '' },
   );
   protected readonly matches = computed(() => this.typed().trim() === this.data.erasure.nationalId);
+
+  /** TEC-17: the appointments the acceptance cancels; empty while loading, when none or when rejecting. */
+  protected readonly cancellation = toSignal(
+    this.accepting
+      ? inject(AppointmentApi)
+          .cancellationPreview({ patientId: this.data.erasure.patientId })
+          .pipe(
+            catchError(() => of(null)),
+            startWith(0),
+          )
+      : of(0),
+    { initialValue: 0 },
+  ) as () => number | null;
+
+  protected readonly cancellationNotice = computed(() => {
+    const count = this.cancellation();
+    if (count === null) {
+      return 'Sus citas agendadas que aún no empiezan se cancelarán.';
+    }
+    return appointmentsToCancel(count);
+  });
 
   protected save(): void {
     if (this.form.controls.response.invalid || (this.accepting && !this.matches())) {
