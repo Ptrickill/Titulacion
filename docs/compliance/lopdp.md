@@ -46,6 +46,11 @@ Las capturas están en `docs/screenshots/mej-06-lopdp/`. Las pruebas del backend
 | **Los textos clínicos libres se guardan cifrados con AES-256-GCM:** historia clínica, motivos y planes de tratamiento, motivos de cambio de estado, sesiones y resúmenes de IA. También se cifran las tablas `_aud` de Envers. La clave viene de `CLINICAL_DATA_KEY`; sin ella la aplicación no arranca. | `ClinicalDataEncryptionIntegrationTests`; `ClinicalDataCipherTests`; `SecurityPropertiesTests`; `docs/deployment/cifrado.md` |
 | La migración V11 cifra los datos existentes. | `FlywayMigrationTests.v11EncryptsTheExistingClinicalTextOfADatabaseAtV9` |
 | Solo el fisioterapeuta accede a la historia clínica. Toda lectura o cambio de datos clínicos queda en la auditoría (HU-18). | `ClinicalAuditIntegrationTests` |
+| **Valoración estructurada (MEJ-08, V15):** la valoración se registra casi entera con catálogos (chips, selectores, deslizadores y tablas), así que guarda menos texto libre. Los pocos textos cortos que quedan se cifran igual: detalle de alergias y nota de los antecedentes, el "otro" de enfermedades y factores del dolor, cirugías, nombre y dosis de la medicación, mecanismo "otro" y expectativas de la anamnesis, notas de postura y de palpación, nota de la CIF y descripción de los objetivos (`ClinicalTextColumns.MEJ_08`, también en sus tablas `_aud`). Cada entidad nueva tiene versiones en Envers. | `ClinicalDataEncryptionIntegrationTests`; `FlywayMigrationTests.v15KeepsTheFreeTextOfTheExistingRecordsAndAddsTheStructuredAssessment` |
+| La valoración la lee y la edita **solo el fisioterapeuta**; la recepción, la dirección y el portal reciben 403 (`ACCESS_DENIED`). Cada lectura audita `READ Treatment` y cada parte guardada su propia entidad (`ClinicalBackground`, `Anamnesis`, `Assessment`, `TreatmentPlan`, `TreatmentGoal`, `ProcedureConsent`). Ningún dato existente se pierde: los textos anteriores a MEJ-08 se muestran como "Notas del registro anterior", de solo lectura. | `StructuredAssessmentIntegrationTests`; `ClinicalAuditIntegrationTests.theStructuredAssessmentIsAuditedByPart`; `RoleAccessIntegrationTests` |
+| **Las banderas amarillas** (factores psicosociales) son de uso interno del fisioterapeuta: no salen en el portal ni en la exportación de la recepción, y en la exportación clínica van con la etiqueta "Uso interno del fisioterapeuta". | `StructuredAssessmentIntegrationTests.theExportOfTheRecordHasTheAssessmentAndMarksTheYellowFlags` |
+| Sin consentimiento vigente para el tratamiento de datos, o con el paciente bloqueado, la valoración queda de solo lectura con el motivo. | `StructuredAssessmentIntegrationTests.anInactiveTreatmentOrAPatientWithoutConsentIsReadOnly` |
+| Los logs de la valoración solo llevan ids y códigos. | `LogPrivacyIntegrationTests` |
 
 ### 6. Seguridad e integridad
 
@@ -106,6 +111,14 @@ Lo que el sistema no puede cumplir por sí solo:
 7. **Registro de actividades de tratamiento** y evaluación de impacto, si la ley los exige para datos de salud (**a verificar**).
 8. **Cabeceras en el hosting (TEC-07):** al desplegar el frontend, el servidor estático debe enviar la CSP como cabecera, junto con `frame-ancestors 'none'`, que no vale en una etiqueta `<meta>`.
 9. **Capacitación** del personal en el manejo de datos de salud y en el registro de los consentimientos firmados.
+
+## Catálogos de terceros
+
+| Catálogo | Titular y licencia | Uso |
+|---|---|---|
+| **CIF** (Clasificación Internacional del Funcionamiento, de la Discapacidad y de la Salud), 29 categorías en `PlanCatalog.IcfItem` (MEJ-08) | © Organización Mundial de la Salud, 2001. Licencia **CC BY-NC-SA 3.0 IGO**. | Académico, no comercial, con atribución. Un uso comercial del sistema requiere revisar la licencia con la OMS. |
+| CIE-10 (`icd10_diagnoses`) | Organización Mundial de la Salud | Catálogo de diagnósticos (HU-07) |
+| Escalas funcionales (Oswestry, NDI, QuickDASH, LEFS, Lysholm) | Sus autores | El sistema solo guarda el nombre, el rango y el puntaje; **nunca reproduce los cuestionarios**. Fuentes de las bandas en `docs/clinical/validacion-clinica.md`. |
 
 ## Capturas de MEJ-06
 

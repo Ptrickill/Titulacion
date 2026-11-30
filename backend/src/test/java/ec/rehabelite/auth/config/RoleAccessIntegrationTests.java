@@ -100,6 +100,10 @@ class RoleAccessIntegrationTests extends AbstractIntegrationTest {
             new Area("/api/portal/appointments", "portal", null, PATIENT),
             new Area("/api/portal/consents", "portal", null, PATIENT),
             new Area("/api/icd10-diagnoses", "icd10-diagnoses", null, PHYSIOTHERAPIST),
+            // MEJ-08: the structured assessment and its catalogs are only the physiotherapist's
+            new Area("/api/clinical-catalogs", "clinical-catalogs", null, PHYSIOTHERAPIST),
+            new Area("/api/treatments/3/assessment", "treatments", 3L, PHYSIOTHERAPIST),
+            new Area("/api/patients/12/clinical-record/background", "patients", 12L, PHYSIOTHERAPIST),
             new Area("/api/physio/patients", "physio", null, PHYSIOTHERAPIST),
             new Area("/api/patients/12", "patients", 12L, ADMINISTRATOR, PHYSIOTHERAPIST),
             new Area("/api/clinical-records/7", "clinical-records", 7L, PHYSIOTHERAPIST),

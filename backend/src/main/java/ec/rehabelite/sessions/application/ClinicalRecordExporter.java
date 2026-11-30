@@ -6,6 +6,7 @@ import ec.rehabelite.auth.CurrentUser;
 import ec.rehabelite.auth.CurrentUserProvider;
 import ec.rehabelite.auth.StaffDirectory;
 import ec.rehabelite.clinicalrecords.ClinicalRecordDocument;
+import ec.rehabelite.clinicalrecords.DocumentSection;
 import ec.rehabelite.clinicalrecords.ClinicalRecordDocument.TreatmentDocument;
 import ec.rehabelite.clinicalrecords.ClinicalRecordExportPort;
 import ec.rehabelite.patients.PatientDirectory;
@@ -70,16 +71,20 @@ public class ClinicalRecordExporter {
             String lastName, LocalDate birthDate, String sex) {
     }
 
+    /**
+     * The record: the free text of the history before MEJ-08 ("Notas del registro anterior", may be null), its
+     * treatments and, since MEJ-08, the structured history.
+     */
     public record RecordExport(Long id, String habits, String physicalActivity, String allergies,
             String currentMedication, String personalHistory, String surgicalHistory, String familyHistory,
-            Instant createdAt, Instant updatedAt, List<TreatmentExport> treatments) {
+            Instant createdAt, Instant updatedAt, List<TreatmentExport> treatments, List<DocumentSection> background) {
     }
 
     public record TreatmentExport(Long id, String diagnosisCode, String diagnosisDescription, String chiefComplaint,
             String currentIllness, String referringPhysician, String complementaryTests, String severity,
             String painType, String painLocation, int initialPainScore, String painFrequency, String sessionFrequency,
             String goal, int plannedSessions, String status, LocalDate startDate, List<ResponsibleExport> responsibles,
-            List<StatusChangeExport> statusChanges, List<SessionExport> sessions) {
+            List<StatusChangeExport> statusChanges, List<SessionExport> sessions, List<DocumentSection> assessment) {
     }
 
     public record ResponsibleExport(Long physiotherapistId, String name, Instant validFrom, Instant validTo) {
@@ -124,7 +129,8 @@ public class ClinicalRecordExporter {
                         record.familyHistory(), record.createdAt(), record.updatedAt(),
                         record.treatments().stream()
                                 .map(t -> treatment(t, sessions.getOrDefault(t.id(), List.of()), names))
-                                .toList()));
+                                .toList(),
+                        record.background()));
     }
 
     /**
@@ -160,7 +166,8 @@ public class ClinicalRecordExporter {
                 sessions.stream().map(s -> new SessionExport(s.getSequenceNumber(), s.getSessionDate(),
                         s.getSessionTime(), s.getSessionType(), s.getActivitiesPerformed(), s.getClinicalObservations(),
                         s.getPatientInstructions(), s.getPainScore(), s.getProgressStatus().name(),
-                        s.getStatus().name(), names.get(s.getResponsibleId()))).toList());
+                        s.getStatus().name(), names.get(s.getResponsibleId()))).toList(),
+                t.assessment());
     }
 
 }

@@ -1,0 +1,375 @@
+package ec.rehabelite.clinicalrecords.application;
+
+import ec.rehabelite.audit.AuditAction;
+import ec.rehabelite.audit.AuditLogService;
+import ec.rehabelite.auth.CurrentUserProvider;
+import ec.rehabelite.auth.StaffDirectory;
+import ec.rehabelite.clinicalrecords.TreatmentSessionFacts;
+import ec.rehabelite.clinicalrecords.domain.ClinicalRecord;
+import ec.rehabelite.clinicalrecords.domain.ClinicalRecordRepository;
+import ec.rehabelite.clinicalrecords.domain.ResponsibleAssignment;
+import ec.rehabelite.clinicalrecords.domain.ResponsibleAssignmentRepository;
+import ec.rehabelite.clinicalrecords.domain.Treatment;
+import ec.rehabelite.clinicalrecords.domain.TreatmentRepository;
+import ec.rehabelite.clinicalrecords.domain.assessment.AnamnesisData;
+import ec.rehabelite.clinicalrecords.domain.assessment.AnamnesisData.FlagAnswer;
+import ec.rehabelite.clinicalrecords.domain.assessment.Assessment;
+import ec.rehabelite.clinicalrecords.domain.assessment.AssessmentRepository;
+import ec.rehabelite.clinicalrecords.domain.assessment.BackgroundData;
+import ec.rehabelite.clinicalrecords.domain.assessment.ClinicalBackground;
+import ec.rehabelite.clinicalrecords.domain.assessment.ClinicalBackgroundRepository;
+import ec.rehabelite.clinicalrecords.domain.assessment.ExaminationCatalog.AssessmentKind;
+import ec.rehabelite.clinicalrecords.domain.assessment.ExaminationData;
+import ec.rehabelite.clinicalrecords.domain.assessment.ExaminationData.ScaleData;
+import ec.rehabelite.clinicalrecords.domain.assessment.GoalData;
+import ec.rehabelite.clinicalrecords.domain.assessment.PlanCatalog.GoalStatus;
+import ec.rehabelite.clinicalrecords.domain.assessment.PlanCatalog.Intervention;
+import ec.rehabelite.clinicalrecords.domain.assessment.PlanData;
+import ec.rehabelite.clinicalrecords.domain.assessment.ProcedureConsent;
+import ec.rehabelite.clinicalrecords.domain.assessment.ProcedureConsentRepository;
+import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentAnamnesis;
+import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentAnamnesisRepository;
+import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentGoal;
+import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentGoalRepository;
+import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentPlan;
+import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentPlanRepository;
+import ec.rehabelite.patients.PatientCard;
+import ec.rehabelite.patients.PatientConsents;
+import ec.rehabelite.patients.PatientDirectory;
+import ec.rehabelite.shared.domain.BusinessRuleException;
+import ec.rehabelite.shared.domain.ClinicCalendar;
+import ec.rehabelite.shared.domain.InvalidRequestException;
+import ec.rehabelite.shared.domain.ResourceNotFoundException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The structured physiotherapy assessment of a treatment (MEJ-08): the whole page in one read (audited as READ
+ * Treatment) and the save of each tab. Only a physiotherapist reaches it (the role rules). Saving needs an ACTIVE
+ * treatment and a patient that may receive care (MEJ-06); the same data changes and audits nothing, a real change is
+ * audited as CREATE or UPDATE of its part. The number of statements of the read does not depend on how much was
+ * recorded.
+ */
+@Service
+@RequiredArgsConstructor
+public class AssessmentService {
+
+    static final String BACKGROUND_ENTITY = "ClinicalBackground";
+    static final String ANAMNESIS_ENTITY = "Anamnesis";
+    static final String ASSESSMENT_ENTITY = "Assessment";
+    static final String PLAN_ENTITY = "TreatmentPlan";
+    static final String GOAL_ENTITY = "TreatmentGoal";
+    static final String PROCEDURE_CONSENT_ENTITY = "ProcedureConsent";
+    static final String TREATMENT_NOT_FOUND = "El tratamiento no existe.";
+    static final String GOAL_NOT_FOUND = "El objetivo no existe en este tratamiento.";
+    static final String NOT_ACTIVE = "Solo se edita la valoración de un tratamiento activo.";
+    static final String FUTURE_DATE = "La fecha no puede ser posterior a hoy.";
+    static final String CONSENT_EXISTS = "Ya se registró el consentimiento de esa intervención en este tratamiento.";
+
+    private static final Logger log = LoggerFactory.getLogger(AssessmentService.class);
+
+    private final TreatmentRepository treatmentRepository;
+    private final ClinicalRecordRepository recordRepository;
+    private final ResponsibleAssignmentRepository assignmentRepository;
+    private final ClinicalBackgroundRepository backgroundRepository;
+    private final TreatmentAnamnesisRepository anamnesisRepository;
+    private final AssessmentRepository assessmentRepository;
+    private final TreatmentPlanRepository planRepository;
+    private final TreatmentGoalRepository goalRepository;
+    private final ProcedureConsentRepository procedureConsentRepository;
+    private final PatientDirectory patientDirectory;
+    private final PatientConsents patientConsents;
+    private final StaffDirectory staffDirectory;
+    private final TreatmentSessionFacts sessionFacts;
+    private final CurrentUserProvider currentUserProvider;
+    private final AuditLogService auditLogService;
+    private final Clock clock;
+
+    /**
+     * Everything the assessment page shows, read inside the transaction (the parts not recorded yet are null).
+     *
+     * @param responsibleId    the current responsible physiotherapist, or null
+     * @param currentPainScore the EVA of the last completed session, or the initial one
+     * @param userNames        names of the responsible and of whoever recorded a procedure consent, by user id
+     * @param editBlocked      why the page is read-only (an inactive treatment, a patient without consent or
+     *                         blocked), or null when it can be edited
+     */
+    public record AssessmentPage(Treatment treatment, ClinicalRecord record, PatientCard patient, LocalDate today,
+            Long responsibleId, int currentPainScore, BackgroundData background, AnamnesisData anamnesis,
+            List<FlagAnswer> flags, ExaminationData initialAssessment, PlanData plan, List<TreatmentGoal> goals,
+            List<ProcedureConsent> procedureConsents, Map<Long, String> userNames, String editBlocked) {
+
+        public String nameOf(Long userId) {
+            return userId == null ? null : userNames.get(userId);
+        }
+    }
+
+    /**
+     * The whole assessment of the treatment, audited as READ Treatment.
+     *
+     * @throws ResourceNotFoundException if the treatment does not exist (not audited)
+     */
+    @Transactional
+    public AssessmentPage page(Long treatmentId) {
+        Treatment treatment = treatmentRepository.findSummaryById(treatmentId)
+                .orElseThrow(() -> new ResourceNotFoundException(TREATMENT_NOT_FOUND));
+        ClinicalRecord record = treatment.getClinicalRecord();
+        PatientCard patient = patientDirectory.find(record.getPatientId())
+                .orElseThrow(() -> new ResourceNotFoundException(ClinicalRecordService.PATIENT_NOT_FOUND));
+        Long responsibleId = assignmentRepository.findCurrentByTreatmentIds(List.of(treatmentId)).stream()
+                .findFirst()
+                .map(ResponsibleAssignment::getPhysiotherapistId)
+                .orElse(null);
+        int currentPainScore = sessionFacts.latestCompletedPainScore(treatmentId)
+                .orElse((int) treatment.getInitialPainScore());
+        List<ProcedureConsent> consents = procedureConsentRepository.findByTreatmentIdOrderByIdAsc(treatmentId);
+        Set<Long> userIds = new HashSet<>();
+        if (responsibleId != null) {
+            userIds.add(responsibleId);
+        }
+        consents.forEach(consent -> userIds.add(consent.getRecordedBy()));
+
+        Optional<TreatmentAnamnesis> anamnesis = anamnesisRepository.findByTreatmentId(treatmentId);
+
+        AssessmentPage page = new AssessmentPage(treatment, record, patient, ClinicCalendar.today(clock),
+                responsibleId, currentPainScore,
+                backgroundRepository.findByClinicalRecordId(record.getId()).map(ClinicalBackground::data)
+                        .orElse(null),
+                anamnesis.map(TreatmentAnamnesis::data).orElse(null),
+                anamnesis.map(TreatmentAnamnesis::flagAnswers).orElse(List.of()),
+                assessmentRepository.findByTreatmentIdAndKind(treatmentId, AssessmentKind.INITIAL)
+                        .map(Assessment::data).orElse(null),
+                planRepository.findByTreatmentId(treatmentId).map(TreatmentPlan::data).orElse(null),
+                goalRepository.findByTreatmentIdOrderByIdAsc(treatmentId), consents,
+                userIds.isEmpty() ? Map.of() : staffDirectory.fullNames(userIds),
+                editBlocked(treatment, record.getPatientId()));
+        auditLogService.record(AuditAction.READ, ClinicalRecordService.TREATMENT_ENTITY, treatmentId);
+        log.debug("Assessment read treatmentId={}", treatmentId);
+        return page;
+    }
+
+    /**
+     * Replaces the medical history of the patient ("Antecedentes"), audited as CREATE or UPDATE ClinicalBackground.
+     *
+     * @throws ResourceNotFoundException if the patient does not exist or has no clinical record
+     * @throws BusinessRuleException if the patient may not receive care
+     */
+    @Transactional
+    public BackgroundData saveBackground(Long patientId, BackgroundData data) {
+        ClinicalRecord record = recordRepository.findByPatientId(patientId).orElseThrow(() ->
+                new ResourceNotFoundException(patientDirectory.find(patientId).isEmpty()
+                        ? ClinicalRecordService.PATIENT_NOT_FOUND
+                        : ClinicalRecordService.PATIENT_WITHOUT_CLINICAL_RECORD));
+        patientConsents.checkCareAllowed(patientId);
+        Long userId = currentUserId();
+        Instant now = clock.instant();
+        Optional<ClinicalBackground> existing = backgroundRepository.findByClinicalRecordId(record.getId());
+        if (existing.isEmpty()) {
+            ClinicalBackground created = backgroundRepository.save(
+                    ClinicalBackground.create(record.getId(), data, userId, now));
+            audit(AuditAction.CREATE, BACKGROUND_ENTITY, created.getId());
+            return created.data();
+        }
+        ClinicalBackground background = existing.get();
+        if (background.update(data, userId, now)) {
+            audit(AuditAction.UPDATE, BACKGROUND_ENTITY, background.getId());
+        }
+        return background.data();
+    }
+
+    /** The anamnesis as saved: the chief complaint, the anamnesis and the flags. */
+    public record SavedAnamnesis(String chiefComplaint, AnamnesisData anamnesis, List<FlagAnswer> flags) {
+    }
+
+    /**
+     * Saves the anamnesis and the chief complaint of the treatment. Audited as CREATE or UPDATE Anamnesis, and UPDATE
+     * Treatment when the chief complaint changes.
+     */
+    @Transactional
+    public SavedAnamnesis saveAnamnesis(Long treatmentId, String chiefComplaint, AnamnesisData data) {
+        Treatment treatment = editableTreatment(treatmentId);
+        Long userId = currentUserId();
+        Instant now = clock.instant();
+        if (treatment.changeChiefComplaint(chiefComplaint, userId, now)) {
+            audit(AuditAction.UPDATE, ClinicalRecordService.TREATMENT_ENTITY, treatmentId);
+        }
+        Optional<TreatmentAnamnesis> existing = anamnesisRepository.findByTreatmentId(treatmentId);
+        TreatmentAnamnesis anamnesis = existing.orElseGet(() -> TreatmentAnamnesis.start(treatmentId, userId, now));
+        boolean changed = anamnesis.update(data, userId, now);
+        auditAnamnesis(existing.isEmpty(), changed, anamnesis);
+        return new SavedAnamnesis(treatment.getChiefComplaint(), anamnesis.data(), anamnesis.flagAnswers());
+    }
+
+    /** Saves the red and yellow flags of the treatment, audited as CREATE or UPDATE Anamnesis. */
+    @Transactional
+    public SavedAnamnesis saveFlags(Long treatmentId, List<FlagAnswer> answers) {
+        Treatment treatment = editableTreatment(treatmentId);
+        Long userId = currentUserId();
+        Instant now = clock.instant();
+        Optional<TreatmentAnamnesis> existing = anamnesisRepository.findByTreatmentId(treatmentId);
+        TreatmentAnamnesis anamnesis = existing.orElseGet(() -> TreatmentAnamnesis.start(treatmentId, userId, now));
+        boolean changed = anamnesis.updateFlags(answers, userId, now);
+        auditAnamnesis(existing.isEmpty(), changed, anamnesis);
+        return new SavedAnamnesis(treatment.getChiefComplaint(), anamnesis.data(), anamnesis.flagAnswers());
+    }
+
+    /**
+     * Saves the initial assessment of the treatment (physical examination and scales), audited as CREATE or UPDATE
+     * Assessment.
+     *
+     * @throws InvalidRequestException if a date is after today
+     */
+    @Transactional
+    public ExaminationData saveInitialAssessment(Long treatmentId, ExaminationData data) {
+        editableTreatment(treatmentId);
+        LocalDate today = ClinicCalendar.today(clock);
+        if (data.assessedOn().isAfter(today)
+                || data.scales().stream().map(ScaleData::scoredOn).anyMatch(day -> day.isAfter(today))) {
+            throw new InvalidRequestException(FUTURE_DATE);
+        }
+        Long userId = currentUserId();
+        Instant now = clock.instant();
+        Optional<Assessment> existing = assessmentRepository.findByTreatmentIdAndKind(treatmentId,
+                AssessmentKind.INITIAL);
+        if (existing.isEmpty()) {
+            Assessment created = assessmentRepository.save(
+                    Assessment.create(treatmentId, AssessmentKind.INITIAL, data, userId, now));
+            audit(AuditAction.CREATE, ASSESSMENT_ENTITY, created.getId());
+            return created.data();
+        }
+        Assessment assessment = existing.get();
+        if (assessment.update(data, userId, now)) {
+            audit(AuditAction.UPDATE, ASSESSMENT_ENTITY, assessment.getId());
+        }
+        return assessment.data();
+    }
+
+    /**
+     * Saves the plan of the treatment and its estimated number of sessions. Audited as CREATE or UPDATE TreatmentPlan,
+     * and UPDATE Treatment when the sessions change.
+     */
+    @Transactional
+    public PlanData savePlan(Long treatmentId, int plannedSessions, PlanData data) {
+        Treatment treatment = editableTreatment(treatmentId);
+        Long userId = currentUserId();
+        Instant now = clock.instant();
+        if (treatment.changePlannedSessions(plannedSessions, userId, now)) {
+            audit(AuditAction.UPDATE, ClinicalRecordService.TREATMENT_ENTITY, treatmentId);
+        }
+        Optional<TreatmentPlan> existing = planRepository.findByTreatmentId(treatmentId);
+        if (existing.isEmpty()) {
+            TreatmentPlan created = planRepository.save(TreatmentPlan.create(treatmentId, data, userId, now));
+            audit(AuditAction.CREATE, PLAN_ENTITY, created.getId());
+            return created.data();
+        }
+        TreatmentPlan plan = existing.get();
+        if (plan.update(data, userId, now)) {
+            audit(AuditAction.UPDATE, PLAN_ENTITY, plan.getId());
+        }
+        return plan.data();
+    }
+
+    /** Adds a SMART goal to the treatment, audited as CREATE TreatmentGoal. */
+    @Transactional
+    public TreatmentGoal addGoal(Long treatmentId, GoalData data) {
+        editableTreatment(treatmentId);
+        TreatmentGoal goal = goalRepository.save(TreatmentGoal.create(treatmentId, data, currentUserId(),
+                clock.instant()));
+        audit(AuditAction.CREATE, GOAL_ENTITY, goal.getId());
+        return goal;
+    }
+
+    /**
+     * Replaces a goal and its status (achieved today, or in progress again), audited as UPDATE TreatmentGoal.
+     *
+     * @throws ResourceNotFoundException if the goal is not of the treatment
+     */
+    @Transactional
+    public TreatmentGoal updateGoal(Long treatmentId, Long goalId, GoalData data, GoalStatus status) {
+        editableTreatment(treatmentId);
+        TreatmentGoal goal = goalRepository.findById(goalId)
+                .filter(candidate -> candidate.getTreatmentId().equals(treatmentId))
+                .orElseThrow(() -> new ResourceNotFoundException(GOAL_NOT_FOUND));
+        if (goal.update(data, status, ClinicCalendar.today(clock), currentUserId(), clock.instant())) {
+            audit(AuditAction.UPDATE, GOAL_ENTITY, goal.getId());
+        }
+        return goal;
+    }
+
+    /**
+     * Records the clinical consent of the patient to an invasive intervention, audited as CREATE ProcedureConsent.
+     *
+     * @throws InvalidRequestException if the intervention is not invasive or the day is after today
+     * @throws BusinessRuleException if it was already recorded for the treatment
+     */
+    @Transactional
+    public ProcedureConsent recordProcedureConsent(Long treatmentId, Intervention intervention,
+            LocalDate consentedOn) {
+        editableTreatment(treatmentId);
+        if (consentedOn.isAfter(ClinicCalendar.today(clock))) {
+            throw new InvalidRequestException(FUTURE_DATE);
+        }
+        if (procedureConsentRepository.existsByTreatmentIdAndIntervention(treatmentId, intervention)) {
+            throw new BusinessRuleException(CONSENT_EXISTS);
+        }
+        ProcedureConsent consent = procedureConsentRepository.save(ProcedureConsent.record(treatmentId, intervention,
+                consentedOn, currentUserId(), clock.instant()));
+        audit(AuditAction.CREATE, PROCEDURE_CONSENT_ENTITY, consent.getId());
+        return consent;
+    }
+
+    /**
+     * The treatment locked for the change, if it may be edited.
+     *
+     * @throws ResourceNotFoundException if it does not exist
+     * @throws BusinessRuleException if it is not active or the patient may not receive care
+     */
+    private Treatment editableTreatment(Long treatmentId) {
+        Treatment treatment = treatmentRepository.findForUpdate(treatmentId)
+                .orElseThrow(() -> new ResourceNotFoundException(TREATMENT_NOT_FOUND));
+        if (!treatment.isActive()) {
+            throw new BusinessRuleException(NOT_ACTIVE);
+        }
+        patientConsents.checkCareAllowed(treatment.getClinicalRecord().getPatientId());
+        return treatment;
+    }
+
+    private String editBlocked(Treatment treatment, Long patientId) {
+        if (!treatment.isActive()) {
+            return NOT_ACTIVE;
+        }
+        return patientConsents.careDenial(patientId).orElse(null);
+    }
+
+    /** A new anamnesis is saved and audited as CREATE; an existing one that changed, as UPDATE. */
+    private void auditAnamnesis(boolean created, boolean changed, TreatmentAnamnesis anamnesis) {
+        if (created) {
+            anamnesisRepository.save(anamnesis);
+            audit(AuditAction.CREATE, ANAMNESIS_ENTITY, anamnesis.getId());
+        } else if (changed) {
+            audit(AuditAction.UPDATE, ANAMNESIS_ENTITY, anamnesis.getId());
+        }
+    }
+
+    private void audit(AuditAction action, String entity, Long id) {
+        auditLogService.record(action, entity, id);
+        log.info("Assessment changed action={} entity={} id={}", action, entity, id);
+    }
+
+    private Long currentUserId() {
+        return currentUserProvider.currentUserId()
+                .orElseThrow(() -> new IllegalStateException("The assessment needs an authenticated user"));
+    }
+
+}

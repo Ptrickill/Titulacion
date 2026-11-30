@@ -130,3 +130,8 @@ app:
   # MEJ-07: length of an appointment; the free slots of the agenda start at each schedule slot in steps of it
   appointments:
     default-duration: 45m
+  # MEJ-08: minimal important change of the scales without bands (to be validated by the clinic,
+  # docs/clinical/validacion-clinica.md)
+  assessments:
+    quick-dash-minimal-important-change: 8
+    lefs-minimal-important-change: 9

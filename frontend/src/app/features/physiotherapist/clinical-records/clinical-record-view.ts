@@ -78,6 +78,13 @@ export class ClinicalRecordView {
   });
 
   protected readonly sessionsLink = computed(() => this.treatmentLink('sessions'));
+  /** MEJ-08: the structured assessment of the active (or most recent) treatment, with one click. */
+  protected readonly assessmentLink = computed(() => this.treatmentLink('assessment'));
+  /** The free text of the history recorded before MEJ-08 that has a value: shown as notes, read-only. */
+  protected readonly historyNotes = computed(() => {
+    const record = this.record()?.clinicalRecord;
+    return record ? this.historyFields.filter((field) => !!record[field.name]?.trim()) : [];
+  });
   protected readonly timelineLink = computed(() => this.treatmentLink('timeline'));
 
   constructor() {
@@ -87,7 +94,7 @@ export class ClinicalRecordView {
     });
   }
 
-  private treatmentLink(page: 'sessions' | 'timeline'): (string | number)[] | null {
+  private treatmentLink(page: 'sessions' | 'timeline' | 'assessment'): (string | number)[] | null {
     const treatmentId = this.currentTreatmentId();
     return treatmentId === undefined
       ? null

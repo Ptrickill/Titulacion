@@ -5,6 +5,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { RouterLink } from '@angular/router';
 import { DataTable, DataTableColumn } from '../../../shared/ui/data-table/data-table';
 import { DataTableCell } from '../../../shared/ui/data-table/data-table-cell';
@@ -43,6 +44,7 @@ const PAGE_SIZE = 10;
     MatInputModule,
     MatMenuModule,
     MatProgressBarModule,
+    MatTooltipModule,
     PageHeader,
     DataTable,
     DataTableCell,

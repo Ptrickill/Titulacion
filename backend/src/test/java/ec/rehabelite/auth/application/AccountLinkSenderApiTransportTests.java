@@ -19,6 +19,7 @@ import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
@@ -69,7 +70,8 @@ class AccountLinkSenderApiTransportTests {
                 new AppProperties.ClinicalData(TestClinicalText.KEY, ""),
                 new AppProperties.Session(Duration.ofMinutes(15), Duration.ofMinutes(2)),
                 new AppProperties.Compliance(15),
-                new AppProperties.Appointments(Duration.ofMinutes(45)));
+                new AppProperties.Appointments(Duration.ofMinutes(45)),
+                new AppProperties.Assessments(BigDecimal.valueOf(8), BigDecimal.valueOf(9)));
         BrevoApiMailGateway gateway = new BrevoApiMailGateway(baseUrl, mail.brevo().apiKey(), mail.from(),
                 mail.brevo().connectTimeout(), mail.brevo().readTimeout());
 

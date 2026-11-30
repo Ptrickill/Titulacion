@@ -36,8 +36,10 @@ src/
         │                     .../clinical-record/edit (habits and medical history, HU-09),
         │                     /physio/patients/:id/treatments/:treatmentId (therapy plan card with the
         │                     responsible and status changes and their history, HU-08),
+        │                     .../treatments/:treatmentId/assessment (assessment/: structured assessment in six
+        │                     tabs with catalogs, ROM and scale readings, ICF plan and SMART goals, MEJ-08),
         │                     /physio/clinical-records, /physio/timeline, /physio/schedule (MEJ-04),
-        │                     /physio/agenda ("Mi agenda": attendance and "Crear historial", MEJ-07),
+        │                     /physio/agenda ("Mi agenda": attendance, "Crear historial" and "Valoración", MEJ-07/08),
         │                     /physio/ai-assistant
         ├── admin/            /admin, /admin/users (users/: list + create dialog, HU-02; activate/deactivate, HU-03),
         │                     /admin/patients and /admin/patients/:id (patients/: search with server-side pagination,

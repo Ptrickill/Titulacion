@@ -7,7 +7,8 @@ import java.util.List;
 /**
  * The whole clinical record of a patient (MEJ-06), only for the export the physiotherapist hands to the data subject:
  * habits and medical history and every treatment with its full content, its responsibles and its status changes, the
- * oldest treatment first. Never used to show data on a screen: each view has its own minimal type.
+ * oldest treatment first. Since MEJ-08 also the structured history ({@code background}) and the structured assessment
+ * of each treatment ({@code assessment}), as sections written in Spanish; the yellow flags are marked for internal use. Never used to show data on a screen: each view has its own minimal type.
  */
 public record ClinicalRecordDocument(
         Long recordId,
@@ -21,7 +22,8 @@ public record ClinicalRecordDocument(
         String familyHistory,
         Instant createdAt,
         Instant updatedAt,
-        List<TreatmentDocument> treatments) {
+        List<TreatmentDocument> treatments,
+        List<DocumentSection> background) {
 
     /** A treatment with its plan, its responsibles (the oldest first) and its status changes (the oldest first). */
     public record TreatmentDocument(
@@ -43,7 +45,8 @@ public record ClinicalRecordDocument(
             String status,
             LocalDate startDate,
             List<ResponsiblePeriod> responsibles,
-            List<StatusChangeDocument> statusChanges) {
+            List<StatusChangeDocument> statusChanges,
+            List<DocumentSection> assessment) {
     }
 
     /** A physiotherapist responsible of the treatment from {@code validFrom} to {@code validTo} (null: still now). */

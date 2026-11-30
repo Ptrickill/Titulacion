@@ -5,6 +5,20 @@ import ec.rehabelite.clinicalrecords.ClinicalRecordDocument.ResponsiblePeriod;
 import ec.rehabelite.clinicalrecords.ClinicalRecordDocument.StatusChangeDocument;
 import ec.rehabelite.clinicalrecords.ClinicalRecordDocument.TreatmentDocument;
 import ec.rehabelite.clinicalrecords.ClinicalRecordExportPort;
+import ec.rehabelite.clinicalrecords.DocumentSection;
+import ec.rehabelite.clinicalrecords.domain.assessment.Assessment;
+import ec.rehabelite.clinicalrecords.domain.assessment.AssessmentRepository;
+import ec.rehabelite.clinicalrecords.domain.assessment.ClinicalBackground;
+import ec.rehabelite.clinicalrecords.domain.assessment.ClinicalBackgroundRepository;
+import ec.rehabelite.clinicalrecords.domain.assessment.ExaminationCatalog.AssessmentKind;
+import ec.rehabelite.clinicalrecords.domain.assessment.ProcedureConsent;
+import ec.rehabelite.clinicalrecords.domain.assessment.ProcedureConsentRepository;
+import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentAnamnesis;
+import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentAnamnesisRepository;
+import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentGoal;
+import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentGoalRepository;
+import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentPlan;
+import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentPlanRepository;
 import ec.rehabelite.clinicalrecords.domain.ClinicalRecord;
 import ec.rehabelite.clinicalrecords.domain.ClinicalRecordRepository;
 import ec.rehabelite.clinicalrecords.domain.ResponsibleAssignment;
@@ -23,7 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * {@link ClinicalRecordExportPort} (MEJ-06): the record with its treatments and diagnoses, every assignment and every
- * status change, in three reads whatever the number of treatments.
+ * status change and, since MEJ-08, the structured assessment: one read per part for all the treatments, plus the lazy
+ * collections of each part.
  */
 @Service
 @RequiredArgsConstructor
@@ -32,6 +47,12 @@ class ClinicalRecordExportService implements ClinicalRecordExportPort {
     private final ClinicalRecordRepository recordRepository;
     private final ResponsibleAssignmentRepository assignmentRepository;
     private final TreatmentStatusChangeRepository statusChangeRepository;
+    private final ClinicalBackgroundRepository backgroundRepository;
+    private final TreatmentAnamnesisRepository anamnesisRepository;
+    private final AssessmentRepository assessmentRepository;
+    private final TreatmentPlanRepository planRepository;
+    private final TreatmentGoalRepository goalRepository;
+    private final ProcedureConsentRepository procedureConsentRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -50,17 +71,45 @@ class ClinicalRecordExportService implements ClinicalRecordExportPort {
         Map<Long, List<TreatmentStatusChange>> changes = ids.isEmpty() ? Map.of()
                 : statusChangeRepository.findAllByTreatmentIds(ids).stream()
                         .collect(Collectors.groupingBy(c -> c.getTreatment().getId()));
+        Map<Long, TreatmentAnamnesis> anamneses = ids.isEmpty() ? Map.of()
+                : anamnesisRepository.findByTreatmentIdIn(ids).stream()
+                        .collect(Collectors.toMap(TreatmentAnamnesis::getTreatmentId, a -> a));
+        Map<Long, Assessment> initials = ids.isEmpty() ? Map.of()
+                : assessmentRepository.findByTreatmentIdInAndKind(ids, AssessmentKind.INITIAL).stream()
+                        .collect(Collectors.toMap(Assessment::getTreatmentId, a -> a));
+        Map<Long, TreatmentPlan> plans = ids.isEmpty() ? Map.of()
+                : planRepository.findByTreatmentIdIn(ids).stream()
+                        .collect(Collectors.toMap(TreatmentPlan::getTreatmentId, p -> p));
+        Map<Long, List<TreatmentGoal>> goals = ids.isEmpty() ? Map.of()
+                : goalRepository.findByTreatmentIdInOrderByIdAsc(ids).stream()
+                        .collect(Collectors.groupingBy(TreatmentGoal::getTreatmentId));
+        Map<Long, List<ProcedureConsent>> consents = ids.isEmpty() ? Map.of()
+                : procedureConsentRepository.findByTreatmentIdInOrderByIdAsc(ids).stream()
+                        .collect(Collectors.groupingBy(ProcedureConsent::getTreatmentId));
+        List<DocumentSection> background = AssessmentDocument.background(backgroundRepository
+                .findByClinicalRecordId(record.getId()).map(ClinicalBackground::data).orElse(null));
         return new ClinicalRecordDocument(record.getId(), record.getPatientId(), record.getHabits(),
                 record.getPhysicalActivity(), record.getAllergies(), record.getCurrentMedication(),
                 record.getPersonalHistory(), record.getSurgicalHistory(), record.getFamilyHistory(),
                 record.getCreatedAt(), record.getUpdatedAt(), treatments.stream()
                         .map(t -> treatment(t, assignments.getOrDefault(t.getId(), List.of()),
-                                changes.getOrDefault(t.getId(), List.of())))
-                        .toList());
+                                changes.getOrDefault(t.getId(), List.of()),
+                                assessment(anamneses.get(t.getId()), initials.get(t.getId()),
+                                        plans.get(t.getId()), goals.getOrDefault(t.getId(), List.of()),
+                                        consents.getOrDefault(t.getId(), List.of()))))
+                        .toList(),
+                background);
+    }
+
+    private static List<DocumentSection> assessment(TreatmentAnamnesis anamnesis, Assessment initial,
+            TreatmentPlan plan, List<TreatmentGoal> goals, List<ProcedureConsent> consents) {
+        return AssessmentDocument.treatment(anamnesis == null ? null : anamnesis.data(),
+                anamnesis == null ? List.of() : anamnesis.flagAnswers(), initial == null ? null : initial.data(),
+                plan == null ? null : plan.data(), goals, consents);
     }
 
     private static TreatmentDocument treatment(Treatment t, List<ResponsibleAssignment> assignments,
-            List<TreatmentStatusChange> changes) {
+            List<TreatmentStatusChange> changes, List<DocumentSection> assessment) {
         return new TreatmentDocument(t.getId(), t.getDiagnosis().getCode(), t.getDiagnosis().getDescription(),
                 t.getChiefComplaint(), t.getCurrentIllness(), t.getReferringPhysician(), t.getComplementaryTests(),
                 t.getSeverity().name(), t.getPainType(), t.getPainLocation(), t.getInitialPainScore(),
@@ -72,7 +121,8 @@ class ClinicalRecordExportService implements ClinicalRecordExportPort {
                 changes.stream()
                         .map(c -> new StatusChangeDocument(c.getPreviousStatus().name(), c.getNewStatus().name(),
                                 c.getReason(), c.getUserId(), c.getChangedAt()))
-                        .toList());
+                        .toList(),
+                assessment);
     }
 
 }

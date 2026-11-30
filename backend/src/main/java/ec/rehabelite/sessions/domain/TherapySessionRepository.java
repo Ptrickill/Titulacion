@@ -90,6 +90,14 @@ public interface TherapySessionRepository extends JpaRepository<TherapySession, 
             LIMIT 1""")
     Optional<TherapySession> findLatestWithPatientInstructions(Long treatmentId);
 
+    /** The pain score of the most recent completed session of the treatment (MEJ-08), reading one row. */
+    @Query("""
+            SELECT s.painScore FROM TherapySession s
+            WHERE s.treatmentId = :treatmentId AND s.status = ec.rehabelite.sessions.domain.SessionStatus.COMPLETED
+            ORDER BY s.sessionDate DESC, s.sessionTime DESC, s.sequenceNumber DESC
+            LIMIT 1""")
+    Optional<Short> findLatestCompletedPainScore(Long treatmentId);
+
     /**
      * Every session of the treatments in chronological order (date, time and sequence number), in one statement
      * (MEJ-06: the export of the clinical record).

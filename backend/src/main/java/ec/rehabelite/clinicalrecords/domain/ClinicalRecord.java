@@ -22,7 +22,8 @@ import lombok.NoArgsConstructor;
 
 /**
  * The clinical record of a patient (one per patient): habits and medical history, plus its treatments. The
- * patient is referenced by id only; the patients module owns the personal data.
+ * patient is referenced by id only; the patients module owns the personal data. Since MEJ-08 the structured history
+ * lives in clinical_backgrounds; the free text here is kept, optional, as "Notas del registro anterior".
  */
 @Entity
 @Table(name = "clinical_records")
@@ -40,31 +41,29 @@ public class ClinicalRecord {
     private Long patientId;
 
     @Convert(converter = EncryptedText.class)
-    @Column(nullable = false)
     private String habits;
 
     @Convert(converter = EncryptedText.class)
-    @Column(name = "physical_activity", nullable = false)
+    @Column(name = "physical_activity")
     private String physicalActivity;
 
     @Convert(converter = EncryptedText.class)
-    @Column(nullable = false)
     private String allergies;
 
     @Convert(converter = EncryptedText.class)
-    @Column(name = "current_medication", nullable = false)
+    @Column(name = "current_medication")
     private String currentMedication;
 
     @Convert(converter = EncryptedText.class)
-    @Column(name = "personal_history", nullable = false)
+    @Column(name = "personal_history")
     private String personalHistory;
 
     @Convert(converter = EncryptedText.class)
-    @Column(name = "surgical_history", nullable = false)
+    @Column(name = "surgical_history")
     private String surgicalHistory;
 
     @Convert(converter = EncryptedText.class)
-    @Column(name = "family_history", nullable = false)
+    @Column(name = "family_history")
     private String familyHistory;
 
     @Column(name = "created_by")

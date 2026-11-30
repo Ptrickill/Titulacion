@@ -1,0 +1,133 @@
+<form class="tab-form" [formGroup]="form" (ngSubmit)="save()" novalidate>
+  <section class="block">
+    <h3 class="block-title">Diagnóstico</h3>
+    <p class="diagnosis">
+      <span class="code">{{ diagnosis().code }}</span> {{ diagnosis().description }}
+      <span class="muted">(CIE-10)</span>
+    </p>
+    <p class="block-note">
+      Diagnóstico fisioterapéutico con la CIF de la Organización Mundial de la Salud.
+    </p>
+    @for (group of icfGroups(); track group.code) {
+      <p class="chips-label" [id]="'icf-' + group.code">{{ group.label }}</p>
+      <mat-chip-listbox
+        multiple
+        formControlName="icfItems"
+        [attr.aria-labelledby]="'icf-' + group.code"
+      >
+        @for (item of group.items; track item.code) {
+          <mat-chip-option [value]="item.code">{{ item.code }} {{ item.title }}</mat-chip-option>
+        }
+      </mat-chip-listbox>
+    }
+    <mat-form-field appearance="fill" subscriptSizing="dynamic" class="other">
+      <mat-label>Nota del diagnóstico CIF</mat-label>
+      <input matInput formControlName="icfNote" maxlength="300" autocomplete="off" />
+    </mat-form-field>
+  </section>
+
+  <section class="block">
+    <h3 class="block-title">Plan</h3>
+    <div class="grid">
+      <mat-form-field appearance="fill" subscriptSizing="dynamic">
+        <mat-label>Sesiones estimadas</mat-label>
+        <input matInput type="number" formControlName="plannedSessions" min="1" max="200" />
+      </mat-form-field>
+      <div class="slider">
+        <span class="toggle-label" id="frequency-label">
+          Frecuencia: {{ form.controls.frequencyPerWeek.value }} por semana
+        </span>
+        <mat-slider min="1" max="7" step="1" discrete showTickMarks>
+          <input matSliderThumb formControlName="frequencyPerWeek" aria-labelledby="frequency-label" />
+        </mat-slider>
+      </div>
+    </div>
+    <p class="chips-label" id="interventions-label">Intervenciones previstas</p>
+    <mat-chip-listbox multiple formControlName="interventions" aria-labelledby="interventions-label">
+      @for (option of catalog().interventions; track option.code) {
+        <mat-chip-option [value]="option.code">{{ option.label }}</mat-chip-option>
+      }
+    </mat-chip-listbox>
+
+    @for (item of invasive(); track item.code) {
+      @if (item.consent; as consent) {
+        <div class="consent signed" role="status">
+          <mat-icon aria-hidden="true">verified</mat-icon>
+          <span>
+            Consentimiento del procedimiento de {{ item.label }} firmado el
+            {{ consent.consentedOn | date: 'dd/MM/yyyy' }}
+            @if (consent.recordedByName) {
+              · registró {{ consent.recordedByName }}
+            }
+          </span>
+        </div>
+      } @else {
+        <div class="consent" role="alert">
+          <mat-icon aria-hidden="true">warning</mat-icon>
+          <span>
+            {{ item.label }} es invasiva: falta el consentimiento del procedimiento (no es el
+            consentimiento de datos).
+          </span>
+          @if (editable()) {
+            <app-date-field [control]="consentDay" label="Firmado el" />
+            <button mat-stroked-button type="button" (click)="recordConsent(item.code)">
+              Registrar consentimiento
+            </button>
+          }
+        </div>
+      }
+    }
+  </section>
+
+  @if (error(); as message) {
+    <p class="error" role="alert"><mat-icon aria-hidden="true">error</mat-icon>{{ message }}</p>
+  }
+  @if (editable()) {
+    <div class="actions">
+      <button mat-flat-button type="submit" [disabled]="saving()">
+        <mat-icon aria-hidden="true">save</mat-icon>
+        {{ saving() ? 'Guardando…' : 'Guardar diagnóstico y plan' }}
+      </button>
+    </div>
+  }
+</form>
+
+<section class="block goals" aria-labelledby="goals-title">
+  <h3 class="block-title" id="goals-title">Objetivos SMART</h3>
+  <ul class="rows">
+    @for (goal of goals(); track goal.id) {
+      <li class="row">
+        <span class="goal-text">
+          {{ goalText(goal) }}
+          <span class="goal-meta">{{ goalMeta(goal) }}</span>
+        </span>
+        @if (goal.status === 'ACHIEVED') {
+          <app-status-badge
+            [label]="'Logrado el ' + (goal.achievedOn | date: 'dd/MM/yyyy')"
+            tone="success"
+          />
+        } @else {
+          <app-status-badge label="En curso" tone="info" />
+        }
+        @if (editable()) {
+          <button
+            mat-icon-button
+            type="button"
+            [attr.aria-label]="'Editar el objetivo ' + goalText(goal)"
+            (click)="editGoal(goal)"
+          >
+            <mat-icon>edit</mat-icon>
+          </button>
+        }
+      </li>
+    } @empty {
+      <li class="muted">Sin objetivos.</li>
+    }
+  </ul>
+  @if (editable()) {
+    <button mat-stroked-button type="button" (click)="addGoal()">
+      <mat-icon aria-hidden="true">add</mat-icon>
+      Agregar objetivo
+    </button>
+  }
+</section>

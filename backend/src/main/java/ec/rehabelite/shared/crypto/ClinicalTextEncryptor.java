@@ -12,7 +12,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Encrypts the clinical text that is still plain in the database (MEJ-06): every column of
- * {@link ClinicalTextColumns}, in batches of {@value #BATCH_SIZE} rows read by id. A value that is already encrypted is
+ * {@link ClinicalTextColumns#AT_V11}, in batches of {@value #BATCH_SIZE} rows read by id. A value that is already
+ * encrypted is
  * left as it is, so running it again changes nothing. Used by the V11 migration on existing data and by the dev seed,
  * which inserts plain text through SQL. It logs only counts, never a value.
  */
@@ -36,7 +37,7 @@ public class ClinicalTextEncryptor {
      */
     public int encryptPlainText(Connection connection) throws SQLException {
         int total = 0;
-        for (ClinicalTextColumns.Table table : ClinicalTextColumns.ALL) {
+        for (ClinicalTextColumns.Table table : ClinicalTextColumns.AT_V11) {
             int rows = encryptTable(connection, table);
             if (rows > 0) {
                 log.info("Clinical text encrypted table={} rows={}", table.name(), rows);

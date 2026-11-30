@@ -91,6 +91,8 @@ export interface PhysioAppointment {
   status: AppointmentStatus;
   /** The patient already has a clinical record. */
   hasClinicalRecord: boolean;
+  /** The patient's active treatment, whose assessment opens with one click (MEJ-08), or null. */
+  activeTreatmentId: number | null;
   /** Scheduled and already started: it can be marked as attended or as a no-show. */
   canRecordAttendance: boolean;
 }

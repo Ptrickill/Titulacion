@@ -112,7 +112,8 @@ describe('MyAgenda (MEJ-07)', () => {
       fakePhysioAgenda({
         appointments: [
           fakePhysioAppointment(1, { type: 'INITIAL_ASSESSMENT', hasClinicalRecord: false, patientId: 77 }),
-          fakePhysioAppointment(2, { start: '09:00', end: '09:45', patientId: 78 }),
+          fakePhysioAppointment(2, { start: '09:00', end: '09:45', patientId: 78, activeTreatmentId: 31 }),
+          fakePhysioAppointment(3, { start: '10:00', end: '10:45', patientId: 79 }),
         ],
       }),
     );
@@ -123,6 +124,12 @@ describe('MyAgenda (MEJ-07)', () => {
     ]);
     expect(links).toContainEqual(['note_add Crear historial', '/physio/patients/77/clinical-record/new']);
     expect(links).toContainEqual(['Ver historial', '/physio/patients/78/clinical-record']);
+    // MEJ-08: the assessment of the active treatment opens with one click
+    expect(links).toContainEqual([
+      'assignment Valoración',
+      '/physio/patients/78/treatments/31/assessment',
+    ]);
+    expect(links.filter(([, href]) => href?.startsWith('/physio/patients/79/treatments'))).toEqual([]);
     // Not started yet: no attendance buttons
     expect(button('Atendida')).toBeUndefined();
   });

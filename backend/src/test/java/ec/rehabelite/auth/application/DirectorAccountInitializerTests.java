@@ -11,6 +11,7 @@ import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.domain.User;
 import ec.rehabelite.auth.domain.UserRepository;
 import ec.rehabelite.shared.config.AppProperties;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -84,7 +85,8 @@ class DirectorAccountInitializerTests {
                 new AppProperties.ClinicalData(TestClinicalText.KEY, ""),
                 new AppProperties.Session(Duration.ofMinutes(15), Duration.ofMinutes(2)),
                 new AppProperties.Compliance(15),
-                new AppProperties.Appointments(Duration.ofMinutes(45)));
+                new AppProperties.Appointments(Duration.ofMinutes(45)),
+                new AppProperties.Assessments(BigDecimal.valueOf(8), BigDecimal.valueOf(9)));
         return new DirectorAccountInitializer(users, encoder, properties, events,
                 Clock.fixed(Instant.parse("2026-11-25T15:00:00Z"), ZoneOffset.UTC));
     }

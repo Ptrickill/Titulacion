@@ -1,0 +1,129 @@
+<form class="tab-form" [formGroup]="form" (ngSubmit)="save()" novalidate>
+  <section class="block">
+    <h3 class="block-title">Motivo y evolución</h3>
+    <div class="grid">
+      <mat-form-field appearance="fill" subscriptSizing="dynamic" class="wide">
+        <mat-label>Motivo de consulta</mat-label>
+        <input matInput formControlName="chiefComplaint" maxlength="200" autocomplete="off" />
+        <mat-hint align="end">{{ form.controls.chiefComplaint.value.length }}/200</mat-hint>
+        @if (form.controls.chiefComplaint.hasError('required')) {
+          <mat-error>Escriba el motivo de consulta.</mat-error>
+        }
+      </mat-form-field>
+
+      <div class="pair">
+        <mat-form-field appearance="fill" subscriptSizing="dynamic">
+          <mat-label>Tiempo de evolución</mat-label>
+          <input matInput type="number" formControlName="onsetValue" min="1" max="999" step="1" />
+        </mat-form-field>
+        <mat-form-field appearance="fill" subscriptSizing="dynamic">
+          <mat-label>Unidad</mat-label>
+          <mat-select formControlName="onsetUnit">
+            <mat-option [value]="null">—</mat-option>
+            @for (unit of catalog().onsetUnits; track unit.code) {
+              <mat-option [value]="unit.code">{{ unit.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      </div>
+
+      <mat-form-field appearance="fill" subscriptSizing="dynamic">
+        <mat-label>Mecanismo</mat-label>
+        <mat-select formControlName="mechanism">
+          <mat-option [value]="null">—</mat-option>
+          @for (option of catalog().mechanisms; track option.code) {
+            <mat-option [value]="option.code">{{ option.label }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      @if (mechanismIsOther()) {
+        <mat-form-field appearance="fill" subscriptSizing="dynamic">
+          <mat-label>¿Cuál?</mat-label>
+          <input matInput formControlName="mechanismOther" maxlength="150" autocomplete="off" />
+        </mat-form-field>
+      }
+    </div>
+
+    <div class="toggle-row">
+      <span class="toggle-label" id="course-label">Evolución</span>
+      <mat-button-toggle-group
+        formControlName="course"
+        aria-labelledby="course-label"
+        hideSingleSelectionIndicator
+      >
+        @for (option of catalog().courses; track option.code) {
+          <mat-button-toggle [value]="option.code">{{ option.label }}</mat-button-toggle>
+        }
+      </mat-button-toggle-group>
+    </div>
+    <div class="toggle-row">
+      <span class="toggle-label" id="irritability-label">Irritabilidad</span>
+      <mat-button-toggle-group
+        formControlName="irritability"
+        aria-labelledby="irritability-label"
+        hideSingleSelectionIndicator
+      >
+        @for (option of catalog().irritabilities; track option.code) {
+          <mat-button-toggle [value]="option.code">{{ option.label }}</mat-button-toggle>
+        }
+      </mat-button-toggle-group>
+    </div>
+  </section>
+
+  <section class="block">
+    <h3 class="block-title">Comportamiento del dolor</h3>
+    <p class="chips-label" id="aggravating-label">Lo agrava</p>
+    <mat-chip-listbox multiple formControlName="aggravating" aria-labelledby="aggravating-label">
+      @for (option of aggravatingOptions(); track option.code) {
+        <mat-chip-option [value]="option.code">{{ option.label }}</mat-chip-option>
+      }
+    </mat-chip-listbox>
+    @if (otherSelected('aggravating')) {
+      <mat-form-field appearance="fill" subscriptSizing="dynamic" class="other">
+        <mat-label>Otro: ¿cuál lo agrava?</mat-label>
+        <input matInput formControlName="aggravatingOther" maxlength="150" autocomplete="off" />
+      </mat-form-field>
+    }
+
+    <p class="chips-label" id="relieving-label">Lo alivia</p>
+    <mat-chip-listbox multiple formControlName="relieving" aria-labelledby="relieving-label">
+      @for (option of relievingOptions(); track option.code) {
+        <mat-chip-option [value]="option.code">{{ option.label }}</mat-chip-option>
+      }
+    </mat-chip-listbox>
+    @if (otherSelected('relieving')) {
+      <mat-form-field appearance="fill" subscriptSizing="dynamic" class="other">
+        <mat-label>Otro: ¿cuál lo alivia?</mat-label>
+        <input matInput formControlName="relievingOther" maxlength="150" autocomplete="off" />
+      </mat-form-field>
+    }
+
+    <p class="chips-label" id="pattern-label">Patrón de 24 horas</p>
+    <mat-chip-listbox multiple formControlName="pattern" aria-labelledby="pattern-label">
+      @for (option of patternOptions(); track option.code) {
+        <mat-chip-option [value]="option.code">{{ option.label }}</mat-chip-option>
+      }
+    </mat-chip-listbox>
+  </section>
+
+  <section class="block">
+    <mat-form-field appearance="fill" subscriptSizing="dynamic" class="wide">
+      <mat-label>Expectativas del paciente</mat-label>
+      <input matInput formControlName="expectations" maxlength="300" autocomplete="off" />
+      <mat-hint align="end">{{ form.controls.expectations.value.length }}/300</mat-hint>
+    </mat-form-field>
+  </section>
+
+  @if (error(); as message) {
+    <p class="error" role="alert"><mat-icon aria-hidden="true">error</mat-icon>{{ message }}</p>
+  }
+  @if (editable()) {
+    <div class="actions">
+      <button mat-flat-button type="submit" [disabled]="saving()">
+        <mat-icon aria-hidden="true">save</mat-icon>
+        {{ saving() ? 'Guardando…' : 'Guardar anamnesis' }}
+      </button>
+    </div>
+  }
+</form>
