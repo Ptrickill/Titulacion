@@ -6,7 +6,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { filter, finalize, Observable, switchMap } from 'rxjs';
+import { catchError, filter, finalize, Observable, of, switchMap } from 'rxjs';
 import { problemDetailMessage } from '../../../core/http/problem-detail';
 import {
   CONSENT_TEXT_KEYS,
@@ -21,6 +21,8 @@ import {
   CONSENT_STATUS_TONES,
   CONSENT_TYPE_LABELS,
 } from '../../../shared/legal/privacy-labels';
+import { AppointmentApi } from '../../../shared/appointments/appointment-api';
+import { appointmentsToCancel } from '../../../shared/appointments/appointment-labels';
 import { openConfirmDialog } from '../../../shared/ui/confirm-dialog';
 import { StatusBadge } from '../../../shared/ui/status-badge';
 import { PatientConsents, PatientPrivacyApi } from './patient-privacy-api';
@@ -142,6 +144,7 @@ import { PatientConsents, PatientPrivacyApi } from './patient-privacy-api';
 })
 export class PatientConsentsPanel {
   private readonly api = inject(PatientPrivacyApi);
+  private readonly appointments = inject(AppointmentApi);
   private readonly legal = inject(LegalApi);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
@@ -198,16 +201,25 @@ export class PatientConsentsPanel {
       return;
     }
     const dataProcessing = consent.type === 'DATA_PROCESSING';
-    openConfirmDialog(this.dialog, {
-      title: 'Revocar consentimiento',
-      message: dataProcessing
-        ? `Se revocará el consentimiento de ${this.patientName()} para el tratamiento de sus datos. Su acceso al portal se desactivará y no podrá recibir historias clínicas, tratamientos ni sesiones nuevas; lo ya registrado se conserva.`
-        : `Se revocará el consentimiento de ${this.patientName()} para recibir comunicaciones por correo. Los correos de su cuenta del portal se siguen enviando.`,
-      confirmLabel: 'Revocar',
-      tone: 'danger',
-      icon: 'block',
-    })
+    // TEC-17: revoking DATA_PROCESSING cancels the patient's appointments that have not started
+    const appointments: Observable<number | null> = dataProcessing
+      ? this.appointments
+          .cancellationPreview({ patientId: this.patientId() })
+          .pipe(catchError(() => of(null)))
+      : of(0);
+    appointments
       .pipe(
+        switchMap((count) =>
+          openConfirmDialog(this.dialog, {
+            title: 'Revocar consentimiento',
+            message: dataProcessing
+              ? `Se revocará el consentimiento de ${this.patientName()} para el tratamiento de sus datos. Su acceso al portal se desactivará y no podrá recibir historias clínicas, tratamientos, sesiones ni citas nuevas; lo ya registrado se conserva.${revocationNotice(count)}`
+              : `Se revocará el consentimiento de ${this.patientName()} para recibir comunicaciones por correo. Los correos de su cuenta del portal se siguen enviando.`,
+            confirmLabel: 'Revocar',
+            tone: 'danger',
+            icon: 'block',
+          }),
+        ),
         filter(Boolean),
         switchMap(() => this.run(this.api.revoke(this.patientId(), consent.type))),
       )
@@ -235,4 +247,12 @@ export class PatientConsentsPanel {
       { duration: 6000 },
     );
   }
+}
+
+/** TEC-17: what the revocation does to the patient's appointments; null when the count could not be read. */
+function revocationNotice(count: number | null): string {
+  if (count === null) {
+    return ' Sus citas agendadas que aún no empiezan se cancelarán.';
+  }
+  return count > 0 ? ` ${appointmentsToCancel(count)}` : '';
 }

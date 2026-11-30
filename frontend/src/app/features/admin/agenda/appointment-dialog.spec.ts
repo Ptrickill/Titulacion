@@ -132,6 +132,39 @@ describe('AppointmentDialog (MEJ-07)', () => {
     expect(dialogRef.close).not.toHaveBeenCalled();
   });
 
+  it('books again the appointment the system cancelled, for its patient and with its type (TEC-17)', async () => {
+    const rebook = fakeAppointment(7, {
+      patientId: 31,
+      patientName: 'Luis Andrés Mena Paz',
+      type: 'INITIAL_ASSESSMENT',
+      status: 'CANCELLED',
+      cancellationReason: 'PHYSIOTHERAPIST_INACTIVE',
+    });
+    await open({ rebook, physiotherapists: [BOTH[1]] });
+
+    expect(element.querySelector('.title')?.textContent).toContain('Reagendar cita');
+    expect(element.querySelector('.moving')?.textContent).toContain('Luis Andrés Mena Paz');
+    expect(element.querySelector('.moving')?.textContent).toContain(
+      'Cancelada por el sistema: Lunes 30/11 · 08:00',
+    );
+    expect(element.querySelector('input[formcontrolname="patient"]')).toBeNull();
+    expect(form().controls.type.value).toBe('INITIAL_ASSESSMENT');
+
+    button('Reagendar').click();
+    const request = backend.expectOne('/api/appointments');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({
+      patientId: 31,
+      staffId: 5,
+      date: WEEK_START,
+      start: '08:45',
+      type: 'INITIAL_ASSESSMENT',
+    });
+    request.flush(fakeAppointment(20, { patientId: 31, start: '08:45', end: '09:30' }));
+
+    expect(dialogRef.close).toHaveBeenCalled();
+  });
+
   it('moves an appointment to the chosen slot, keeping its patient', async () => {
     const appointment = fakeAppointment(3, { staffId: 5, type: 'FOLLOW_UP' });
     await open({ appointment, start: '09:30', end: '10:15' });

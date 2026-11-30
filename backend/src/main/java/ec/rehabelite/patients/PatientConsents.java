@@ -23,6 +23,18 @@ public interface PatientConsents {
      */
     void checkCareAllowed(Long patientId);
 
+    /**
+     * The same check as {@link #checkCareAllowed}, keeping the patient row locked in share mode until the caller's
+     * transaction ends (TEC-17). A revocation or an erasure, which lock the row for update, then waits for the caller
+     * to commit, and its listeners see what the caller created (an appointment, to cancel it); the other way round, the
+     * caller waits for them and sees the revoked consent. Needs an open transaction.
+     *
+     * @throws ec.rehabelite.shared.domain.ResourceNotFoundException if the patient does not exist
+     * @throws ec.rehabelite.shared.domain.BusinessRuleException with {@link #NO_DATA_PROCESSING_CONSENT} or
+     *         {@link #PATIENT_BLOCKED}
+     */
+    void lockCareAllowed(Long patientId);
+
     /** The texts of the consents in force, DATA_PROCESSING first. */
     List<LegalText> consentTexts();
 

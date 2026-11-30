@@ -2,6 +2,7 @@ package ec.rehabelite.appointments.domain;
 
 import ec.rehabelite.appointments.AppointmentStatus;
 import ec.rehabelite.appointments.AppointmentType;
+import ec.rehabelite.appointments.CancellationReason;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -56,6 +57,11 @@ public class Appointment {
     @Column(nullable = false, length = 15)
     private AppointmentStatus status;
 
+    /** Why the system cancelled it (TEC-17); null while not cancelled or when the reception cancelled it. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cancellation_reason", length = 30)
+    private CancellationReason cancellationReason;
+
     @Column(name = "created_by", updatable = false)
     private Long createdBy;
 
@@ -97,6 +103,16 @@ public class Appointment {
     /** Sets the new status; the service has already checked who may set it and when. */
     public void changeStatus(AppointmentStatus newStatus, Long userId, Instant now) {
         status = Objects.requireNonNull(newStatus);
+        touch(userId, now);
+    }
+
+    /**
+     * Cancelled by the system because its physiotherapist or its patient can no longer take it (TEC-17); the service
+     * has already checked that it is scheduled and has not started.
+     */
+    public void cancelBySystem(CancellationReason reason, Long userId, Instant now) {
+        status = AppointmentStatus.CANCELLED;
+        cancellationReason = Objects.requireNonNull(reason);
         touch(userId, now);
     }
 

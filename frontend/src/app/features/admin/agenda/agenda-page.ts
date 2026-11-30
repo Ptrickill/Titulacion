@@ -1,6 +1,7 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatChipsModule } from '@angular/material/chips';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -20,6 +21,7 @@ import {
   APPOINTMENT_STATUS_LABELS,
   APPOINTMENT_STATUS_TONES,
   APPOINTMENT_TYPE_LABELS,
+  CANCELLATION_REASON_LABELS,
   dayHeading,
   shortDayHeading,
   weekDates,
@@ -42,6 +44,7 @@ export interface FreeTime {
 
 export type AgendaItem =
   | { kind: 'appointment'; start: string; appointment: Appointment }
+  | { kind: 'cancelled'; start: string; appointment: Appointment }
   | { kind: 'free'; start: string; free: FreeTime };
 
 export interface AgendaDay {
@@ -56,11 +59,16 @@ export interface AgendaDay {
  * one. Each day lists its appointments and its free times in order; a free time opens "Agendar cita" (or, while an
  * appointment is being rescheduled, "Reprogramar cita"). Each scheduled appointment has a menu with "Reprogramar" and
  * "Cancelar cita". On wide screens the days are six columns; under 1024 px they become a list by day.
+ *
+ * TEC-17: the chip "Canceladas por el sistema" adds the appointments the system cancelled that week, with their
+ * reason. One of a deactivated physiotherapist offers "Reagendar": the next free time books a new appointment for the
+ * same patient and type (the cancelled one stays cancelled).
  */
 @Component({
   selector: 'app-agenda-page',
   imports: [
     MatButtonModule,
+    MatChipsModule,
     MatFormFieldModule,
     MatIconModule,
     MatMenuModule,
@@ -81,15 +89,23 @@ export class AgendaPage {
   protected readonly typeLabels = APPOINTMENT_TYPE_LABELS;
   protected readonly statusLabels = APPOINTMENT_STATUS_LABELS;
   protected readonly statusTones = APPOINTMENT_STATUS_TONES;
+  protected readonly reasonLabels = CANCELLATION_REASON_LABELS;
 
   /** The Monday shown; null for the current clinic week. */
   protected readonly weekStart = signal<string | null>(null);
   /** '' for "Todos" (mat-select does not show the text of an option whose value is null). */
   protected readonly staffFilter = signal<number | ''>('');
+  /** "Canceladas por el sistema" (TEC-17). */
+  protected readonly showSystemCancelled = signal(false);
 
   protected readonly agenda = rxResource({
-    params: () => ({ week: this.weekStart(), staff: this.staffFilter() }),
-    stream: ({ params }) => this.api.agenda(params.week, params.staff === '' ? null : params.staff),
+    params: () => ({
+      week: this.weekStart(),
+      staff: this.staffFilter(),
+      cancelled: this.showSystemCancelled(),
+    }),
+    stream: ({ params }) =>
+      this.api.agenda(params.week, params.staff === '' ? null : params.staff, params.cancelled),
   });
 
   private readonly loaded = computed<Agenda | undefined>(() =>
@@ -110,6 +126,8 @@ export class AgendaPage {
 
   /** The appointment being moved: while set, a free time reschedules it. */
   protected readonly rescheduling = signal<Appointment | null>(null);
+  /** The appointment cancelled by the system being booked again (TEC-17): while set, a free time books it. */
+  protected readonly rebooking = signal<Appointment | null>(null);
   protected readonly message = signal<string | null>(null);
   protected readonly errorMessage = signal<string | null>(null);
 
@@ -117,6 +135,18 @@ export class AgendaPage {
 
   protected selectPhysiotherapist(value: number | ''): void {
     this.staffFilter.set(value);
+  }
+
+  protected toggleSystemCancelled(selected: boolean): void {
+    this.showSystemCancelled.set(selected);
+    if (!selected) {
+      this.rebooking.set(null);
+    }
+  }
+
+  /** Only an appointment of a deactivated physiotherapist can be booked again: the others' patient cannot. */
+  protected canRebook(appointment: Appointment): boolean {
+    return appointment.cancellationReason === 'PHYSIOTHERAPIST_INACTIVE';
   }
 
   protected previousWeek(): void {
@@ -145,7 +175,11 @@ export class AgendaPage {
   }
 
   protected freeAriaLabel(free: FreeTime): string {
-    const action = this.rescheduling() ? 'Mover la cita al' : 'Agendar el';
+    const action = this.rescheduling()
+      ? 'Mover la cita al'
+      : this.rebooking()
+        ? 'Reagendar la cita el'
+        : 'Agendar el';
     const who =
       free.staffIds.length === 1
         ? this.nameOf(free.staffIds[0])
@@ -155,6 +189,7 @@ export class AgendaPage {
 
   protected openFree(free: FreeTime): void {
     const moving = this.rescheduling();
+    const rebook = this.rebooking();
     openAppointmentDialog(this.dialog, {
       date: free.date,
       start: free.start,
@@ -163,14 +198,17 @@ export class AgendaPage {
         (staffId): FreePhysiotherapist => ({ staffId, fullName: this.nameOf(staffId) }),
       ),
       appointment: moving ?? undefined,
+      rebook: rebook ?? undefined,
     }).subscribe((saved) => {
       if (!saved) {
         return;
       }
       this.rescheduling.set(null);
+      this.rebooking.set(null);
       this.errorMessage.set(null);
+      const what = moving ? 'Cita reprogramada' : rebook ? 'Cita reagendada' : 'Cita agendada';
       this.message.set(
-        `${moving ? 'Cita reprogramada' : 'Cita agendada'} para el ${dayHeading(saved.date).toLowerCase()} a las ${saved.start}.`,
+        `${what} para el ${dayHeading(saved.date).toLowerCase()} a las ${saved.start}.`,
       );
       this.agenda.reload();
     });
@@ -179,11 +217,23 @@ export class AgendaPage {
   protected startRescheduling(appointment: Appointment): void {
     this.message.set(null);
     this.errorMessage.set(null);
+    this.rebooking.set(null);
     this.rescheduling.set(appointment);
   }
 
   protected stopRescheduling(): void {
     this.rescheduling.set(null);
+  }
+
+  protected startRebooking(appointment: Appointment): void {
+    this.message.set(null);
+    this.errorMessage.set(null);
+    this.rescheduling.set(null);
+    this.rebooking.set(appointment);
+  }
+
+  protected stopRebooking(): void {
+    this.rebooking.set(null);
   }
 
   protected cancel(appointment: Appointment): void {
@@ -220,12 +270,21 @@ export class AgendaPage {
   }
 }
 
-/** The six days of the week with their appointments and free times, in order of start. */
+/** Order of the items that start at the same time: appointments, then cancelled by the system, then free times. */
+const KIND_ORDER: Record<AgendaItem['kind'], number> = { appointment: 0, cancelled: 1, free: 2 };
+
+/**
+ * The six days of the week with their appointments, the ones cancelled by the system (when shown) and the free
+ * times, in order of start.
+ */
 export function daysOf(agenda: Agenda): AgendaDay[] {
   return weekDates(agenda.weekStart).map((date) => {
     const items: AgendaItem[] = agenda.appointments
       .filter((appointment) => appointment.date === date)
       .map((appointment) => ({ kind: 'appointment' as const, start: appointment.start, appointment }));
+    for (const appointment of agenda.systemCancelled.filter((candidate) => candidate.date === date)) {
+      items.push({ kind: 'cancelled', start: appointment.start, appointment });
+    }
     const free = new Map<string, FreeTime>();
     for (const slot of agenda.freeSlots.filter((candidate) => candidate.date === date)) {
       const time = free.get(slot.start);
@@ -239,9 +298,7 @@ export function daysOf(agenda: Agenda): AgendaDay[] {
       items.push({ kind: 'free', start: time.start, free: time });
     }
     items.sort(
-      (a, b) =>
-        minutesOf(a.start) - minutesOf(b.start) ||
-        (a.kind === b.kind ? 0 : a.kind === 'appointment' ? -1 : 1),
+      (a, b) => minutesOf(a.start) - minutesOf(b.start) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind],
     );
     return { date, heading: dayHeading(date), shortHeading: shortDayHeading(date), items };
   });

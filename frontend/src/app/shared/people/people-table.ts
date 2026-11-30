@@ -11,6 +11,7 @@ import { DataTable, DataTableColumn } from '../ui/data-table/data-table';
 import { DataTableCell } from '../ui/data-table/data-table-cell';
 import { StatusBadge } from '../ui/status-badge';
 import { AccountActions } from './account-actions';
+import { AppointmentApi } from '../appointments/appointment-api';
 import { formatLastAccess } from './last-access';
 import { PersonAccount, personLink, PersonSummary } from './people-api';
 import { ACCOUNT_STATUS_BADGES, PERSON_ROLE_LABELS, PERSON_ROLE_TONES } from './people-labels';
@@ -39,6 +40,7 @@ import { ACCOUNT_STATUS_BADGES, PERSON_ROLE_LABELS, PERSON_ROLE_TONES } from './
 })
 export class PeopleTable {
   private readonly accounts = inject(AccountActions);
+  private readonly appointments = inject(AppointmentApi);
   private readonly auth = inject(AuthService);
 
   readonly page = input.required<Page<PersonSummary>>();
@@ -90,7 +92,14 @@ export class PeopleTable {
       return;
     }
     this.runAccountAction(person, (account) =>
-      this.accounts.toggleStatusOf(account, `${person.firstName} ${person.lastName}`),
+      this.accounts.toggleStatusOf(
+        account,
+        `${person.firstName} ${person.lastName}`,
+        // TEC-17: deactivating a physiotherapist cancels its appointments that have not started
+        person.type === 'STAFF' && person.role === 'PHYSIOTHERAPIST'
+          ? this.appointments.cancellationPreview({ staffId: person.id })
+          : undefined,
+      ),
     );
   }
 

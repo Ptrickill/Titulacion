@@ -21,6 +21,14 @@ public interface PatientRepository extends JpaRepository<Patient, Long>, Patient
     @Query("SELECT p FROM Patient p WHERE p.id = :id")
     Optional<Patient> findForUpdate(@Param("id") Long id);
 
+    /**
+     * The patient locked in share mode ({@code FOR SHARE}) until the transaction ends (TEC-17): several bookings read
+     * it at once, but a change that locks it for update waits for them, and they wait for it.
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("SELECT p FROM Patient p WHERE p.id = :id")
+    Optional<Patient> findForShare(@Param("id") Long id);
+
     /** The patient of a portal account; at most one (uq_patients_portal_user_id). */
     Optional<Patient> findByPortalUserId(Long portalUserId);
 

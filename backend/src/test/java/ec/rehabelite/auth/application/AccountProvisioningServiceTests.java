@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** MEJ-02: accounts are created and changed only through a registered person. */
@@ -42,8 +43,9 @@ class AccountProvisioningServiceTests {
     private final CurrentUserProvider currentUserProvider = mock(CurrentUserProvider.class);
     private final AuditLogService auditLogService = mock(AuditLogService.class);
 
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final AccountProvisioningService service = new AccountProvisioningService(userRepository, tokenService,
-            linkSender, currentUserProvider, auditLogService, Clock.fixed(NOW, ZoneOffset.UTC));
+            linkSender, currentUserProvider, auditLogService, events, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void setUp() {

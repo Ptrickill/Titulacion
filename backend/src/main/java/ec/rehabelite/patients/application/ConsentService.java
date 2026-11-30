@@ -4,11 +4,13 @@ import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
 import ec.rehabelite.auth.AccountProvisioning;
 import ec.rehabelite.auth.CurrentUserProvider;
+import ec.rehabelite.patients.CareRestriction;
 import ec.rehabelite.patients.ConsentChannel;
 import ec.rehabelite.patients.ConsentStatus;
 import ec.rehabelite.patients.ConsentType;
 import ec.rehabelite.patients.LegalText;
 import ec.rehabelite.patients.PatientConsentView;
+import ec.rehabelite.patients.PatientCareRestricted;
 import ec.rehabelite.patients.PatientConsents;
 import ec.rehabelite.patients.domain.Patient;
 import ec.rehabelite.patients.domain.PatientConsent;
@@ -23,7 +25,9 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -53,6 +57,7 @@ public class ConsentService implements PatientConsents {
     private final AccountProvisioning accounts;
     private final CurrentUserProvider currentUserProvider;
     private final AuditLogService auditLogService;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     /**
@@ -114,7 +119,8 @@ public class ConsentService implements PatientConsents {
 
     /**
      * The reception records the revocation of a consent. Revoking DATA_PROCESSING deactivates the portal account of
-     * the patient (audited as STATUS_CHANGE User). Audited as STATUS_CHANGE PatientConsent.
+     * the patient (audited as STATUS_CHANGE User) and, in the same transaction, cancels its future scheduled
+     * appointments (TEC-17, {@link PatientCareRestricted}). Audited as STATUS_CHANGE PatientConsent.
      *
      * @throws ResourceNotFoundException if the patient does not exist
      * @throws BusinessRuleException if the consent is not valid now
@@ -144,6 +150,14 @@ public class ConsentService implements PatientConsents {
     @Transactional(readOnly = true)
     public void checkCareAllowed(Long patientId) {
         Patient patient = findPatient(patientId);
+        checkCareAllowed(patient);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockCareAllowed(Long patientId) {
+        Patient patient = patientRepository.findForShare(patientId)
+                .orElseThrow(() -> new ResourceNotFoundException(PatientRegistrationService.PATIENT_NOT_FOUND));
         checkCareAllowed(patient);
     }
 
@@ -212,8 +226,11 @@ public class ConsentService implements PatientConsents {
         open.revoke(userId, channel, clock.instant());
         auditLogService.record(AuditAction.STATUS_CHANGE, AUDITED_ENTITY, open.getId());
         log.info("Consent revoked patientId={} type={} channel={} by={}", patient.getId(), type, channel, userId);
-        if (type == ConsentType.DATA_PROCESSING && patient.getPortalUserId() != null) {
-            accounts.deactivate(patient.getPortalUserId());
+        if (type == ConsentType.DATA_PROCESSING) {
+            if (patient.getPortalUserId() != null) {
+                accounts.deactivate(patient.getPortalUserId());
+            }
+            events.publishEvent(new PatientCareRestricted(patient.getId(), CareRestriction.CONSENT_REVOKED));
         }
     }
 

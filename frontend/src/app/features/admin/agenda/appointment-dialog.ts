@@ -55,6 +55,11 @@ export interface AppointmentDialogData {
   physiotherapists: FreePhysiotherapist[];
   /** When rescheduling: the appointment that moves to the chosen slot. */
   appointment?: Appointment;
+  /**
+   * TEC-17: an appointment cancelled by the system booked again: a new appointment for its patient, with its type
+   * preselected.
+   */
+  rebook?: Appointment;
 }
 
 const SEARCH_DELAY_MS = 300;
@@ -63,7 +68,8 @@ const SEARCH_DELAY_MS = 300;
  * "Agendar cita" and "Reprogramar cita" (MEJ-07). Booking asks for the patient (by name or national ID), the type and,
  * when several are free, the physiotherapist; rescheduling keeps the patient and moves the appointment to the chosen
  * free slot. The server checks every rule again (consent, schedule, overlaps): its message is shown as it comes. The
- * dialog closes with the saved appointment.
+ * dialog closes with the saved appointment. "Reagendar cita" (TEC-17) books a new appointment for the patient of an
+ * appointment cancelled by the system.
  */
 @Component({
   selector: 'app-appointment-dialog',
@@ -88,20 +94,24 @@ export class AppointmentDialog {
 
   protected readonly data = inject<AppointmentDialogData>(MAT_DIALOG_DATA);
   protected readonly rescheduling = this.data.appointment !== undefined;
+  protected readonly rebooking = !this.rescheduling && this.data.rebook !== undefined;
   protected readonly typeLabels = APPOINTMENT_TYPE_LABELS;
   protected readonly types: AppointmentType[] = ['INITIAL_ASSESSMENT', 'FOLLOW_UP'];
   protected readonly when = `${dayHeading(this.data.date)} · ${this.data.start} – ${this.data.end}`;
   protected readonly before = this.data.appointment
     ? `${dayHeading(this.data.appointment.date)} · ${this.data.appointment.start} – ${this.data.appointment.end}`
     : '';
+  protected readonly rebookBefore = this.data.rebook
+    ? `${dayHeading(this.data.rebook.date)} · ${this.data.rebook.start}`
+    : '';
 
   protected readonly form = new FormGroup({
     patient: new FormControl<PatientSummary | string | null>(null, {
-      validators: this.rescheduling ? [] : [Validators.required, patientChosen],
+      validators: this.rescheduling || this.rebooking ? [] : [Validators.required, patientChosen],
     }),
     staffId: new FormControl<number | null>(this.initialStaffId(), Validators.required),
     type: new FormControl<AppointmentType | null>(
-      this.data.appointment?.type ?? null,
+      this.data.appointment?.type ?? this.data.rebook?.type ?? null,
       Validators.required,
     ),
   });
@@ -154,9 +164,10 @@ export class AppointmentDialog {
       start: this.data.start,
       type: type!,
     };
+    const patientId = this.data.rebook?.patientId ?? (patient as PatientSummary | null)?.id;
     const saved = this.data.appointment
       ? this.appointments.reschedule(this.data.appointment.id, request)
-      : this.appointments.book({ ...request, patientId: (patient as PatientSummary).id });
+      : this.appointments.book({ ...request, patientId: patientId! });
     saved.subscribe({
       next: (appointment) => this.dialogRef.close(appointment),
       error: (error: unknown) => {

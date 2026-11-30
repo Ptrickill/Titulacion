@@ -1,11 +1,13 @@
 package ec.rehabelite.appointments.web;
 
 import ec.rehabelite.appointments.application.AppointmentService;
+import ec.rehabelite.appointments.application.SystemCancellationService;
 import ec.rehabelite.appointments.web.AppointmentRequests.BookAppointmentRequest;
 import ec.rehabelite.appointments.web.AppointmentRequests.ChangeAppointmentStatusRequest;
 import ec.rehabelite.appointments.web.AppointmentRequests.RescheduleAppointmentRequest;
 import ec.rehabelite.appointments.web.AppointmentResponses.AgendaResponse;
 import ec.rehabelite.appointments.web.AppointmentResponses.AppointmentResponse;
+import ec.rehabelite.appointments.web.AppointmentResponses.CancellationPreviewResponse;
 import ec.rehabelite.shared.config.AppProperties;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -42,13 +44,15 @@ import org.springframework.web.bind.annotation.RestController;
 class AppointmentController {
 
     private final AppointmentService appointmentService;
+    private final SystemCancellationService systemCancellationService;
     private final AppProperties properties;
 
     @GetMapping("/agenda")
     @Operation(summary = "Agenda semanal",
             description = "De lunes a sábado: los fisioterapeutas activos (todos o el elegido) con su horario, las "
                     + "citas agendadas, atendidas y no asistidas de la semana, y los espacios libres (desde el inicio "
-                    + "de cada franja, cada duración de cita, sin cruces y desde la hora actual de Quito). Solo "
+                    + "de cada franja, cada duración de cita, sin cruces y desde la hora actual de Quito). Con "
+                    + "includeSystemCancelled, también las citas canceladas por el sistema (TEC-17). Solo "
                     + "recepción. No se audita.")
     @ApiResponse(responseCode = "200", description = "Agenda de la semana")
     @ApiResponse(responseCode = "400", description = "La semana no empieza un lunes o la fecha está mal escrita",
@@ -60,8 +64,30 @@ class AppointmentController {
             @Parameter(description = "Lunes de la semana (yyyy-MM-dd); sin él, la semana actual de la clínica")
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate weekStart,
             @Parameter(description = "Registro del personal del fisioterapeuta; sin él, todos")
-            @RequestParam(required = false) Long staffId) {
-        return AgendaResponse.of(appointmentService.agenda(weekStart, staffId), properties.clinic());
+            @RequestParam(required = false) Long staffId,
+            @Parameter(description = "Agregar las citas de la semana canceladas por el sistema (TEC-17)")
+            @RequestParam(defaultValue = "false") boolean includeSystemCancelled) {
+        return AgendaResponse.of(appointmentService.agenda(weekStart, staffId, includeSystemCancelled),
+                properties.clinic());
+    }
+
+    @GetMapping("/cancellation-preview")
+    @Operation(summary = "Citas que cancelaría el sistema",
+            description = "TEC-17: cuántas citas agendadas que aún no empiezan se cancelarán al desactivar la cuenta "
+                    + "de un fisioterapeuta (staffId, solo la dirección operativa), o al revocar el consentimiento "
+                    + "del tratamiento de datos o aceptar la eliminación de un paciente (patientId). Solo un número: "
+                    + "no se audita.")
+    @ApiResponse(responseCode = "200", description = "Número de citas")
+    @ApiResponse(responseCode = "400", description = "Falta el fisioterapeuta o el paciente, o vienen ambos",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "403", description = "La recepción consulta un fisioterapeuta", content = @Content(
+            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
+    CancellationPreviewResponse cancellationPreview(
+            @Parameter(description = "Registro del personal del fisioterapeuta")
+            @RequestParam(required = false) Long staffId,
+            @Parameter(description = "Paciente") @RequestParam(required = false) Long patientId) {
+        return new CancellationPreviewResponse(systemCancellationService.preview(staffId, patientId));
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)

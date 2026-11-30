@@ -2,6 +2,7 @@ package ec.rehabelite.auth.application;
 
 import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
+import ec.rehabelite.auth.AccountDeactivated;
 import ec.rehabelite.auth.AccountProvisioning;
 import ec.rehabelite.auth.AccountStatistics;
 import ec.rehabelite.auth.AccountStatus;
@@ -25,6 +26,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,6 +48,7 @@ class AccountProvisioningService implements AccountProvisioning {
     private final AccountLinkSender linkSender;
     private final CurrentUserProvider currentUserProvider;
     private final AuditLogService auditLogService;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     @Override
@@ -130,6 +133,7 @@ class AccountProvisioningService implements AccountProvisioning {
         Long changedBy = currentUserProvider.currentUserId().orElse(null);
         user.deactivate(changedBy, clock.instant());
         auditLogService.record(AuditAction.STATUS_CHANGE, AUDITED_ENTITY, user.getId());
+        events.publishEvent(new AccountDeactivated(user.getId(), user.getRole()));
         log.info("Account deactivated by its person's module userId={} changedBy={}", user.getId(), changedBy);
     }
 
@@ -138,7 +142,11 @@ class AccountProvisioningService implements AccountProvisioning {
         User user = find(userId);
         Long changedBy = currentUserProvider.currentUserId().orElse(null);
         Instant now = clock.instant();
+        boolean wasActive = user.isActive();
         user.anonymize(placeholderEmail, changedBy, now);
+        if (wasActive) {
+            events.publishEvent(new AccountDeactivated(user.getId(), user.getRole()));
+        }
         for (AccountTokenPurpose purpose : AccountTokenPurpose.values()) {
             tokenService.revoke(user.getId(), purpose, now);
         }

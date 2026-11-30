@@ -1,7 +1,13 @@
 package ec.rehabelite;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.modulith.core.ApplicationModule;
+import org.springframework.modulith.core.ApplicationModuleDependencies;
 import org.springframework.modulith.core.ApplicationModules;
+import org.springframework.modulith.core.DependencyType;
 import org.springframework.modulith.docs.Documenter;
 
 /**
@@ -16,9 +22,30 @@ class ModularityTests {
         modules.verify();
     }
 
+    /**
+     * TEC-17: auth and patients tell appointments about a deactivated physiotherapist or a patient that can no
+     * longer receive care with events, so neither of them (nor staff) depends on appointments.
+     */
+    @Test
+    void theOrphanAppointmentsGoOneWayFromAuthAndPatientsToAppointments() {
+        for (String module : List.of("auth", "patients", "staff")) {
+            assertThat(module(module).getDirectDependencies(modules).containsModuleNamed("appointments"))
+                    .as("%s must not depend on appointments", module)
+                    .isFalse();
+        }
+        ApplicationModuleDependencies listened = module("appointments")
+                .getDirectDependencies(modules, DependencyType.EVENT_LISTENER);
+        assertThat(listened.containsModuleNamed("auth")).isTrue();
+        assertThat(listened.containsModuleNamed("patients")).isTrue();
+    }
+
     @Test
     void writesModuleDocumentation() {
         new Documenter(modules).writeDocumentation();
+    }
+
+    private ApplicationModule module(String name) {
+        return modules.getModuleByName(name).orElseThrow();
     }
 
 }

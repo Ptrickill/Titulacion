@@ -1,7 +1,7 @@
 import { WorkDay } from '../schedules/schedule-api';
 import { DAY_LABELS, DAY_SHORT_LABELS, WORK_DAYS } from '../schedules/schedule-rules';
 import { BadgeTone } from '../ui/status-badge';
-import { AppointmentStatus, AppointmentType } from './appointment-api';
+import { AppointmentStatus, AppointmentType, CancellationReason } from './appointment-api';
 
 export const APPOINTMENT_TYPE_LABELS: Record<AppointmentType, string> = {
   INITIAL_ASSESSMENT: 'Evaluación inicial',
@@ -21,6 +21,25 @@ export const APPOINTMENT_STATUS_TONES: Record<AppointmentStatus, BadgeTone> = {
   CANCELLED: 'neutral',
   NO_SHOW: 'warning',
 };
+
+/** Why the system cancelled an appointment (TEC-17). */
+export const CANCELLATION_REASON_LABELS: Record<CancellationReason, string> = {
+  PHYSIOTHERAPIST_INACTIVE: 'Fisioterapeuta desactivado',
+  CONSENT_REVOKED: 'Consentimiento revocado',
+  PATIENT_BLOCKED: 'Datos bloqueados',
+};
+
+/**
+ * TEC-17: the sentence of a confirmation that tells how many appointments the system will cancel; empty for none.
+ */
+export function appointmentsToCancel(count: number): string {
+  if (count <= 0) {
+    return '';
+  }
+  return count === 1
+    ? 'Se cancelará 1 cita agendada que aún no empieza.'
+    : `Se cancelarán ${count} citas agendadas que aún no empiezan.`;
+}
 
 const MONTHS = [
   'enero',

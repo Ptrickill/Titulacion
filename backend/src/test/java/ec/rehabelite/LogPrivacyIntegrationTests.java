@@ -12,8 +12,10 @@ import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
 import ec.rehabelite.auth.domain.UserRepository;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -32,7 +34,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 /**
  * MEJ-06 (B5, D25): the main flows never write a name, a national ID, an email, a phone or clinical text to the logs:
  * registration and edition of a patient, consents, portal access, login and password reset, clinical record, treatment
- * status, sessions, requests of the data subject, erasure and both exports. The output of the whole run is captured
+ * status, sessions, requests of the data subject, erasure and both exports, and (TEC-17) the appointments cancelled
+ * by the system when a physiotherapist is deactivated and when the erasure is accepted. The output of the whole run is captured
  * and searched for each synthetic value.
  */
 @AutoConfigureMockMvc
@@ -117,6 +120,21 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
                 .content("{\"newStatus\":\"ABANDONED\",\"reason\":\"%s\"}".formatted(OBSERVATION)))
                 .andExpect(status().isOk());
 
+        // TEC-17: appointments of the patient and of a physiotherapist, cancelled by the system below
+        User agendaPhysio = createUser(Role.PHYSIOTHERAPIST);
+        Long staffId = TestStaff.insertRecord(jdbc, agendaPhysio.getId(), "Fisio", "Logs " + UUID.randomUUID());
+        TestStaff.insertSlots(jdbc, staffId, "1 08:00 12:00");
+        LocalDate monday = LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.MONDAY)).plusWeeks(1);
+        Long otherStaff = TestStaff.insertPhysiotherapist(jdbc);
+        TestStaff.insertSlots(jdbc, otherStaff, "1 08:00 12:00");
+        Long patientAppointment = book(reception, patientId, otherStaff, monday, "08:00");
+        Long physioAppointment = book(reception, TestPatients.insert(jdbc, "Otra", "Paciente Logs"), staffId, monday,
+                "09:30");
+        perform(director, get("/api/appointments/cancellation-preview").param("staffId", staffId.toString()))
+                .andExpect(status().isOk());
+        perform(director, patch("/api/users/{id}/status", agendaPhysio.getId()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"active\":false}")).andExpect(status().isOk());
+
         // Consents, requests, export and erasure
         perform(reception, post("/api/patients/{id}/consents/EMAIL_COMMUNICATIONS/revocation", patientId))
                 .andExpect(status().isOk());
@@ -132,6 +150,9 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(status().isOk());
 
         assertThat(userRepository.findById(userId).orElseThrow().isActive()).isFalse();
+        assertThat(jdbc.queryForList("SELECT cancellation_reason FROM appointments WHERE id IN (?, ?) ORDER BY id",
+                String.class, patientAppointment, physioAppointment))
+                .containsExactly("PATIENT_BLOCKED", "PHYSIOTHERAPIST_INACTIVE");
         String logs = output.getAll();
         assertThat(logs).as("the flows did log something").contains("patientId=" + patientId);
         for (String value : List.of(FIRST_NAME, LAST_NAME, "Zoraida", "Quintanilla", nationalId, email, newEmail,
@@ -139,6 +160,14 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
                 "Clave.Privada2026")) {
             assertThat(logs).as("logs must not contain %s", value).doesNotContain(value);
         }
+    }
+
+    private Long book(User reception, Long patientId, Long staffId, LocalDate date, String start) throws Exception {
+        String body = perform(reception, post("/api/appointments").contentType(MediaType.APPLICATION_JSON).content("""
+                {"patientId":%d,"staffId":%d,"date":"%s","start":"%s","type":"FOLLOW_UP"}"""
+                .formatted(patientId, staffId, date, start)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return ((Number) JsonPath.read(body, "$.id")).longValue();
     }
 
     private ResultActions perform(User user, MockHttpServletRequestBuilder request) throws Exception {
