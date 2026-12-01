@@ -27,6 +27,7 @@ src/
     ├── shared/layout/     AppShell (sidebar per role, header with user/role/date), nav-items, PlaceholderPage
     ├── shared/ui/         reusable standalone components (see below)
     ├── shared/validation/ form validators shared by features (Ecuadorian national ID, same rules as the backend)
+    ├── shared/body-chart/ own SVG silhouette of the body chart (51 zones, front and back), EVA colours (MEJ-09)
     └── features/
         ├── auth/login/       /login
         ├── physiotherapist/  /physio, /physio/patients (patients/: list with the treatment summary, HU-07),
@@ -36,8 +37,10 @@ src/
         │                     .../clinical-record/edit (habits and medical history, HU-09),
         │                     /physio/patients/:id/treatments/:treatmentId (therapy plan card with the
         │                     responsible and status changes and their history, HU-08),
-        │                     .../treatments/:treatmentId/assessment (assessment/: structured assessment in six
-        │                     tabs with catalogs, ROM and scale readings, ICF plan and SMART goals, MEJ-08),
+        │                     .../treatments/:treatmentId/assessment (assessment/: structured assessment in seven
+        │                     tabs with catalogs, ROM and scale readings, ICF plan and SMART goals, MEJ-08;
+        │                     "Mapa del dolor", MEJ-09), .../treatments/:treatmentId/body-chart (body-chart/:
+        │                     evolution of the pain map with a slider and the comparison with the initial one, MEJ-09),
         │                     /physio/clinical-records, /physio/timeline, /physio/schedule (MEJ-04),
         │                     /physio/agenda ("Mi agenda": attendance, "Crear historial" and "Valoración", MEJ-07/08),
         │                     /physio/ai-assistant
@@ -50,7 +53,8 @@ src/
         ├── director/         /director/reports, /director/audit
         ├── audit/            audit log page shared by /admin/audit and /director/audit (filters by user, action,
         │                     entity and dates; metadata only, HU-18)
-        ├── patient/          /patient (treatment progress, "Mis próximas citas" (MEJ-07) and consents)
+        ├── patient/          /patient (treatment progress, "Mapa del dolor" (MEJ-09), "Mis próximas citas" (MEJ-07)
+        │                     and consents)
         └── dev/              /ui-kit (development only)
 ```
 

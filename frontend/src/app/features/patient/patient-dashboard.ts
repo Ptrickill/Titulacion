@@ -17,22 +17,26 @@ import { PainEvolutionCard } from './pain-evolution-card';
 import {
   PortalApi,
   PortalInstruction,
+  PortalPainMap,
   PortalSession,
   PortalTreatment,
   TreatmentProgress,
 } from './portal-api';
 import { PortalConsentsCard } from './portal-consents-card';
+import { PortalPainMapCard } from './portal-pain-map-card';
 import { UpcomingAppointmentsCard } from './upcoming-appointments-card';
 import { PortalSessionList } from './portal-session-list';
 import { TherapistInstructionCard } from './therapist-instruction-card';
 import { TreatmentProgressCard } from './treatment-progress-card';
 
-/** What the portal shows of the treatment chosen: it arrives together, from three requests in parallel. */
+/** What the portal shows of the treatment chosen: it arrives together, from four requests in parallel. */
 interface TreatmentDetail {
   progress: TreatmentProgress;
   sessions: PortalSession[];
   /** Null when no session has instructions for the patient. */
   instruction: PortalInstruction | null;
+  /** MEJ-09: the evolution of the body chart; empty when no map was recorded. */
+  painMaps: PortalPainMap[];
 }
 
 const WELCOME =
@@ -41,7 +45,8 @@ const WELCOME =
 /**
  * `/patient` (HU-12 and HU-13, prototype 14): the portal of the patient. A banner with the greeting and the
  * diagnosis; three cards with the progress of the treatment (sessions that took place against the planned ones), the
- * evolution of the pain and the last instructions of the physiotherapist; and the list of sessions. With more than
+ * evolution of the pain and the last instructions of the physiotherapist; the body chart of pain, only with its colours
+ * (MEJ-09), when there are maps; and the list of sessions. With more than
  * one treatment, a selector shows the active one by default. Everything is read only: the page has no action that
  * changes data. The server takes the patient from the session and audits each read.
  */
@@ -61,6 +66,7 @@ const WELCOME =
     TherapistInstructionCard,
     PortalSessionList,
     PortalConsentsCard,
+    PortalPainMapCard,
     UpcomingAppointmentsCard,
   ],
   templateUrl: './patient-dashboard.html',
@@ -127,6 +133,7 @@ export class PatientDashboard {
             progress: this.api.progress(treatmentId),
             sessions: this.api.sessions(treatmentId),
             instruction: this.api.instructions(treatmentId),
+            painMaps: this.api.bodyChart(treatmentId),
           }).pipe(
             catchError((error: HttpErrorResponse) => {
               this.loadError.set(problemDetailMessage(error, 'No se pudo cargar tu tratamiento.'));

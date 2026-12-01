@@ -6,6 +6,7 @@ import ec.rehabelite.audit.EntityVersion;
 import ec.rehabelite.audit.EntityVersionHistory;
 import ec.rehabelite.auth.CurrentUserProvider;
 import ec.rehabelite.auth.StaffDirectory;
+import ec.rehabelite.clinicalrecords.PainZone;
 import ec.rehabelite.clinicalrecords.TreatmentQueryPort;
 import ec.rehabelite.clinicalrecords.TreatmentSummary;
 import ec.rehabelite.patients.PatientConsents;
@@ -20,6 +21,7 @@ import ec.rehabelite.shared.domain.InvalidRequestException;
 import ec.rehabelite.shared.domain.ResourceNotFoundException;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -66,8 +68,11 @@ public class TherapySessionService {
     private final EntityVersionHistory versionHistory;
     private final Clock clock;
 
-    /** A session with the name of its responsible (null if the account no longer exists). */
-    public record NamedSession(TherapySession session, String responsibleName) {
+    /**
+     * A session with the name of its responsible (null if the account no longer exists) and its pain map (MEJ-09),
+     * read inside the transaction: the zones of the map, empty when nothing hurts, or null when it was not recorded.
+     */
+    public record NamedSession(TherapySession session, String responsibleName, List<PainZone> painMap) {
     }
 
     /** A page of sessions with the names of their responsibles. */
@@ -79,11 +84,19 @@ public class TherapySessionService {
 
     }
 
-    /** The versions of a session (most recent first) with the names of the responsible and the authors. */
-    public record SessionVersions(List<EntityVersion<TherapySession>> versions, Map<Long, String> userNames) {
+    /**
+     * The versions of a session (most recent first) with the names of the responsible and the authors, and the pain
+     * map of each version (MEJ-09) by revision, read inside the transaction; a version without a map is not a key.
+     */
+    public record SessionVersions(List<EntityVersion<TherapySession>> versions, Map<Long, String> userNames,
+            Map<Long, List<PainZone>> painMaps) {
 
         public String nameOf(Long userId) {
             return userId == null ? null : userNames.get(userId);
+        }
+
+        public List<PainZone> painMapOf(long revision) {
+            return painMaps.get(revision);
         }
 
     }
@@ -244,8 +257,13 @@ public class TherapySessionService {
         });
         userIds.remove(null);
 
+        Map<Long, List<PainZone>> painMaps = new HashMap<>();
+        versions.forEach(version -> version.entity().painMap()
+                .ifPresent(zones -> painMaps.put(version.revision(), zones)));
+
         auditLogService.record(AuditAction.READ, SESSION_ENTITY, sessionId);
-        return new SessionVersions(versions, userIds.isEmpty() ? Map.of() : staffDirectory.fullNames(userIds));
+        return new SessionVersions(versions, userIds.isEmpty() ? Map.of() : staffDirectory.fullNames(userIds),
+                painMaps);
     }
 
     private static void requireNotBeforeStart(TreatmentSummary treatment, TherapySessionData data) {
@@ -256,7 +274,8 @@ public class TherapySessionService {
 
     private NamedSession named(TherapySession session) {
         Long responsibleId = session.getResponsibleId();
-        return new NamedSession(session, staffDirectory.fullNames(Set.of(responsibleId)).get(responsibleId));
+        return new NamedSession(session, staffDirectory.fullNames(Set.of(responsibleId)).get(responsibleId),
+                session.painMap().orElse(null));
     }
 
     private Long currentUserId() {

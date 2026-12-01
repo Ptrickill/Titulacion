@@ -77,6 +77,8 @@ export class TherapyTimeline {
   private readonly treatmentId = Number(this.params.get('treatmentId'));
   protected readonly recordView = `/physio/patients/${this.patientId}/clinical-record`;
   protected readonly sessionsBase = `/physio/patients/${this.patientId}/treatments/${this.treatmentId}/sessions`;
+  /** MEJ-09: the evolution of the body chart of the treatment. */
+  protected readonly bodyChartLink = `/physio/patients/${this.patientId}/treatments/${this.treatmentId}/body-chart`;
 
   protected readonly painTone = painScoreTone;
   protected readonly statusLabels = SESSION_STATUS_LABELS;

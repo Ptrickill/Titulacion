@@ -1,6 +1,10 @@
 package ec.rehabelite.clinicalrecords.web;
 
+import ec.rehabelite.clinicalrecords.BodyZone;
 import ec.rehabelite.clinicalrecords.Contraindication;
+import ec.rehabelite.clinicalrecords.PainZone.PainDepth;
+import ec.rehabelite.clinicalrecords.PainZone.PainPattern;
+import ec.rehabelite.clinicalrecords.PainZone.PainType;
 import ec.rehabelite.clinicalrecords.domain.assessment.AnamnesisCatalog;
 import ec.rehabelite.clinicalrecords.domain.assessment.BackgroundCatalog;
 import ec.rehabelite.clinicalrecords.domain.assessment.CatalogOption;
@@ -104,14 +108,25 @@ class ClinicalCatalogController {
             List<Option> goalTerms,
             List<Option> goalMetrics,
             List<TemplateOption> goalTemplates,
-            List<Option> goalStatuses) {
+            List<Option> goalStatuses,
+            @Schema(description = "MEJ-09: zonas del mapa corporal con su vista, región y lado")
+            List<BodyZoneOption> bodyZones,
+            List<Option> bodyViews,
+            List<Option> bodyZoneRegions,
+            List<Option> painTypes,
+            List<Option> painPatterns,
+            List<Option> painDepths) {
+    }
+
+    record BodyZoneOption(String code, String label, String view, String region, String side) {
     }
 
     @GetMapping(path = "/api/clinical-catalogs", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Catálogos de la valoración",
             description = "Opciones con sus etiquetas: antecedentes, anamnesis, banderas, hallazgos, movimientos con su "
                     + "rango normal, grupos musculares, pruebas especiales por región, escalas funcionales con sus "
-                    + "bandas o su cambio mínimo importante, CIF, intervenciones y objetivos. Los textos de los "
+                    + "bandas o su cambio mínimo importante, CIF, intervenciones, objetivos y, desde MEJ-09, las zonas "
+                    + "del mapa corporal y los tipos de dolor. Los textos de los "
                     + "cuestionarios no se reproducen. Solo fisioterapeuta; no se audita.")
     @ApiResponse(responseCode = "200", description = "Catálogos")
     ResponseEntity<ClinicalCatalogResponse> catalogs() {
@@ -157,7 +172,15 @@ class ClinicalCatalogController {
                 options(PlanCatalog.GoalMetric.values()),
                 Arrays.stream(PlanCatalog.GoalTemplate.values())
                         .map(t -> new TemplateOption(t.name(), t.label(), t.metric().name())).toList(),
-                options(PlanCatalog.GoalStatus.values()));
+                options(PlanCatalog.GoalStatus.values()),
+                Arrays.stream(BodyZone.values())
+                        .map(z -> new BodyZoneOption(z.name(), z.label(), z.view().name(), z.region().name(),
+                                z.side().name())).toList(),
+                Arrays.stream(BodyZone.View.values()).map(v -> new Option(v.name(), v.label())).toList(),
+                Arrays.stream(BodyZone.Region.values()).map(r -> new Option(r.name(), r.label())).toList(),
+                Arrays.stream(PainType.values()).map(t -> new Option(t.name(), t.label())).toList(),
+                Arrays.stream(PainPattern.values()).map(p -> new Option(p.name(), p.label())).toList(),
+                Arrays.stream(PainDepth.values()).map(d -> new Option(d.name(), d.label())).toList());
         return ResponseEntity.ok().cacheControl(CacheControl.maxAge(1, TimeUnit.HOURS).cachePrivate()).body(response);
     }
 

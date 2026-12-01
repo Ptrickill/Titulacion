@@ -1,5 +1,10 @@
 package ec.rehabelite.clinicalrecords.web;
 
+import ec.rehabelite.clinicalrecords.BodyZone;
+import ec.rehabelite.clinicalrecords.PainZone;
+import ec.rehabelite.clinicalrecords.PainZone.PainDepth;
+import ec.rehabelite.clinicalrecords.PainZone.PainPattern;
+import ec.rehabelite.clinicalrecords.PainZone.PainType;
 import ec.rehabelite.clinicalrecords.domain.assessment.AnamnesisCatalog.ClinicalFlag;
 import ec.rehabelite.clinicalrecords.domain.assessment.AnamnesisCatalog.Course;
 import ec.rehabelite.clinicalrecords.domain.assessment.AnamnesisCatalog.Irritability;
@@ -260,6 +265,29 @@ final class AssessmentRequests {
 
     @Schema(description = "Consentimiento clínico de un procedimiento invasivo")
     record ProcedureConsentRequest(@NotNull Intervention intervention, @NotNull LocalDate consentedOn) {
+    }
+
+    @Schema(description = "Mapa del dolor (MEJ-09): las zonas con dolor; una lista vacía registra que no hay dolor")
+    record PainMapRequest(@Valid @NotNull @Size(max = 60) List<PainZoneRequest> zones) {
+
+        List<PainZone> toZones() {
+            return PainZone.normalize(zones.stream().map(PainZoneRequest::toZone).toList());
+        }
+    }
+
+    @Schema(description = "Zona con dolor del mapa corporal")
+    record PainZoneRequest(
+            @Schema(description = "Código de la zona", example = "KNEE_FRONT_LEFT") @NotNull BodyZone zone,
+            @Schema(description = "Intensidad (EVA), de 0 a 10", example = "6") @NotNull @Min(0) @Max(10)
+            Integer intensity,
+            @Schema(description = "Tipos de dolor") @Size(max = 6) List<PainType> types,
+            @Schema(description = "Constante o intermitente") PainPattern pattern,
+            @Schema(description = "Superficial o profundo") PainDepth depth,
+            @Schema(description = "Zona hacia la que irradia") BodyZone radiatesTo) {
+
+        PainZone toZone() {
+            return new PainZone(zone, intensity, types, pattern, depth, radiatesTo);
+        }
     }
 
     private static <T, R> List<R> map(List<T> values, java.util.function.Function<T, R> mapper) {

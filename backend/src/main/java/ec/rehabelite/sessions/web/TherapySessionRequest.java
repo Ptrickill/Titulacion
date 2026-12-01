@@ -3,7 +3,9 @@ package ec.rehabelite.sessions.web;
 import ec.rehabelite.sessions.domain.ProgressStatus;
 import ec.rehabelite.sessions.domain.SessionStatus;
 import ec.rehabelite.sessions.domain.TherapySessionData;
+import ec.rehabelite.sessions.web.PainMapDtos.PainZoneRequest;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -12,6 +14,7 @@ import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 
 /**
  * The fields of a therapy session the physiotherapist writes, to register or correct it. There is no responsible
@@ -44,14 +47,19 @@ record TherapySessionRequest(
         @NotNull ProgressStatus progressStatus,
 
         @Schema(description = "Estado de la sesión", example = "COMPLETED")
-        @NotNull SessionStatus status) {
+        @NotNull SessionStatus status,
+
+        @Schema(description = "MEJ-09, opcional y solo en una sesión realizada: las zonas del mapa del dolor; una "
+                + "lista vacía registra que no hay dolor y null, que no se registró el mapa", nullable = true)
+        @Valid @Size(max = 60) List<PainZoneRequest> painMap) {
 
     /** Limit for the free-text (text) columns, so a request cannot carry arbitrarily long content. */
     static final int TEXT_MAX = 4000;
 
     TherapySessionData toData() {
         return new TherapySessionData(sessionDate, sessionTime, sessionType, activitiesPerformed,
-                clinicalObservations, patientInstructions, painScore, progressStatus, status);
+                clinicalObservations, patientInstructions, painScore, progressStatus, status,
+                PainZoneRequest.toZones(painMap));
     }
 
     /** Never print clinical data, e.g. in logs or debugger views. */

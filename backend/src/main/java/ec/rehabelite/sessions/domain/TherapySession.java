@@ -1,7 +1,9 @@
 package ec.rehabelite.sessions.domain;
 
+import ec.rehabelite.clinicalrecords.PainZone;
 import ec.rehabelite.shared.crypto.EncryptedText;
 import ec.rehabelite.shared.domain.BusinessRuleException;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
@@ -10,13 +12,19 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.envers.Audited;
 
 /**
@@ -36,6 +44,7 @@ public class TherapySession {
     public static final int MIN_PAIN_SCORE = 0;
     public static final int MAX_PAIN_SCORE = 10;
     static final String PAIN_SCORE_OUT_OF_RANGE = "La EVA debe estar entre 0 y 10.";
+    static final String PAIN_MAP_ONLY_WHEN_COMPLETED = "El mapa del dolor solo se registra en una sesión realizada.";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -96,6 +105,16 @@ public class TherapySession {
     @Column(name = "updated_at")
     private Instant updatedAt;
 
+    /** MEJ-09: whether the pain map was recorded; recorded without zones means that nothing hurts. */
+    @Column(name = "pain_map_recorded", nullable = false)
+    private boolean painMapRecorded;
+
+    /** Loaded for up to 50 sessions at once (the clinical export reads every session of the record). */
+    @OneToMany(mappedBy = "session", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id")
+    @BatchSize(size = 50)
+    private List<TherapySessionPainZone> painZones = new ArrayList<>();
+
     /**
      * New session with the given sequence number, registered by (and under the responsibility of) the physiotherapist.
      *
@@ -137,14 +156,28 @@ public class TherapySession {
     /** The editable fields as they are now. */
     public TherapySessionData data() {
         return new TherapySessionData(sessionDate, sessionTime, sessionType, activitiesPerformed,
-                clinicalObservations, patientInstructions, painScore, progressStatus, status);
+                clinicalObservations, patientInstructions, painScore, progressStatus, status, painMap().orElse(null));
+    }
+
+    /** The recorded pain map (MEJ-09), or empty when it was not recorded. */
+    public Optional<List<PainZone>> painMap() {
+        return painMapRecorded ? Optional.of(painZones.stream().map(TherapySessionPainZone::zone).toList())
+                : Optional.empty();
     }
 
     private void apply(TherapySessionData data) {
         if (data.painScore() < MIN_PAIN_SCORE || data.painScore() > MAX_PAIN_SCORE) {
             throw new BusinessRuleException(PAIN_SCORE_OUT_OF_RANGE);
         }
+        if (data.painMap() != null && data.status() != SessionStatus.COMPLETED) {
+            throw new BusinessRuleException(PAIN_MAP_ONLY_WHEN_COMPLETED);
+        }
         TherapySessionData normalized = data.normalized();
+        painMapRecorded = normalized.painMap() != null;
+        painZones.clear();
+        if (painMapRecorded) {
+            normalized.painMap().forEach(zone -> painZones.add(new TherapySessionPainZone(this, zone)));
+        }
         sessionDate = normalized.sessionDate();
         sessionTime = normalized.sessionTime();
         sessionType = normalized.sessionType();

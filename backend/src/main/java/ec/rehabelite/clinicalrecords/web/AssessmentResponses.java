@@ -1,5 +1,6 @@
 package ec.rehabelite.clinicalrecords.web;
 
+import ec.rehabelite.clinicalrecords.PainZone;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -27,6 +28,9 @@ final class AssessmentResponses {
             AnamnesisResponse anamnesis,
             List<FlagResponse> flags,
             @Schema(nullable = true) ExaminationResponse initialAssessment,
+            @Schema(nullable = true, description = "Mapa del dolor de la valoración inicial (MEJ-09): sus zonas, vacío "
+                    + "si no hay dolor, o null si no se registró")
+            List<PainZoneResponse> initialPainMap,
             PlanResponse plan,
             List<GoalResponse> goals,
             List<ProcedureConsentResponse> procedureConsents,
@@ -174,6 +178,25 @@ final class AssessmentResponses {
     }
 
     record LegacyNoteResponse(String label, String value) {
+    }
+
+    @Schema(description = "Zona con dolor del mapa corporal (MEJ-09)")
+    record PainZoneResponse(String zone, int intensity, List<String> types, @Schema(nullable = true) String pattern,
+            @Schema(nullable = true) String depth, @Schema(nullable = true) String radiatesTo) {
+
+        static PainZoneResponse of(PainZone zone) {
+            return new PainZoneResponse(zone.zone().name(), zone.intensity(),
+                    zone.types().stream().map(Enum::name).toList(), name(zone.pattern()), name(zone.depth()),
+                    name(zone.radiatesTo()));
+        }
+
+        static List<PainZoneResponse> of(List<PainZone> zones) {
+            return zones.stream().map(PainZoneResponse::of).toList();
+        }
+
+        private static String name(Enum<?> value) {
+            return value == null ? null : value.name();
+        }
     }
 
 }

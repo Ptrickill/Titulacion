@@ -104,7 +104,8 @@ class ClinicalRecordExportService implements ClinicalRecordExportPort {
     private static List<DocumentSection> assessment(TreatmentAnamnesis anamnesis, Assessment initial,
             TreatmentPlan plan, List<TreatmentGoal> goals, List<ProcedureConsent> consents) {
         return AssessmentDocument.treatment(anamnesis == null ? null : anamnesis.data(),
-                anamnesis == null ? List.of() : anamnesis.flagAnswers(), initial == null ? null : initial.data(),
+                anamnesis == null ? List.of() : anamnesis.flagAnswers(),
+                initial == null ? null : initial.painMap().orElse(null), initial == null ? null : initial.data(),
                 plan == null ? null : plan.data(), goals, consents);
     }
 

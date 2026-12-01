@@ -59,6 +59,12 @@
               <dt>Indicaciones para el paciente</dt>
               <dd>{{ version.session.patientInstructions ?? 'Sin indicaciones' }}</dd>
             </div>
+            @if (version.session.painMap; as painMap) {
+              <div class="full">
+                <dt>Mapa del dolor</dt>
+                <dd>{{ painMapText(painMap) }}</dd>
+              </div>
+            }
           </dl>
         </li>
       }

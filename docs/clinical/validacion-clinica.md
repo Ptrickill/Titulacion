@@ -4,7 +4,7 @@ Valores de referencia y catálogos clínicos que usa Rehab Elite y que **la clí
 
 > **Alcance.** El sistema registra y calcula; no diagnostica. Los rangos normales, las bandas, los umbrales y los catálogos son una ayuda para el fisioterapeuta, tomados de fuentes publicadas o definidos por el proyecto. Si la clínica cambia un valor, el cambio se hace en el código (o en `application.yml`, donde se indica) y se registra aquí.
 
-Se completa con cada parte del sprint 5. MEJ-08 (Jira RHE-94) agregó las secciones 1 a 9. MEJ-09 a MEJ-12 agregarán el mapa corporal, los ejercicios, la matriz de contraindicaciones por equipo y lo que corresponda.
+Se completa con cada parte del sprint 5. MEJ-08 (Jira RHE-94) agregó las secciones 1 a 9 y MEJ-09 (Jira RHE-95), la 10 (mapa corporal). MEJ-10 a MEJ-12 agregarán los ejercicios, la matriz de contraindicaciones por equipo y lo que corresponda.
 
 ## 1. Rangos articulares normales (goniometría)
 
@@ -145,6 +145,20 @@ Fuente: **criterio del proyecto**. Solo se guarda el nombre y el resultado (+, �
 | Cadera y pelvis | FABER (Patrick), FADIR, Thomas, Trendelenburg | |
 | Rodilla | Lachman, cajón anterior, cajón posterior, McMurray, estrés en valgo, estrés en varo | |
 | Tobillo y pie | Cajón anterior de tobillo, Thompson | |
+
+## 10. Mapa corporal del dolor (MEJ-09)
+
+Fuente: **criterio del proyecto**. La silueta es propia (polígonos simples, sin figuras de terceros) y divide el cuerpo en 51 zonas: 26 en el frente y 25 en la espalda. Código: `BodyZone` (backend) y `shared/body-chart/body-zones.ts` (frontend); `BodyZoneCatalogTests` comprueba que coinciden.
+
+| Ítem | Valor | Validado por la clínica (Sí/No, fecha) |
+|---|---|---|
+| Zonas del frente | Cabeza y cara; cuello (anterior); hombro, pecho, brazo (anterior), pliegue del codo, antebrazo (anterior), muñeca y palma, cadera e ingle, muslo (anterior), rodilla, pierna (anterior), tobillo y pie, de cada lado; abdomen superior e inferior | |
+| Zonas de la espalda | Cabeza (posterior); columna cervical, dorsal y lumbar; sacro y cóccix; hombro y escápula (posterior), brazo (posterior), codo (posterior), antebrazo (posterior), muñeca y dorso de la mano, glúteo, muslo (posterior), hueco poplíteo, pantorrilla, talón y tendón de Aquiles, de cada lado | |
+| Regiones que agrupan las zonas | Cabeza y cuello; columna; hombro y brazo; codo y antebrazo; muñeca y mano; tórax; abdomen; cadera y pelvis; muslo y rodilla; pierna, tobillo y pie | |
+| Tipos de dolor | Sordo, punzante, quemante, hormigueo, entumecimiento, rigidez | |
+| Patrón y profundidad | Constante o intermitente; superficial o profundo | |
+| Escala de color | EVA de 0 (verde, sin dolor) a 10 (rojo intenso), un color por punto; el número se muestra siempre junto al color | |
+| Intensidad al tocar una zona | EVA 5, que el fisioterapeuta ajusta | |
 
 ## Catálogo CIF
 

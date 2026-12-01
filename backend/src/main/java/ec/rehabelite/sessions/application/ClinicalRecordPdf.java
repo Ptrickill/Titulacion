@@ -129,7 +129,7 @@ final class ClinicalRecordPdf {
             pdf.text("Sin sesiones registradas.", PdfLayout.NOTE);
         }
         for (SessionExport s : t.sessions()) {
-            pdf.table(FIELDS, List.of(
+            List<List<String>> rows = new ArrayList<>(List.of(
                     List.of("Sesión " + String.format("%02d", s.sequenceNumber()),
                             s.sessionDate().format(DATE) + " " + s.sessionTime().format(TIME) + " · "
                                     + s.sessionType()),
@@ -138,7 +138,12 @@ final class ClinicalRecordPdf {
                     List.of("Fisioterapeuta", name(s.responsibleName())),
                     List.of("Actividades", s.activitiesPerformed()),
                     List.of("Observaciones clínicas", s.clinicalObservations()),
-                    List.of("Indicaciones", s.patientInstructions() == null ? "—" : s.patientInstructions())), false);
+                    List.of("Indicaciones", s.patientInstructions() == null ? "—" : s.patientInstructions())));
+            if (s.painMap() != null) {
+                rows.add(List.of("Mapa del dolor", s.painMap().isEmpty() ? "Sin dolor" : String.join("; ",
+                        s.painMap())));
+            }
+            pdf.table(FIELDS, rows, false);
             pdf.space(4);
         }
     }

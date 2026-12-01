@@ -49,6 +49,12 @@ export const PHYSIO_ROUTES: Routes = [
     title: 'Valoración Fisioterapéutica | Rehab Elite',
     loadComponent: () => import('./assessment/assessment-page').then((m) => m.AssessmentPage),
   },
+  // MEJ-09: the body chart of the treatment and its evolution
+  {
+    path: 'patients/:patientId/treatments/:treatmentId/body-chart',
+    title: 'Mapa Corporal del Dolor | Rehab Elite',
+    loadComponent: () => import('./body-chart/body-chart-page').then((m) => m.BodyChartPage),
+  },
   {
     path: 'patients/:patientId/treatments/:treatmentId/sessions',
     title: 'Sesiones del Tratamiento | Rehab Elite',

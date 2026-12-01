@@ -110,12 +110,19 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
         jdbc.update("UPDATE treatments SET start_date = start_date - 30 WHERE id = ?", treatmentId);
         String session = perform(physio, post("/api/treatments/{id}/therapy-sessions", treatmentId)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(TestSessions.body(LocalDate.now().minusDays(1), 5, OBSERVATION, "")))
+                .content(TestSessions.body(LocalDate.now().minusDays(1), 5, OBSERVATION,
+                        "\"painMap\":[{\"zone\":\"LUMBAR_SPINE\",\"intensity\":5,\"types\":[\"SHARP\"]}],")))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         Long sessionId = ((Number) JsonPath.read(session, "$.id")).longValue();
         perform(physio, put("/api/therapy-sessions/{id}", sessionId).contentType(MediaType.APPLICATION_JSON)
                 .content(TestSessions.body(LocalDate.now().minusDays(1), 4, OBSERVATION + " corregida", "")))
                 .andExpect(status().isOk());
+        // MEJ-09: the pain map of the initial assessment and the evolution of the body chart
+        perform(physio, put("/api/treatments/{id}/initial-assessment/pain-map", treatmentId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"zones\":[{\"zone\":\"KNEE_FRONT_LEFT\",\"intensity\":6,\"radiatesTo\":\"CALF_LEFT\"}]}"))
+                .andExpect(status().isOk());
+        perform(physio, get("/api/treatments/{id}/body-chart", treatmentId)).andExpect(status().isOk());
         perform(physio, get("/api/patients/{id}/clinical-record/export.pdf", patientId)).andExpect(status().isOk());
         perform(physio, patch("/api/treatments/{id}/status", treatmentId).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"newStatus\":\"ABANDONED\",\"reason\":\"%s\"}".formatted(OBSERVATION)))

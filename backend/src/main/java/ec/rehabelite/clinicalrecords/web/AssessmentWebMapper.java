@@ -34,6 +34,7 @@ import ec.rehabelite.clinicalrecords.web.AssessmentResponses.HeaderResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.Labeled;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.LegacyNoteResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.MedicationResponse;
+import ec.rehabelite.clinicalrecords.web.AssessmentResponses.PainZoneResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.PlanResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.ProcedureConsentResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.RomEvaluationResponse;
@@ -79,6 +80,7 @@ class AssessmentWebMapper {
                 toResponse(treatment.getChiefComplaint(), page.anamnesis()),
                 flags(page.flags()),
                 page.initialAssessment() == null ? null : toResponse(page.initialAssessment()),
+                page.initialPainMap() == null ? null : PainZoneResponse.of(page.initialPainMap()),
                 toResponse(treatment.getPlannedSessions(), page.plan()),
                 page.goals().stream().map(AssessmentWebMapper::toResponse).toList(),
                 page.procedureConsents().stream()

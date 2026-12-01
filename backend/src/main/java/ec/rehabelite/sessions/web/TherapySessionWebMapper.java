@@ -6,6 +6,7 @@ import ec.rehabelite.sessions.application.TherapySessionService.NamedSession;
 import ec.rehabelite.sessions.application.TherapySessionService.SessionVersions;
 import ec.rehabelite.sessions.application.TherapySessionService.Timeline;
 import ec.rehabelite.sessions.domain.TherapySession;
+import ec.rehabelite.sessions.web.PainMapDtos.PainZoneResponse;
 import ec.rehabelite.sessions.web.TherapySessionResponses.DiagnosisResponse;
 import ec.rehabelite.sessions.web.TherapySessionResponses.PainPointResponse;
 import ec.rehabelite.sessions.web.TherapySessionResponses.StaffResponse;
@@ -21,13 +22,24 @@ import org.mapstruct.Mapping;
 @Mapper
 interface TherapySessionWebMapper {
 
-    /** The responsible parameter fills the property of the same name; every other one comes from the session. */
+    /**
+     * The responsible and the pain map parameters fill the properties of the same name; every other one comes from
+     * the session.
+     */
     @Mapping(target = "id", source = "session.id")
-    TherapySessionResponse toResponse(TherapySession session, StaffResponse responsible);
+    TherapySessionResponse toResponse(TherapySession session, StaffResponse responsible,
+            List<PainZoneResponse> painMap);
 
+    /** One session, with its pain map (MEJ-09). */
     default TherapySessionResponse toResponse(NamedSession named) {
         TherapySession session = named.session();
-        return toResponse(session, new StaffResponse(session.getResponsibleId(), named.responsibleName()));
+        return toResponse(session, new StaffResponse(session.getResponsibleId(), named.responsibleName()),
+                PainZoneResponse.of(named.painMap()));
+    }
+
+    /** A session of a list: without its pain map, so a page or the timeline reads no zones. */
+    default TherapySessionResponse toListedResponse(TherapySession session, StaffResponse responsible) {
+        return toResponse(session, responsible, null);
     }
 
     default TimelineResponse toResponse(Timeline timeline, LocalDate from, LocalDate to) {
@@ -37,7 +49,7 @@ interface TherapySessionWebMapper {
                 treatment.plannedSessions(), timeline.completedSessions(),
                 new DiagnosisResponse(treatment.diagnosisCode(), treatment.diagnosisDescription()));
         List<TherapySessionResponse> sessions = timeline.sessions().stream()
-                .map(session -> toResponse(session,
+                .map(session -> toListedResponse(session,
                         new StaffResponse(session.getResponsibleId(), timeline.nameOf(session.getResponsibleId()))))
                 .toList();
         List<PainPointResponse> painCurve = timeline.painCurve().stream()
@@ -60,7 +72,7 @@ interface TherapySessionWebMapper {
         StaffResponse responsible =
                 new StaffResponse(session.getResponsibleId(), versions.nameOf(session.getResponsibleId()));
         return new TherapySessionVersionResponse(version.revision(), version.type(), version.changedAt(), changedBy,
-                toResponse(session, responsible));
+                toResponse(session, responsible, PainZoneResponse.of(versions.painMapOf(version.revision()))));
     }
 
 }

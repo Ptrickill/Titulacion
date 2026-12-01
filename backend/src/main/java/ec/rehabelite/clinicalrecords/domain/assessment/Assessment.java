@@ -1,5 +1,6 @@
 package ec.rehabelite.clinicalrecords.domain.assessment;
 
+import ec.rehabelite.clinicalrecords.PainZone;
 import ec.rehabelite.clinicalrecords.domain.assessment.ExaminationCatalog.AssessmentKind;
 import ec.rehabelite.shared.crypto.EncryptedText;
 import jakarta.persistence.CascadeType;
@@ -18,15 +19,17 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.envers.Audited;
 
 /**
  * An assessment of a treatment (MEJ-08): the physical examination (posture and palpation, goniometry, Daniels scale,
- * special tests) and the functional scales. A treatment has at most one INITIAL assessment
- * ({@code uq_assessments_initial}); MEJ-10 adds the reassessments. Every version is kept by Envers.
+ * special tests), the functional scales and, since MEJ-09, the pain map. A treatment has at most one INITIAL
+ * assessment ({@code uq_assessments_initial}); MEJ-10 adds the reassessments. Every version is kept by Envers.
  */
 @Entity
 @Table(name = "assessments")
@@ -88,6 +91,59 @@ public class Assessment {
     @OneToMany(mappedBy = "assessment", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id")
     private List<AssessmentScaleScore> scales = new ArrayList<>();
+
+    /** MEJ-09: whether the pain map was recorded; recorded without zones means that nothing hurts. */
+    @Column(name = "pain_map_recorded", nullable = false)
+    private boolean painMapRecorded;
+
+    /** Loaded for up to 50 assessments at once (the clinical export reads every treatment of the record). */
+    @OneToMany(mappedBy = "assessment", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id")
+    @BatchSize(size = 50)
+    private List<AssessmentPainZone> painZones = new ArrayList<>();
+
+    /**
+     * An assessment started from its pain map (MEJ-09), before the examination: dated on the given day, with the
+     * examination still empty.
+     */
+    public static Assessment startWithPainMap(Long treatmentId, AssessmentKind kind, LocalDate day,
+            List<PainZone> zones, Long userId, Instant now) {
+        Assessment assessment = create(treatmentId, kind,
+                new ExaminationData(day, null, null, null, null, null, null, null), userId, now);
+        assessment.applyPainMap(zones);
+        return assessment;
+    }
+
+    /**
+     * Replaces the pain map (MEJ-09); the examination stays. The same zones change nothing.
+     *
+     * @return whether something changed
+     */
+    public boolean updatePainMap(List<PainZone> zones, Long userId, Instant now) {
+        List<PainZone> normalized = PainZone.normalize(zones);
+        if (painMapRecorded && normalized.equals(painMapZones())) {
+            return false;
+        }
+        applyPainMap(normalized);
+        updatedBy = userId;
+        updatedAt = now;
+        return true;
+    }
+
+    /** The recorded pain map, or empty when it was not recorded. */
+    public Optional<List<PainZone>> painMap() {
+        return painMapRecorded ? Optional.of(painMapZones()) : Optional.empty();
+    }
+
+    private List<PainZone> painMapZones() {
+        return painZones.stream().map(AssessmentPainZone::zone).toList();
+    }
+
+    private void applyPainMap(List<PainZone> zones) {
+        painMapRecorded = true;
+        painZones.clear();
+        PainZone.normalize(zones).forEach(zone -> painZones.add(new AssessmentPainZone(this, zone)));
+    }
 
     public static Assessment create(Long treatmentId, AssessmentKind kind, ExaminationData data, Long userId,
             Instant now) {

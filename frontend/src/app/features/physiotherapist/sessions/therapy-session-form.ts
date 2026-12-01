@@ -16,11 +16,13 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin, map, Observable, of } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth-service';
 import { problemDetailMessage } from '../../../core/http/problem-detail';
+import { PainZone } from '../../../shared/body-chart/body-zones';
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { StatusBadge } from '../../../shared/ui/status-badge';
@@ -29,6 +31,8 @@ import { Patient, PatientApi } from '../../../shared/people/patient-api';
 import { painScoreTone } from '../clinical-records/clinical-labels';
 import { Treatment } from '../clinical-records/clinical-record-api';
 import { TreatmentApi } from '../clinical-records/treatment-api';
+import { ClinicalCatalog, ClinicalCatalogApi } from '../assessment/assessment-api';
+import { normalizePainMap, PainMapEditor } from '../body-chart/pain-map-editor';
 import {
   PAIN_SCORES,
   painScoreLabel,
@@ -80,7 +84,8 @@ function notBlank(control: AbstractControl<string>): ValidationErrors | null {
  *   physiotherapist who registered it may do so, the others see the form read-only.
  *
  * The session number and the responsible are read-only: the server assigns them (the number shown when registering
- * is the next one, confirmed on saving). After saving, the form opens the session list of the treatment.
+ * is the next one, confirmed on saving). A completed session may record its pain map (MEJ-09, optional). After saving,
+ * the form opens the session list of the treatment.
  */
 @Component({
   selector: 'app-therapy-session-form',
@@ -95,6 +100,8 @@ function notBlank(control: AbstractControl<string>): ValidationErrors | null {
     MatProgressBarModule,
     MatProgressSpinnerModule,
     MatSelectModule,
+    MatSlideToggleModule,
+    PainMapEditor,
     PageHeader,
     EmptyState,
     StatusBadge,
@@ -107,6 +114,7 @@ export class TherapySessionForm {
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
   private readonly auth = inject(AuthService);
+  private readonly catalogApi = inject(ClinicalCatalogApi);
 
   private readonly params = inject(ActivatedRoute).snapshot.paramMap;
   private readonly patientId = Number(this.params.get('patientId'));
@@ -155,6 +163,11 @@ export class TherapySessionForm {
 
   protected readonly ready = computed(() => this.patient() !== null && this.treatment() !== null);
   protected readonly loadError = signal<string | null>(null);
+  /** MEJ-09: whether this session records its pain map, and its zones. */
+  protected readonly recordPainMap = signal(false);
+  protected readonly painZones = signal<PainZone[]>([]);
+  protected readonly catalog = signal<ClinicalCatalog | null>(null);
+  protected readonly catalogError = signal(false);
   protected readonly submitting = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
 
@@ -218,6 +231,10 @@ export class TherapySessionForm {
             patientInstructions: session.patientInstructions ?? '',
           });
         }
+        if (session?.painMap) {
+          this.painZones.set(session.painMap);
+          this.togglePainMap(true);
+        }
         this.session.set(session);
         this.nextSequence.set(next);
         this.patient.set(patient);
@@ -267,6 +284,18 @@ export class TherapySessionForm {
     });
   }
 
+  /** Turns the pain map on or off; the catalog of its labels is asked the first time. */
+  protected togglePainMap(on: boolean): void {
+    this.recordPainMap.set(on);
+    if (on && this.catalog() === null) {
+      this.catalogError.set(false);
+      this.catalogApi.catalog().subscribe({
+        next: (catalog) => this.catalog.set(catalog),
+        error: () => this.catalogError.set(true),
+      });
+    }
+  }
+
   private nextNumber(): Observable<number> {
     return this.api.list(this.treatmentId, 0, 1).pipe(map((page) => page.totalElements + 1));
   }
@@ -293,6 +322,9 @@ export class TherapySessionForm {
       painScore: value.painScore!,
       progressStatus: value.progressStatus!,
       status: value.status!,
+      // Only a session that took place has a pain map
+      painMap:
+        value.status === 'COMPLETED' && this.recordPainMap() ? normalizePainMap(this.painZones()) : null,
     };
   }
 

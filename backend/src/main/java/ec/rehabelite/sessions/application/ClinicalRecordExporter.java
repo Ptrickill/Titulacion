@@ -94,9 +94,13 @@ public class ClinicalRecordExporter {
             Instant changedAt) {
     }
 
+    /**
+     * @param painMap MEJ-09: each painful zone with its details ("Rodilla izquierda (frente): EVA 6, punzante"), empty
+     *                when nothing hurts, or null when the session recorded no pain map
+     */
     public record SessionExport(int sequenceNumber, LocalDate sessionDate, LocalTime sessionTime, String sessionType,
             String activitiesPerformed, String clinicalObservations, String patientInstructions, int painScore,
-            String progressStatus, String status, String responsibleName) {
+            String progressStatus, String status, String responsibleName, List<String> painMap) {
     }
 
     /**
@@ -153,6 +157,12 @@ public class ClinicalRecordExporter {
         return ids;
     }
 
+    private static List<String> painMap(TherapySession session) {
+        return session.painMap()
+                .map(zones -> zones.stream().map(z -> z.zone().labelWithView() + ": " + z.details()).toList())
+                .orElse(null);
+    }
+
     private static TreatmentExport treatment(TreatmentDocument t, List<TherapySession> sessions,
             Map<Long, String> names) {
         return new TreatmentExport(t.id(), t.diagnosisCode(), t.diagnosisDescription(), t.chiefComplaint(),
@@ -166,7 +176,7 @@ public class ClinicalRecordExporter {
                 sessions.stream().map(s -> new SessionExport(s.getSequenceNumber(), s.getSessionDate(),
                         s.getSessionTime(), s.getSessionType(), s.getActivitiesPerformed(), s.getClinicalObservations(),
                         s.getPatientInstructions(), s.getPainScore(), s.getProgressStatus().name(),
-                        s.getStatus().name(), names.get(s.getResponsibleId()))).toList(),
+                        s.getStatus().name(), names.get(s.getResponsibleId()), painMap(s))).toList(),
                 t.assessment());
     }
 

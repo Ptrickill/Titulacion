@@ -10,7 +10,9 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { openConfirmDialog } from '../../../shared/ui/confirm-dialog';
 import { EmptyState } from '../../../shared/ui/empty-state';
+import { PainZone } from '../../../shared/body-chart/body-zones';
 import { PageHeader } from '../../../shared/ui/page-header';
+import { PainMapTab } from '../body-chart/pain-map-tab';
 import { AnamnesisTab } from './anamnesis-tab';
 import {
   Anamnesis,
@@ -47,8 +49,8 @@ interface Loaded {
 /**
  * The structured physiotherapy assessment of a treatment (MEJ-08), at
  * `/physio/patients/:patientId/treatments/:treatmentId/assessment`: the fixed header with the alerts, the notes of the
- * record before MEJ-08 and six tabs (Anamnesis, Banderas, Antecedentes, Exploración, Escalas funcionales and
- * Diagnóstico y plan), each saved apart. Leaving a tab with changes not saved asks first. A treatment that is not
+ * record before MEJ-08 and seven tabs (Anamnesis, Mapa del dolor (MEJ-09), Banderas, Antecedentes, Exploración,
+ * Escalas funcionales and Diagnóstico y plan), each saved apart. Leaving a tab with changes not saved asks first. A treatment that is not
  * active, or a patient without consent, makes the page read-only and says why.
  */
 @Component({
@@ -64,6 +66,7 @@ interface Loaded {
     PageHeader,
     AssessmentHeader,
     AnamnesisTab,
+    PainMapTab,
     FlagsTab,
     BackgroundTab,
     ExaminationTab,
@@ -105,6 +108,7 @@ export class AssessmentPage {
 
   protected readonly selectedTab = signal(0);
   private readonly anamnesisTab = viewChild(AnamnesisTab);
+  private readonly painMapTab = viewChild(PainMapTab);
   private readonly flagsTab = viewChild(FlagsTab);
   private readonly backgroundTab = viewChild(BackgroundTab);
   private readonly examinationTab = viewChild(ExaminationTab);
@@ -113,6 +117,7 @@ export class AssessmentPage {
   /** The tabs in their order; they stay rendered (preserveContent), so a cancelled change keeps what was typed. */
   private readonly tabs = [
     this.anamnesisTab,
+    this.painMapTab,
     this.flagsTab,
     this.backgroundTab,
     this.examinationTab,
@@ -122,6 +127,7 @@ export class AssessmentPage {
 
   protected readonly recordLink = `/physio/patients/${this.patientId}/clinical-record`;
   protected readonly timelineLink = `/physio/patients/${this.patientId}/treatments/${this.treatmentId}/timeline`;
+  protected readonly bodyChartLink = `/physio/patients/${this.patientId}/treatments/${this.treatmentId}/body-chart`;
 
   /** Leaving a tab with changes not saved asks first; staying keeps the tab and its changes. */
   protected changeTab(index: number): void {
@@ -155,6 +161,10 @@ export class AssessmentPage {
       anamnesis,
       header: { ...a.header, chiefComplaint: anamnesis.chiefComplaint },
     }));
+  }
+
+  protected onPainMap(initialPainMap: PainZone[]): void {
+    this.update((a) => ({ ...a, initialPainMap }));
   }
 
   protected onFlags(flags: FlagAnswer[]): void {

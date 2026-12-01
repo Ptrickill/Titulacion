@@ -6,6 +6,7 @@ import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
 import ec.rehabelite.auth.CurrentUserProvider;
 import ec.rehabelite.auth.StaffDirectory;
+import ec.rehabelite.clinicalrecords.PainZone;
 import ec.rehabelite.clinicalrecords.PatientTreatment;
 import ec.rehabelite.clinicalrecords.TreatmentQueryPort;
 import ec.rehabelite.clinicalrecords.TreatmentSummary;
@@ -17,6 +18,7 @@ import ec.rehabelite.sessions.TherapySessionQueryPort;
 import ec.rehabelite.shared.domain.ForbiddenOperationException;
 import ec.rehabelite.shared.domain.ResourceNotFoundException;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -181,6 +183,43 @@ public class PortalService {
 
         auditLogService.record(AuditAction.READ, TREATMENT_ENTITY, treatmentId);
         return instruction;
+    }
+
+    /**
+     * A point of the evolution of the body chart as the patient sees it (MEJ-09): its label, its day and, for each
+     * painful zone, only the zone and its intensity. Never the kinds of pain nor where it radiates.
+     */
+    public record PortalPainMap(String label, LocalDate date, List<PortalPainZone> zones) {
+    }
+
+    public record PortalPainZone(String zone, int intensity) {
+    }
+
+    /**
+     * The evolution of the body chart of one treatment of the authenticated patient (MEJ-09): the map of the initial
+     * assessment, if recorded, then the one of each session that recorded it, in chronological order. Only the zones
+     * and their intensity. The read is audited as READ of the treatment. A fixed number of statements: the patient,
+     * the treatment, the initial map, the session maps and the audit entry.
+     *
+     * @throws ResourceNotFoundException if the account has no linked patient (not audited)
+     * @throws ForbiddenOperationException if the treatment is not one of the patient's (403, audited as
+     *         ACCESS_DENIED)
+     */
+    @Transactional
+    public List<PortalPainMap> bodyChart(Long treatmentId) {
+        ownTreatment(treatmentId);
+        List<PortalPainMap> maps = new ArrayList<>();
+        treatmentQuery.initialPainMap(treatmentId).ifPresent(initial -> maps.add(new PortalPainMap(
+                TreatmentProgress.INITIAL_EVALUATION, initial.assessedOn(), zonesOf(initial.zones()))));
+        sessionQuery.painMaps(treatmentId).forEach(map -> maps.add(new PortalPainMap(
+                "Sesión " + map.sequenceNumber(), map.sessionDate(), zonesOf(map.zones()))));
+
+        auditLogService.record(AuditAction.READ, TREATMENT_ENTITY, treatmentId);
+        return List.copyOf(maps);
+    }
+
+    private static List<PortalPainZone> zonesOf(List<PainZone> zones) {
+        return zones.stream().map(zone -> new PortalPainZone(zone.zone().name(), zone.intensity())).toList();
     }
 
     /**

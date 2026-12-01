@@ -3,6 +3,7 @@ package ec.rehabelite.sessions.web;
 import ec.rehabelite.audit.EntityVersion;
 import ec.rehabelite.sessions.domain.ProgressStatus;
 import ec.rehabelite.sessions.domain.SessionStatus;
+import ec.rehabelite.sessions.web.PainMapDtos.PainZoneResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -39,7 +40,11 @@ final class TherapySessionResponses {
             @Schema(description = "Fisioterapeuta que registró la sesión; nunca cambia") StaffResponse responsible,
             Instant createdAt,
             @Schema(description = "Usuario de la última corrección") Long updatedBy,
-            @Schema(description = "Fecha de la última corrección") Instant updatedAt) {
+            @Schema(description = "Fecha de la última corrección") Instant updatedAt,
+            @Schema(nullable = true, description = "MEJ-09: las zonas del mapa del dolor (vacía si no hay dolor). Solo "
+                    + "al consultar, registrar o corregir una sesión y en sus versiones; null si no se registró el "
+                    + "mapa, y siempre null en las listas y en la línea de tiempo")
+            List<PainZoneResponse> painMap) {
 
         @Override
         public String toString() {

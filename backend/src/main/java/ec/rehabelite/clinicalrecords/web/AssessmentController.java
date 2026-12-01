@@ -7,6 +7,7 @@ import ec.rehabelite.clinicalrecords.web.AssessmentRequests.BackgroundRequest;
 import ec.rehabelite.clinicalrecords.web.AssessmentRequests.ExaminationRequest;
 import ec.rehabelite.clinicalrecords.web.AssessmentRequests.FlagsRequest;
 import ec.rehabelite.clinicalrecords.web.AssessmentRequests.GoalRequest;
+import ec.rehabelite.clinicalrecords.web.AssessmentRequests.PainMapRequest;
 import ec.rehabelite.clinicalrecords.web.AssessmentRequests.PlanRequest;
 import ec.rehabelite.clinicalrecords.web.AssessmentRequests.ProcedureConsentRequest;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.AnamnesisResponse;
@@ -15,6 +16,7 @@ import ec.rehabelite.clinicalrecords.web.AssessmentResponses.BackgroundResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.ExaminationResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.FlagResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.GoalResponse;
+import ec.rehabelite.clinicalrecords.web.AssessmentResponses.PainZoneResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.PlanResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.ProcedureConsentResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -117,6 +119,23 @@ class AssessmentController {
     ExaminationResponse saveInitialAssessment(@PathVariable Long treatmentId,
             @Valid @RequestBody ExaminationRequest request) {
         return mapper.toResponse(assessmentService.saveInitialAssessment(treatmentId, request.toData()));
+    }
+
+    @PutMapping(path = "/api/treatments/{treatmentId}/initial-assessment/pain-map", consumes = JSON, produces = JSON)
+    @Operation(summary = "Guardar el mapa del dolor de la valoración inicial",
+            description = "MEJ-09: las zonas con dolor del mapa corporal, cada una con su intensidad (EVA), tipos de "
+                    + "dolor, si es constante o intermitente, superficial o profunda, y la zona hacia la que irradia. "
+                    + "Una lista vacía registra que no hay dolor. Sin valoración inicial, la empieza con la fecha de "
+                    + "hoy. Queda auditado como CREATE o UPDATE Assessment; las mismas zonas no cambian nada.")
+    @ApiResponse(responseCode = "200", description = "Mapa del dolor guardado")
+    @ApiResponse(responseCode = "400", description = "Zona repetida, intensidad fuera de 0 a 10 o una zona que "
+            + "irradia hacia sí misma", content = @Content(mediaType = PROBLEM,
+                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "422", description = "Tratamiento no activo o paciente sin atención", content =
+            @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemDetail.class)))
+    List<PainZoneResponse> saveInitialPainMap(@PathVariable Long treatmentId,
+            @Valid @RequestBody PainMapRequest request) {
+        return PainZoneResponse.of(assessmentService.saveInitialPainMap(treatmentId, request.toZones()));
     }
 
     @PutMapping(path = "/api/treatments/{treatmentId}/plan", consumes = JSON, produces = JSON)
