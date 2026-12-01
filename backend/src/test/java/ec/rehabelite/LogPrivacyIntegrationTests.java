@@ -48,6 +48,7 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
     private static final String NEW_PHONE = "0987654123";
     private static final String HABITS = "Hábito privado Zeta Omega";
     private static final String OBSERVATION = "Observación clínica privada Kappa";
+    private static final String ASSESSMENT_TEXT = "Valoración privada Ypsilon";
 
     @Autowired
     private MockMvc mockMvc;
@@ -135,6 +136,17 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
         perform(director, patch("/api/users/{id}/status", agendaPhysio.getId()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"active\":false}")).andExpect(status().isOk());
 
+        // MEJ-08: the structured assessment, with synthetic free text in each tab
+        perform(physio, put("/api/patients/{id}/clinical-record/background", patientId)
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"hasAllergies":true,"allergyDetails":"%s","note":"%s","pacemaker":true,
+                         "surgeries":[{"description":"%s","year":2019}]}""".formatted(ASSESSMENT_TEXT, ASSESSMENT_TEXT,
+                        ASSESSMENT_TEXT))).andExpect(status().isOk());
+        perform(physio, put("/api/treatments/{id}/anamnesis", treatmentId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"chiefComplaint\":\"%s\",\"expectations\":\"%s\"}".formatted(ASSESSMENT_TEXT,
+                        ASSESSMENT_TEXT))).andExpect(status().isUnprocessableContent());
+        perform(physio, get("/api/treatments/{id}/assessment", treatmentId)).andExpect(status().isOk());
+
         // Consents, requests, export and erasure
         perform(reception, post("/api/patients/{id}/consents/EMAIL_COMMUNICATIONS/revocation", patientId))
                 .andExpect(status().isOk());
@@ -156,7 +168,7 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
         String logs = output.getAll();
         assertThat(logs).as("the flows did log something").contains("patientId=" + patientId);
         for (String value : List.of(FIRST_NAME, LAST_NAME, "Zoraida", "Quintanilla", nationalId, email, newEmail,
-                "zoraida.", PHONE, NEW_PHONE, HABITS, OBSERVATION, "Dolor lumbar al levantar peso",
+                "zoraida.", PHONE, NEW_PHONE, HABITS, OBSERVATION, ASSESSMENT_TEXT, "Dolor lumbar al levantar peso",
                 "Clave.Privada2026")) {
             assertThat(logs).as("logs must not contain %s", value).doesNotContain(value);
         }

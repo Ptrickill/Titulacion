@@ -1,6 +1,7 @@
 package ec.rehabelite.patients;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Public API of the consents (MEJ-06) for other modules: the clinical modules check that a patient may receive care,
@@ -34,6 +35,13 @@ public interface PatientConsents {
      *         {@link #PATIENT_BLOCKED}
      */
     void lockCareAllowed(Long patientId);
+
+    /**
+     * Why the patient may not receive care now ({@link #NO_DATA_PROCESSING_CONSENT} or {@link #PATIENT_BLOCKED}), or
+     * empty when it may (MEJ-08: a read-only page says why). Unlike {@link #checkCareAllowed} it never throws, so a
+     * read in the caller's transaction is not marked for rollback. An unknown patient gives empty.
+     */
+    Optional<String> careDenial(Long patientId);
 
     /** The texts of the consents in force, DATA_PROCESSING first. */
     List<LegalText> consentTexts();

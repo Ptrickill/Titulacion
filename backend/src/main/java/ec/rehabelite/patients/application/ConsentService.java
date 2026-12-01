@@ -22,6 +22,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -159,6 +160,19 @@ public class ConsentService implements PatientConsents {
         Patient patient = patientRepository.findForShare(patientId)
                 .orElseThrow(() -> new ResourceNotFoundException(PatientRegistrationService.PATIENT_NOT_FOUND));
         checkCareAllowed(patient);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> careDenial(Long patientId) {
+        return patientRepository.findById(patientId).flatMap(patient -> {
+            if (patient.isBlocked()) {
+                return Optional.of(PATIENT_BLOCKED);
+            }
+            return consentRepository.existsOpen(patientId, ConsentType.DATA_PROCESSING)
+                    ? Optional.empty()
+                    : Optional.of(NO_DATA_PROCESSING_CONSENT);
+        });
     }
 
     /** The same check on a patient already read. */

@@ -178,8 +178,13 @@ describe('PhysioPatientList', () => {
       'Acciones de Andrés Cárdenas',
     ]);
     expect(triggers[0][0].getAttribute('aria-haspopup')).toBe('menu');
-    // Closed, the only link of a row is the name
-    expect(rows().map((row) => row.querySelectorAll('a').length)).toEqual([1, 1]);
+    // Closed, the links of a row are the name and, with a treatment, its assessment with one click (MEJ-08)
+    expect(rows().map((row) => row.querySelectorAll('a').length)).toEqual([2, 1]);
+    const assessment = rows()[0].querySelector<HTMLAnchorElement>('a.assessment')!;
+    expect(assessment.getAttribute('aria-label')).toBe('Valoración de Juan Pérez');
+    expect(assessment.getAttribute('href')).toBe(
+      `/physio/patients/1/treatments/${ACTIVE_TREATMENT.id}/assessment`,
+    );
   });
 
   it('moves through the menu with the keyboard and gives the focus back when it closes', async () => {

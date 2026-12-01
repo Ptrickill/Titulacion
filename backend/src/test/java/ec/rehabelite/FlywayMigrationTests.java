@@ -9,6 +9,7 @@ import ec.rehabelite.shared.crypto.EncryptClinicalTextMigration;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
@@ -51,9 +52,9 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void appliesV1ToV14() {
+    void appliesV1ToV15() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15");
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -85,6 +86,16 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
                 .isEqualTo(jdbc.queryForList(columns, String.class, "therapy_sessions"));
         assertThat(jdbc.queryForList(columns, String.class, "treatments_aud"))
                 .isEqualTo(jdbc.queryForList(columns, String.class, "treatments"));
+        // MEJ-08 (V15): every table of the structured assessment is versioned
+        for (String table : List.of("clinical_backgrounds", "clinical_background_conditions",
+                "clinical_background_surgeries", "clinical_background_medications", "treatment_anamneses",
+                "treatment_anamnesis_factors", "treatment_anamnesis_flags", "assessments", "assessment_findings",
+                "assessment_rom_measurements", "assessment_strength_grades", "assessment_special_tests",
+                "assessment_scale_scores", "treatment_plans", "treatment_plan_icf_items",
+                "treatment_plan_interventions", "treatment_goals", "procedure_consents")) {
+            assertThat(jdbc.queryForList(columns, String.class, table + "_aud")).as(table)
+                    .isEqualTo(jdbc.queryForList(columns, String.class, table));
+        }
     }
 
     @Test
@@ -561,6 +572,80 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
                     WHERE id = ?""", patient);
             assertThat(other.queryForObject("SELECT has_health_insurance IS NULL FROM patients WHERE id = ?",
                     Boolean.class, patient)).isTrue();
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
+        }
+    }
+
+    /**
+     * MEJ-08: V15 on a database at V14 with a clinical record and a treatment. Their free text is kept as it was (the
+     * "Notas del registro anterior"), it becomes optional for the new records, and the new tables keep their rules:
+     * one initial assessment per treatment, Daniels from 0 to 5, an achieved goal with its day.
+     */
+    @Test
+    void v15KeepsTheFreeTextOfTheExistingRecordsAndAddsTheStructuredAssessment() {
+        String database = "mej08_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE DATABASE " + database);
+        try {
+            String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+            DriverManagerDataSource dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                    POSTGRES.getPassword());
+            JdbcTemplate other = new JdbcTemplate(dataSource);
+            configure(dataSource).target("14").load().migrate();
+            Long patient = other.queryForObject("""
+                    INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex,
+                                          occupation, education_level, has_health_insurance)
+                    VALUES ('1710034065', '1710034065', 'Rosa', 'Ortiz', DATE '1968-04-12', 'FEMALE', 'Contadora',
+                            'Superior', true)
+                    RETURNING id""", Long.class);
+            Long record = other.queryForObject("""
+                    INSERT INTO clinical_records (patient_id, habits, physical_activity, allergies, current_medication,
+                                                  personal_history, surgical_history, family_history)
+                    VALUES (?, 'enc:v1:h', 'enc:v1:p', 'enc:v1:a', 'enc:v1:m', 'enc:v1:ph', 'enc:v1:sh', 'enc:v1:fh')
+                    RETURNING id""", Long.class, patient);
+            String treatment = """
+                    INSERT INTO treatments (clinical_record_id, diagnosis_code, chief_complaint, current_illness,
+                                            referring_physician, complementary_tests, severity, pain_type, pain_location,
+                                            initial_pain_score, pain_frequency, session_frequency, goal, planned_sessions,
+                                            status, start_date)
+                    VALUES (?, 'M54.5', 'enc:v1:c', %s, 'Dr. Andrade', %s, 'MODERATE', %s, %s, 6, %s, %s, %s, 10,
+                            'ACTIVE', DATE '2026-11-02') RETURNING id""";
+            Long existing = other.queryForObject(treatment.formatted("'enc:v1:ci'", "'enc:v1:ct'", "'Punzante'",
+                    "'Lumbar'", "'Intermitente'", "'3 por semana'", "'enc:v1:g'"), Long.class, record);
+
+            configure(dataSource).load().migrate();
+
+            assertThat(other.queryForObject("SELECT habits || pain_location || goal FROM clinical_records r "
+                    + "JOIN treatments t ON t.clinical_record_id = r.id WHERE t.id = ?", String.class, existing))
+                    .isEqualTo("enc:v1:hLumbarenc:v1:g");
+            // A new treatment no longer needs the free text the structured assessment replaces
+            other.update("UPDATE treatments SET status = 'COMPLETED' WHERE id = ?", existing);
+            other.queryForObject(treatment.formatted("NULL", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"),
+                    Long.class, record);
+            other.update("INSERT INTO clinical_records (patient_id) VALUES (?)",
+                    other.queryForObject("""
+                            INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date,
+                                                  sex)
+                            VALUES ('0926687856', '0926687856', 'Ana', 'Mena', DATE '1990-01-01', 'FEMALE')
+                            RETURNING id""", Long.class));
+
+            String assessment = "INSERT INTO assessments (treatment_id, kind, assessed_on) VALUES (?, ?, "
+                    + "DATE '2026-11-03') RETURNING id";
+            Long initial = other.queryForObject(assessment, Long.class, existing, "INITIAL");
+            assertThatThrownBy(() -> other.queryForObject(assessment, Long.class, existing, "INITIAL"))
+                    .rootCause().hasMessageContaining("uq_assessments_initial");
+            other.queryForObject(assessment, Long.class, existing, "REASSESSMENT");
+            assertThatThrownBy(() -> other.update("""
+                    INSERT INTO assessment_strength_grades (assessment_id, muscle_group_code, side, grade)
+                    VALUES (?, 'GRIP', 'LEFT', 6)""", initial))
+                    .rootCause().hasMessageContaining("ck_assessment_strength_grades_grade");
+            assertThatThrownBy(() -> other.update("""
+                    INSERT INTO treatment_goals (treatment_id, term, template_code, metric, target_weeks, status)
+                    VALUES (?, 'SHORT', 'REDUCE_PAIN', 'PAIN_SCORE', 4, 'ACHIEVED')""", existing))
+                    .rootCause().hasMessageContaining("ck_treatment_goals_achieved");
+            assertThatThrownBy(() -> other.update("""
+                    INSERT INTO treatment_anamneses (treatment_id, onset_value) VALUES (?, 3)""", existing))
+                    .rootCause().hasMessageContaining("ck_treatment_anamneses_onset_both");
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
         }

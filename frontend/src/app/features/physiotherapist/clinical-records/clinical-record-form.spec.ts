@@ -62,17 +62,10 @@ describe('ClinicalRecordForm', () => {
   function fillTreatment(): void {
     form().controls.treatment.setValue({
       chiefComplaint: ' Dolor lumbar al levantar peso ',
-      currentIllness: 'Tres semanas de evolución',
       diagnosis: LUMBAGO,
       referringPhysician: 'Dr. Carlos Andrade',
-      complementaryTests: 'Radiografía lumbar',
       severity: 'MODERATE',
-      painType: 'Punzante',
-      painLocation: 'Región lumbar',
       initialPainScore: 7,
-      painFrequency: 'Intermitente',
-      sessionFrequency: '3 veces por semana',
-      goal: 'Reducir el dolor',
       plannedSessions: 12,
     });
   }
@@ -102,7 +95,7 @@ describe('ClinicalRecordForm', () => {
 
   afterEach(() => backend.verify());
 
-  it('shows the patient and the four sections of the initial assessment', async () => {
+  it('shows the patient and only the essentials of the treatment (MEJ-08)', async () => {
     await open('/physio/patients/15/clinical-record/new');
 
     expect(element.querySelector('h1')?.textContent).toContain('Nuevo Historial Clínico');
@@ -113,12 +106,11 @@ describe('ClinicalRecordForm', () => {
     const sections = Array.from(element.querySelectorAll('app-form-section .title')).map((t) =>
       t.textContent?.trim(),
     );
-    expect(sections).toEqual([
-      '1. Hábitos y antecedentes',
-      '2. Información diagnóstica',
-      '3. Evaluación del dolor',
-      '4. Plan terapéutico',
-    ]);
+    expect(sections).toEqual(['1. Diagnóstico y motivo', '2. Dolor y plan inicial']);
+    expect(element.querySelector('.next')?.textContent).toContain('Al guardar se abre la valoración');
+    // The free text the structured assessment replaces is no longer asked
+    expect(element.querySelector('[formcontrolname="currentIllness"]')).toBeNull();
+    expect(element.querySelector('[formcontrolname="habits"]')).toBeNull();
     expect(element.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(
       'Lcda. Valeria Andrade',
     );
@@ -128,6 +120,7 @@ describe('ClinicalRecordForm', () => {
     await open('/physio/patients/15/clinical-record/new');
     fillTreatment();
     form().controls.treatment.patchValue({
+      chiefComplaint: '',
       initialPainScore: 11,
       plannedSessions: 0,
       diagnosis: null,
@@ -136,9 +129,9 @@ describe('ClinicalRecordForm', () => {
 
     expect(errors()).toEqual(
       expect.arrayContaining([
-        'Complete este campo.',
+        'Ingrese el motivo de consulta.',
         'La EVA debe ser un número entero de 0 a 10.',
-        'Las sesiones planificadas deben ser un número entero mayor a 0.',
+        'Las sesiones estimadas deben ser un número entero mayor a 0.',
         'Seleccione un diagnóstico del catálogo CIE-10.',
       ]),
     );
@@ -148,17 +141,8 @@ describe('ClinicalRecordForm', () => {
     backend.expectNone('/api/patients/15/clinical-record');
   });
 
-  it('creates the record with its first treatment and opens the record view', async () => {
+  it('creates the record with its first treatment and opens its assessment (MEJ-08)', async () => {
     await open('/physio/patients/15/clinical-record/new');
-    form().controls.history.setValue({
-      habits: ' No fuma ',
-      physicalActivity: 'Camina',
-      allergies: 'Ninguna',
-      currentMedication: 'Ninguna',
-      personalHistory: 'Ninguno',
-      surgicalHistory: 'Ninguno',
-      familyHistory: 'Ninguno',
-    });
     fillTreatment();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const snackBar = vi.spyOn(TestBed.inject(MatSnackBar), 'open');
@@ -166,36 +150,27 @@ describe('ClinicalRecordForm', () => {
 
     const request = backend.expectOne('/api/patients/15/clinical-record');
     expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual(
-      expect.objectContaining({
-        habits: 'No fuma',
-        treatment: expect.objectContaining({
-          diagnosisCode: 'M54.5',
-          chiefComplaint: 'Dolor lumbar al levantar peso',
-          severity: 'MODERATE',
-          initialPainScore: 7,
-          plannedSessions: 12,
-        }),
-      }),
-    );
-    request.flush({ id: 40 });
-    expect(snackBar).toHaveBeenCalledWith('Historial clínico creado correctamente.', 'Cerrar', {
-      duration: 5000,
+    expect(request.request.body).toEqual({
+      treatment: {
+        diagnosisCode: 'M54.5',
+        chiefComplaint: 'Dolor lumbar al levantar peso',
+        referringPhysician: 'Dr. Carlos Andrade',
+        severity: 'MODERATE',
+        initialPainScore: 7,
+        plannedSessions: 12,
+      },
     });
-    expect(navigate).toHaveBeenCalledWith('/physio/patients/15/clinical-record');
+    request.flush({ id: 40, treatments: [{ id: 91 }] });
+    expect(snackBar).toHaveBeenCalledWith(
+      'Historial clínico creado. Complete la valoración.',
+      'Cerrar',
+      { duration: 5000 },
+    );
+    expect(navigate).toHaveBeenCalledWith('/physio/patients/15/treatments/91/assessment');
   });
 
   it('links to a new treatment when the patient already has a record', async () => {
     await open('/physio/patients/15/clinical-record/new');
-    form().controls.history.setValue({
-      habits: 'a',
-      physicalActivity: 'b',
-      allergies: 'c',
-      currentMedication: 'd',
-      personalHistory: 'e',
-      surgicalHistory: 'f',
-      familyHistory: 'g',
-    });
     fillTreatment();
     await submit();
     backend

@@ -106,6 +106,17 @@
     </ng-template>
 
     <ng-template appDataTableCell="id" [appDataTableCellOf]="page.content" let-patient>
+      @if (patient.currentTreatment; as treatment) {
+        <a
+          mat-icon-button
+          class="assessment"
+          [routerLink]="['/physio/patients', patient.id, 'treatments', treatment.id, 'assessment']"
+          [attr.aria-label]="'Valoración de ' + fullName(patient)"
+          matTooltip="Valoración"
+        >
+          <mat-icon aria-hidden="true">assignment</mat-icon>
+        </a>
+      }
       <button
         mat-icon-button
         type="button"

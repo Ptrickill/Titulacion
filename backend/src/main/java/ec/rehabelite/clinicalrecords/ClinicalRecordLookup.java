@@ -1,6 +1,7 @@
 package ec.rehabelite.clinicalrecords;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -12,5 +13,11 @@ public interface ClinicalRecordLookup {
 
     /** The patients among the ids that have a clinical record, in one statement; none for an empty collection. */
     Set<Long> patientsWithRecord(Collection<Long> patientIds);
+
+    /**
+     * The ACTIVE treatment of each patient among the ids that has one (MEJ-08: "Mi agenda" opens its assessment with
+     * one click), in one statement; only the ids.
+     */
+    Map<Long, Long> activeTreatments(Collection<Long> patientIds);
 
 }

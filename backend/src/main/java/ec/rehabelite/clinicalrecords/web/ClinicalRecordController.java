@@ -86,8 +86,10 @@ class ClinicalRecordController {
 
     @PutMapping(path = "/api/patients/{patientId}/clinical-record", consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Editar hábitos y antecedentes del historial",
-            description = "Reemplaza hábitos, actividad física, alergias, medicación actual y antecedentes "
+    @Operation(summary = "Editar hábitos y antecedentes del historial (texto libre, obsoleto)", deprecated = true,
+            description = "Obsoleto desde MEJ-08: los antecedentes se registran estructurados con "
+                    + "PUT /api/patients/{patientId}/clinical-record/background, y la interfaz ya no usa este "
+                    + "endpoint. Reemplaza hábitos, actividad física, alergias, medicación actual y antecedentes "
                     + "personales, quirúrgicos y familiares; no modifica los tratamientos. Un cambio registra el "
                     + "usuario y la fecha de la edición y queda auditado como UPDATE; enviar los mismos datos no "
                     + "cambia ni audita nada.")

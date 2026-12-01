@@ -131,6 +131,30 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
         assertSingleEntry(physio, "CREATE", "Treatment", data.treatmentId());
     }
 
+    /** MEJ-08: reading the assessment is a READ of the treatment; saving each tab, CREATE then UPDATE of its part. */
+    @Test
+    void theStructuredAssessmentIsAuditedByPart() throws Exception {
+        ClinicalData data = createRecord();
+        User reader = createUser(Role.PHYSIOTHERAPIST);
+        perform(reader, get("/api/treatments/{id}/assessment", data.treatmentId())).andExpect(status().isOk());
+        assertSingleEntry(reader, "READ", "Treatment", data.treatmentId());
+
+        User writer = createUser(Role.PHYSIOTHERAPIST);
+        perform(writer, put("/api/patients/{id}/clinical-record/background", data.patientId())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"smoking\":\"NEVER\"}"))
+                .andExpect(status().isOk());
+        perform(writer, put("/api/treatments/{id}/flags", data.treatmentId())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"flags\":[{\"flag\":\"FEVER\",\"positive\":false}]}"))
+                .andExpect(status().isOk());
+        perform(writer, put("/api/treatments/{id}/plan", data.treatmentId()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"plannedSessions\":10,\"interventions\":[\"TENS\"]}")).andExpect(status().isOk());
+        assertThat(entriesOf(writer)).extracting(entry -> entry.get("action") + " " + entry.get("entity_type"))
+                .containsExactlyInAnyOrder("CREATE ClinicalBackground", "CREATE Anamnesis", "CREATE TreatmentPlan");
+        // Catalogs are reference values: not audited
+        perform(writer, get("/api/clinical-catalogs")).andExpect(status().isOk());
+        assertThat(entriesOf(writer)).hasSize(3);
+    }
+
     @Test
     void readingTheClinicalRecordIsAuditedAsRead() throws Exception {
         ClinicalData data = createRecord();

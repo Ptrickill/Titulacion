@@ -16,33 +16,42 @@ export interface Icd10Diagnosis {
 }
 
 /** Diagnostic information, initial pain assessment and therapy plan of a treatment. */
+/**
+ * Body of a new treatment. Since MEJ-08 the free text the structured assessment replaces (current illness,
+ * complementary tests, pain and session texts, goal) is optional: the form no longer sends it, and the old values are
+ * shown as "Notas del registro anterior".
+ */
 export interface TreatmentRequest {
   diagnosisCode: string;
+  /** Short since MEJ-08 (up to 200). */
   chiefComplaint: string;
-  currentIllness: string;
+  currentIllness?: string | null;
   referringPhysician: string;
-  complementaryTests: string;
+  complementaryTests?: string | null;
   severity: Severity;
-  painType: string;
-  painLocation: string;
+  painType?: string | null;
+  painLocation?: string | null;
   /** EVA, 0 to 10. */
   initialPainScore: number;
-  painFrequency: string;
-  sessionFrequency: string;
-  goal: string;
+  painFrequency?: string | null;
+  sessionFrequency?: string | null;
+  goal?: string | null;
   /** Greater than 0. */
   plannedSessions: number;
 }
 
-/** Body of POST /api/patients/{patientId}/clinical-record. */
+/**
+ * Body of POST /api/patients/{patientId}/clinical-record. Since MEJ-08 the habits and history are recorded in the
+ * structured assessment ("Antecedentes"): their free text is optional and the form sends only the treatment.
+ */
 export interface CreateClinicalRecordRequest {
-  habits: string;
-  physicalActivity: string;
-  allergies: string;
-  currentMedication: string;
-  personalHistory: string;
-  surgicalHistory: string;
-  familyHistory: string;
+  habits?: string | null;
+  physicalActivity?: string | null;
+  allergies?: string | null;
+  currentMedication?: string | null;
+  personalHistory?: string | null;
+  surgicalHistory?: string | null;
+  familyHistory?: string | null;
   treatment: TreatmentRequest;
 }
 
@@ -87,7 +96,7 @@ export interface PhysioPatient {
 }
 
 /** Body of PUT /api/patients/{patientId}/clinical-record (HU-09): the treatments are not touched. */
-export type ClinicalHistoryRequest = Omit<CreateClinicalRecordRequest, 'treatment'>;
+export type ClinicalHistoryRequest = Required<Omit<CreateClinicalRecordRequest, 'treatment'>>;
 
 /** Habits and medical history of a clinical record. */
 export interface ClinicalHistory extends ClinicalHistoryRequest {

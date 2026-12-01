@@ -11,8 +11,24 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface TreatmentRepository extends JpaRepository<Treatment, Long>, TreatmentReportQueries {
+
+    /** Projection of {@link #findActiveTreatmentIds}. */
+    interface ActiveTreatmentId {
+
+        Long getPatientId();
+
+        Long getTreatmentId();
+
+    }
+
+    /** The ACTIVE treatment of each of the patients that has one (MEJ-08), in one statement. */
+    @Query("""
+            SELECT r.patientId AS patientId, t.id AS treatmentId FROM Treatment t JOIN t.clinicalRecord r
+            WHERE r.patientId IN :patientIds AND t.status = ec.rehabelite.clinicalrecords.domain.TreatmentStatus.ACTIVE""")
+    List<ActiveTreatmentId> findActiveTreatmentIds(@Param("patientIds") Collection<Long> patientIds);
 
     /**
      * The treatment with its clinical record, diagnosis and responsible assignments, ready to be mapped outside a

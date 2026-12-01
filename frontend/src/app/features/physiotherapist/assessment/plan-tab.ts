@@ -1,0 +1,278 @@
+import { DatePipe } from '@angular/common';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { FormControl, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatChipsModule } from '@angular/material/chips';
+import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatSliderModule } from '@angular/material/slider';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { filter, finalize, startWith, switchMap } from 'rxjs';
+import { problemDetailMessage } from '../../../core/http/problem-detail';
+import { DateField } from '../../../shared/forms/date-field';
+import { StatusBadge } from '../../../shared/ui/status-badge';
+import {
+  AssessmentApi,
+  ClinicalCatalog,
+  Goal,
+  Plan,
+  ProcedureConsent,
+} from './assessment-api';
+import { labelOf, todayIso } from './assessment-rules';
+import { openGoalDialog } from './goal-dialog';
+
+/**
+ * Tab "Diagnóstico y plan" of the assessment (MEJ-08): the ICD-10 diagnosis (as recorded), the ICF diagnosis as chips
+ * by component with a short note, the plan (estimated sessions, sessions per week and the interventions of the
+ * catalog), the clinical consent of an invasive intervention (dry needling: day and who recorded it, not a LOPDP
+ * consent) and the SMART goals.
+ */
+@Component({
+  selector: 'app-plan-tab',
+  imports: [
+    DatePipe,
+    ReactiveFormsModule,
+    MatButtonModule,
+    MatChipsModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatSliderModule,
+    DateField,
+    StatusBadge,
+  ],
+  templateUrl: './plan-tab.html',
+  styleUrl: './assessment-tab.scss',
+  styles: `
+    .slider {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--re-space-2) var(--re-space-3);
+      align-items: center;
+    }
+    .slider mat-slider {
+      width: min(100%, 280px);
+    }
+    .consent {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--re-space-2) var(--re-space-3);
+      align-items: center;
+      margin-top: var(--re-space-3);
+      padding: var(--re-space-3);
+      background: var(--re-warning-bg);
+      border: 1px solid var(--re-warning-border);
+      border-radius: var(--re-radius-sm);
+      font-size: 13px;
+    }
+    .consent.signed {
+      background: var(--re-success-bg);
+      border-color: var(--re-success-border);
+    }
+    .consent app-date-field {
+      width: 180px;
+    }
+    .goal-text {
+      flex: 1 1 260px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .goal-meta {
+      display: block;
+      color: var(--re-text-muted);
+      font-size: 12px;
+    }
+    .diagnosis {
+      margin: 0 0 var(--re-space-3);
+      font-size: 14px;
+    }
+    .code {
+      font-weight: 700;
+    }
+  `,
+})
+export class PlanTab {
+  private readonly api = inject(AssessmentApi);
+  private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
+  private readonly fb = inject(NonNullableFormBuilder);
+
+  readonly treatmentId = input.required<number>();
+  readonly catalog = input.required<ClinicalCatalog>();
+  readonly diagnosis = input.required<{ code: string; description: string }>();
+  readonly value = input.required<Plan>();
+  readonly goals = input.required<Goal[]>();
+  readonly consents = input.required<ProcedureConsent[]>();
+  readonly editable = input(true);
+  readonly saved = output<Plan>();
+  readonly goalsChanged = output<Goal[]>();
+  readonly consentsChanged = output<ProcedureConsent[]>();
+
+  protected readonly form = this.fb.group({
+    plannedSessions: new FormControl<number | null>(null, [
+      Validators.required,
+      Validators.min(1),
+      Validators.max(200),
+    ]),
+    frequencyPerWeek: [2],
+    icfItems: [[] as string[]],
+    icfNote: ['', Validators.maxLength(300)],
+    interventions: [[] as string[]],
+  });
+  protected readonly consentDay = new FormControl(todayIso(), { nonNullable: true });
+
+  protected readonly saving = signal(false);
+  protected readonly error = signal<string | null>(null);
+  private readonly selectedInterventions = toSignal(
+    this.form.controls.interventions.valueChanges.pipe(
+      startWith(this.form.controls.interventions.value),
+    ),
+    { initialValue: [] as string[] },
+  );
+
+  protected readonly icfGroups = computed(() =>
+    this.catalog().icfComponents.map((component) => ({
+      ...component,
+      items: this.catalog().icfItems.filter((item) => item.component === component.code),
+    })),
+  );
+  /** The invasive interventions chosen in the plan, each with its consent or a notice. */
+  protected readonly invasive = computed(() =>
+    this.catalog()
+      .interventions.filter(
+        (option) => option.invasive && this.selectedInterventions().includes(option.code),
+      )
+      .map((option) => ({
+        ...option,
+        consent: this.consents().find((consent) => consent.intervention === option.code) ?? null,
+      })),
+  );
+
+  constructor() {
+    effect(() => this.reset(this.value()));
+    effect(() => {
+      if (this.editable()) {
+        this.form.enable();
+        this.consentDay.enable();
+      } else {
+        this.form.disable();
+        this.consentDay.disable();
+      }
+    });
+  }
+
+  dirty(): boolean {
+    return this.form.dirty;
+  }
+
+  /** Drops the changes not saved. */
+  discard(): void {
+    this.reset(this.value());
+  }
+
+  protected goalText(goal: Goal): string {
+    return goal.description ?? labelOf(this.catalog().goalTemplates, goal.template);
+  }
+
+  protected goalMeta(goal: Goal): string {
+    const term = labelOf(this.catalog().goalTerms, goal.term);
+    const reference = goal.metricReference
+      ? ` · ${labelOf([...this.catalog().movements, ...this.catalog().scales], goal.metricReference)}`
+      : '';
+    const target =
+      goal.targetValue === null
+        ? ''
+        : ` · meta ${goal.targetValue} (${labelOf(this.catalog().goalMetrics, goal.metric)}${reference})`;
+    return `${term}${target} · ${goal.targetWeeks} semanas`;
+  }
+
+  protected save(): void {
+    this.form.markAllAsTouched();
+    if (this.form.invalid) {
+      this.error.set('Indique las sesiones estimadas (de 1 a 200).');
+      return;
+    }
+    const value = this.form.getRawValue();
+    const plan: Plan = {
+      plannedSessions: value.plannedSessions!,
+      frequencyPerWeek: value.frequencyPerWeek,
+      icfItems: value.icfItems,
+      icfNote: value.icfNote.trim() || null,
+      interventions: value.interventions,
+    };
+    this.saving.set(true);
+    this.error.set(null);
+    this.api
+      .savePlan(this.treatmentId(), plan)
+      .pipe(finalize(() => this.saving.set(false)))
+      .subscribe({
+        next: (saved) => {
+          this.snackBar.open('Plan guardado.', 'Cerrar', { duration: 4000 });
+          this.saved.emit(saved);
+        },
+        error: (error: unknown) =>
+          this.error.set(problemDetailMessage(error, 'No se pudo guardar el plan.')),
+      });
+  }
+
+  protected addGoal(): void {
+    openGoalDialog(this.dialog, { catalog: this.catalog() })
+      .pipe(
+        filter((request) => request !== undefined),
+        switchMap((request) => this.api.addGoal(this.treatmentId(), request!)),
+      )
+      .subscribe({
+        next: (goal) => {
+          this.snackBar.open('Objetivo agregado.', 'Cerrar', { duration: 4000 });
+          this.goalsChanged.emit([...this.goals(), goal]);
+        },
+        error: (error: unknown) =>
+          this.error.set(problemDetailMessage(error, 'No se pudo agregar el objetivo.')),
+      });
+  }
+
+  protected editGoal(goal: Goal): void {
+    openGoalDialog(this.dialog, { catalog: this.catalog(), goal })
+      .pipe(
+        filter((request) => request !== undefined),
+        switchMap((request) => this.api.updateGoal(this.treatmentId(), goal.id, request!)),
+      )
+      .subscribe({
+        next: (updated) => {
+          this.snackBar.open('Objetivo guardado.', 'Cerrar', { duration: 4000 });
+          this.goalsChanged.emit(this.goals().map((g) => (g.id === updated.id ? updated : g)));
+        },
+        error: (error: unknown) =>
+          this.error.set(problemDetailMessage(error, 'No se pudo guardar el objetivo.')),
+      });
+  }
+
+  protected recordConsent(intervention: string): void {
+    this.api
+      .recordProcedureConsent(this.treatmentId(), intervention, this.consentDay.value)
+      .subscribe({
+        next: (consent) => {
+          this.snackBar.open('Consentimiento del procedimiento registrado.', 'Cerrar', {
+            duration: 4000,
+          });
+          this.consentsChanged.emit([...this.consents(), consent]);
+        },
+        error: (error: unknown) =>
+          this.error.set(problemDetailMessage(error, 'No se pudo registrar el consentimiento.')),
+      });
+  }
+
+  private reset(plan: Plan): void {
+    this.form.reset({
+      plannedSessions: plan.plannedSessions,
+      frequencyPerWeek: plan.frequencyPerWeek ?? 2,
+      icfItems: plan.icfItems,
+      icfNote: plan.icfNote ?? '',
+      interventions: plan.interventions,
+    });
+    this.error.set(null);
+  }
+}

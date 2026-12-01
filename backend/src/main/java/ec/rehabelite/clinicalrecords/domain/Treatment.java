@@ -47,6 +47,7 @@ public class Treatment {
     public static final int MAX_PAIN_SCORE = 10;
     static final String PAIN_SCORE_OUT_OF_RANGE = "La EVA inicial debe estar entre 0 y 10.";
     static final String PLANNED_SESSIONS_NOT_POSITIVE = "Las sesiones planificadas deben ser mayores a 0.";
+    public static final String CHIEF_COMPLAINT_REQUIRED = "Escriba el motivo de consulta.";
     public static final String STATUS_TRANSITION_NOT_ALLOWED = "Transición de estado no permitida.";
     public static final String STATUS_CHANGE_REASON_REQUIRED = "El motivo del cambio de estado es obligatorio.";
     public static final String RESPONSIBLE_CHANGE_NEEDS_ACTIVE_TREATMENT =
@@ -82,38 +83,38 @@ public class Treatment {
     private String chiefComplaint;
 
     @Convert(converter = EncryptedText.class)
-    @Column(name = "current_illness", nullable = false)
+    @Column(name = "current_illness")
     private String currentIllness;
 
     @Column(name = "referring_physician", nullable = false, length = 150)
     private String referringPhysician;
 
     @Convert(converter = EncryptedText.class)
-    @Column(name = "complementary_tests", nullable = false)
+    @Column(name = "complementary_tests")
     private String complementaryTests;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)
     private Severity severity;
 
-    @Column(name = "pain_type", nullable = false, length = 50)
+    @Column(name = "pain_type", length = 50)
     private String painType;
 
-    @Column(name = "pain_location", nullable = false, length = 100)
+    @Column(name = "pain_location", length = 100)
     private String painLocation;
 
     /** Visual analogue scale (EVA), 0 to 10; smallint column. */
     @Column(name = "initial_pain_score", nullable = false)
     private short initialPainScore;
 
-    @Column(name = "pain_frequency", nullable = false, length = 50)
+    @Column(name = "pain_frequency", length = 50)
     private String painFrequency;
 
-    @Column(name = "session_frequency", nullable = false, length = 50)
+    @Column(name = "session_frequency", length = 50)
     private String sessionFrequency;
 
+    /** Free text of the plan before MEJ-08 ("Notas del registro anterior"); the SMART goals replace it. */
     @Convert(converter = EncryptedText.class)
-    @Column(nullable = false)
     private String goal;
 
     @Column(name = "planned_sessions", nullable = false)
@@ -239,6 +240,43 @@ public class Treatment {
         current.ifPresent(assignment -> assignment.end(now));
         markUpdated(changedBy, now);
         return Optional.of(ResponsibleAssignment.startingNow(this, physiotherapistId, now));
+    }
+
+    /**
+     * The chief complaint, from the anamnesis (MEJ-08).
+     *
+     * @return whether it changed
+     * @throws BusinessRuleException if it is blank
+     */
+    public boolean changeChiefComplaint(String newChiefComplaint, Long changedBy, Instant now) {
+        String value = newChiefComplaint == null ? "" : newChiefComplaint.strip();
+        if (value.isEmpty()) {
+            throw new BusinessRuleException(CHIEF_COMPLAINT_REQUIRED);
+        }
+        if (value.equals(chiefComplaint)) {
+            return false;
+        }
+        chiefComplaint = value;
+        markUpdated(changedBy, now);
+        return true;
+    }
+
+    /**
+     * The estimated number of sessions, from the plan (MEJ-08).
+     *
+     * @return whether it changed
+     * @throws BusinessRuleException if it is not positive
+     */
+    public boolean changePlannedSessions(int sessions, Long changedBy, Instant now) {
+        if (sessions <= 0) {
+            throw new BusinessRuleException(PLANNED_SESSIONS_NOT_POSITIVE);
+        }
+        if (sessions == plannedSessions) {
+            return false;
+        }
+        plannedSessions = sessions;
+        markUpdated(changedBy, now);
+        return true;
     }
 
     private void markUpdated(Long updatedBy, Instant now) {

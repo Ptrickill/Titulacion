@@ -2,14 +2,14 @@
   @case ('record') {
     <app-page-header
       title="Nuevo Historial Clínico"
-      subtitle="Valoración inicial: hábitos, antecedentes, diagnóstico, evaluación del dolor y plan terapéutico"
+      subtitle="Lo esencial del primer tratamiento; al guardar se abre la valoración fisioterapéutica"
       [backLink]="backLink"
     />
   }
   @case ('treatment') {
     <app-page-header
       title="Nuevo Tratamiento"
-      subtitle="Información diagnóstica, evaluación del dolor y plan terapéutico del nuevo tratamiento"
+      subtitle="Lo esencial del nuevo tratamiento; al guardar se abre su valoración fisioterapéutica"
       [backLink]="backLink"
     />
   }
@@ -57,7 +57,7 @@
 }
 
 <form class="form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
-  @if (mode !== 'treatment') {
+  @if (isEdit) {
     <app-form-section
       [step]="1"
       title="Hábitos y antecedentes"
@@ -84,20 +84,17 @@
 
   @if (!isEdit) {
     <ng-container formGroupName="treatment">
-      <app-form-section [step]="isNewRecord ? 2 : 1" title="Información diagnóstica" class="card">
-        <mat-form-field appearance="fill" subscriptSizing="dynamic">
+      <app-form-section [step]="1" title="Diagnóstico y motivo" class="card">
+        <mat-form-field appearance="fill" subscriptSizing="dynamic" class="full">
           <mat-label>Motivo de consulta</mat-label>
-          <textarea
-            matInput
-            cdkTextareaAutosize
-            cdkAutosizeMinRows="2"
-            formControlName="chiefComplaint"
-            [attr.maxlength]="textMax"
-          ></textarea>
+          <input matInput formControlName="chiefComplaint" maxlength="200" autocomplete="off" />
+          <mat-hint align="end">{{ treatment.controls.chiefComplaint.value.length }}/200</mat-hint>
           @if (treatment.controls.chiefComplaint.hasError('required')) {
             <mat-error>Ingrese el motivo de consulta.</mat-error>
           }
         </mat-form-field>
+
+        <app-icd10-picker class="full" formControlName="diagnosis" inputId="treatment-diagnosis" />
 
         <mat-form-field appearance="fill" subscriptSizing="dynamic">
           <mat-label>Severidad</mat-label>
@@ -111,22 +108,6 @@
           }
         </mat-form-field>
 
-        <mat-form-field appearance="fill" subscriptSizing="dynamic" class="full">
-          <mat-label>Enfermedad actual</mat-label>
-          <textarea
-            matInput
-            cdkTextareaAutosize
-            cdkAutosizeMinRows="2"
-            formControlName="currentIllness"
-            [attr.maxlength]="textMax"
-          ></textarea>
-          @if (treatment.controls.currentIllness.hasError('required')) {
-            <mat-error>Describa la enfermedad actual.</mat-error>
-          }
-        </mat-form-field>
-
-        <app-icd10-picker class="full" formControlName="diagnosis" inputId="treatment-diagnosis" />
-
         <mat-form-field appearance="fill" subscriptSizing="dynamic">
           <mat-label>Médico remitente</mat-label>
           <input matInput formControlName="referringPhysician" maxlength="150" autocomplete="off" />
@@ -134,47 +115,9 @@
             <mat-error>Ingrese el médico remitente.</mat-error>
           }
         </mat-form-field>
-
-        <mat-form-field appearance="fill" subscriptSizing="dynamic">
-          <mat-label>Exámenes complementarios</mat-label>
-          <textarea
-            matInput
-            cdkTextareaAutosize
-            cdkAutosizeMinRows="1"
-            formControlName="complementaryTests"
-            [attr.maxlength]="textMax"
-          ></textarea>
-          @if (treatment.controls.complementaryTests.hasError('required')) {
-            <mat-error>Indique los exámenes (o "Ninguno").</mat-error>
-          }
-        </mat-form-field>
       </app-form-section>
 
-      <app-form-section [step]="isNewRecord ? 3 : 2" title="Evaluación del dolor" class="card">
-        <mat-form-field appearance="fill" subscriptSizing="dynamic">
-          <mat-label>Tipo de dolor</mat-label>
-          <input matInput formControlName="painType" maxlength="50" autocomplete="off" />
-          @if (treatment.controls.painType.hasError('required')) {
-            <mat-error>Ingrese el tipo de dolor.</mat-error>
-          }
-        </mat-form-field>
-
-        <mat-form-field appearance="fill" subscriptSizing="dynamic">
-          <mat-label>Frecuencia del dolor</mat-label>
-          <input matInput formControlName="painFrequency" maxlength="50" autocomplete="off" />
-          @if (treatment.controls.painFrequency.hasError('required')) {
-            <mat-error>Ingrese la frecuencia del dolor.</mat-error>
-          }
-        </mat-form-field>
-
-        <mat-form-field appearance="fill" subscriptSizing="dynamic">
-          <mat-label>Zona del dolor</mat-label>
-          <input matInput formControlName="painLocation" maxlength="100" autocomplete="off" />
-          @if (treatment.controls.painLocation.hasError('required')) {
-            <mat-error>Ingrese la zona del dolor.</mat-error>
-          }
-        </mat-form-field>
-
+      <app-form-section [step]="2" title="Dolor y plan inicial" class="card">
         <mat-form-field appearance="fill" subscriptSizing="dynamic">
           <mat-label>EVA inicial (0 a 10)</mat-label>
           <input
@@ -192,44 +135,14 @@
             <mat-error>La EVA debe ser un número entero de 0 a 10.</mat-error>
           }
         </mat-form-field>
-      </app-form-section>
-
-      <app-form-section [step]="isNewRecord ? 4 : 3" title="Plan terapéutico" class="card">
-        <mat-form-field appearance="fill" subscriptSizing="dynamic" class="full">
-          <mat-label>Objetivo de la fisioterapia</mat-label>
-          <textarea
-            matInput
-            cdkTextareaAutosize
-            cdkAutosizeMinRows="2"
-            formControlName="goal"
-            [attr.maxlength]="textMax"
-          ></textarea>
-          @if (treatment.controls.goal.hasError('required')) {
-            <mat-error>Ingrese el objetivo.</mat-error>
-          }
-        </mat-form-field>
 
         <mat-form-field appearance="fill" subscriptSizing="dynamic">
-          <mat-label>Frecuencia de sesiones</mat-label>
-          <input
-            matInput
-            formControlName="sessionFrequency"
-            maxlength="50"
-            placeholder="Ej.: 3 veces por semana"
-            autocomplete="off"
-          />
-          @if (treatment.controls.sessionFrequency.hasError('required')) {
-            <mat-error>Ingrese la frecuencia de sesiones.</mat-error>
-          }
-        </mat-form-field>
-
-        <mat-form-field appearance="fill" subscriptSizing="dynamic">
-          <mat-label>Sesiones planificadas</mat-label>
+          <mat-label>Sesiones estimadas</mat-label>
           <input matInput type="number" formControlName="plannedSessions" min="1" step="1" />
           @if (treatment.controls.plannedSessions.hasError('required')) {
-            <mat-error>Ingrese las sesiones planificadas.</mat-error>
+            <mat-error>Ingrese las sesiones estimadas.</mat-error>
           } @else if (treatment.controls.plannedSessions.invalid) {
-            <mat-error>Las sesiones planificadas deben ser un número entero mayor a 0.</mat-error>
+            <mat-error>Las sesiones estimadas deben ser un número entero mayor a 0.</mat-error>
           }
         </mat-form-field>
 
@@ -244,6 +157,12 @@
           <mat-hint>Queda como responsable vigente quien registra el tratamiento.</mat-hint>
         </mat-form-field>
       </app-form-section>
+
+      <p class="next" role="note">
+        <mat-icon aria-hidden="true">assignment</mat-icon>
+        Al guardar se abre la valoración: anamnesis, banderas, antecedentes, exploración, escalas
+        funcionales, diagnóstico CIF, objetivos y plan.
+      </p>
     </ng-container>
   }
 

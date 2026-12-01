@@ -5,13 +5,13 @@
 >
   <a
     actions
-    mat-stroked-button
-    class="edit"
-    [routerLink]="['/physio/patients', patientId, 'clinical-record', 'edit']"
-    [disabled]="!record()"
+    mat-flat-button
+    class="assessment"
+    [routerLink]="assessmentLink()"
+    [disabled]="!assessmentLink()"
   >
-    <mat-icon aria-hidden="true">edit</mat-icon>
-    Editar historial
+    <mat-icon aria-hidden="true">assignment</mat-icon>
+    Valoración
   </a>
   <a
     actions
@@ -225,23 +225,26 @@
     </section>
   }
 
-  <section class="card" aria-labelledby="history-title">
-    <header class="card-header">
-      <span class="icon-tile" aria-hidden="true"><mat-icon>history_edu</mat-icon></span>
-      <h2 class="card-title" id="history-title">Hábitos y antecedentes</h2>
-      @if (r.clinicalRecord.updatedAt; as updatedAt) {
-        <span class="updated">Última edición: {{ updatedAt | date: 'dd/MM/yyyy, HH:mm' }}</span>
-      }
-    </header>
-    <dl class="fields">
-      @for (field of historyFields; track field.name) {
-        <div>
-          <dt>{{ field.label }}</dt>
-          <dd class="text">{{ r.clinicalRecord[field.name] }}</dd>
-        </div>
-      }
-    </dl>
-  </section>
+  @if (historyNotes().length > 0) {
+    <section class="card" aria-labelledby="history-title">
+      <header class="card-header">
+        <span class="icon-tile" aria-hidden="true"><mat-icon>history_edu</mat-icon></span>
+        <h2 class="card-title" id="history-title">Hábitos y antecedentes · notas del registro anterior</h2>
+        @if (r.clinicalRecord.updatedAt; as updatedAt) {
+          <span class="updated">Última edición: {{ updatedAt | date: 'dd/MM/yyyy, HH:mm' }}</span>
+        }
+      </header>
+      <p class="muted">Los antecedentes se registran ahora en la pestaña "Antecedentes" de la valoración.</p>
+      <dl class="fields">
+        @for (field of historyNotes(); track field.name) {
+          <div>
+            <dt>{{ field.label }}</dt>
+            <dd class="text">{{ r.clinicalRecord[field.name] }}</dd>
+          </div>
+        }
+      </dl>
+    </section>
+  }
 
   <section class="card" aria-labelledby="previous-title">
     <header class="card-header">

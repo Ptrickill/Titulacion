@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalTime;
 import java.util.Arrays;
@@ -37,7 +38,8 @@ public record AppProperties(
         @Valid @NotNull ClinicalData clinicalData,
         @Valid @DefaultValue Session session,
         @Valid @DefaultValue Compliance compliance,
-        @Valid @DefaultValue Appointments appointments) {
+        @Valid @DefaultValue Appointments appointments,
+        @Valid @DefaultValue Assessments assessments) {
 
     /**
      * Base URL of the Angular application (APP_FRONTEND_URL), without the trailing slash: the emailed links
@@ -237,6 +239,16 @@ public record AppProperties(
                     && defaultDuration.toSeconds() % 60 == 0);
         }
 
+    }
+
+    /**
+     * The structured assessment (MEJ-08): the minimal important change of the scales without interpretation bands,
+     * QuickDASH (8 points, Mintken et al. 2009) and LEFS (9 points, Binkley et al. 1999). Reference values to be
+     * validated by the clinic ({@code docs/clinical/validacion-clinica.md}).
+     */
+    public record Assessments(
+            @DefaultValue("8") @Positive BigDecimal quickDashMinimalImportantChange,
+            @DefaultValue("9") @Positive BigDecimal lefsMinimalImportantChange) {
     }
 
     /** Synthetic development data (dev profile only, otherwise null): password of the seed accounts. */

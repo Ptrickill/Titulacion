@@ -19,6 +19,15 @@ import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
 import ec.rehabelite.auth.domain.UserRepository;
 import ec.rehabelite.clinicalrecords.domain.ClinicalRecord;
+import ec.rehabelite.clinicalrecords.domain.assessment.AnamnesisFactor;
+import ec.rehabelite.clinicalrecords.domain.assessment.Assessment;
+import ec.rehabelite.clinicalrecords.domain.assessment.BackgroundCondition;
+import ec.rehabelite.clinicalrecords.domain.assessment.BackgroundMedication;
+import ec.rehabelite.clinicalrecords.domain.assessment.BackgroundSurgery;
+import ec.rehabelite.clinicalrecords.domain.assessment.ClinicalBackground;
+import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentAnamnesis;
+import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentGoal;
+import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentPlan;
 import ec.rehabelite.clinicalrecords.domain.Treatment;
 import ec.rehabelite.clinicalrecords.domain.TreatmentStatusChange;
 import ec.rehabelite.sessions.domain.TherapySession;
@@ -130,13 +139,16 @@ class ClinicalDataEncryptionIntegrationTests extends AbstractIntegrationTest {
     void everyEncryptedFieldOfTheEntitiesIsInTheListOfEncryptedColumns() {
         Map<String, List<String>> fromEntities = new TreeMap<>();
         for (Class<?> entity : List.of(ClinicalRecord.class, Treatment.class, TreatmentStatusChange.class,
-                TherapySession.class)) {
+                TherapySession.class, ClinicalBackground.class, BackgroundCondition.class, BackgroundSurgery.class,
+                BackgroundMedication.class, TreatmentAnamnesis.class, AnamnesisFactor.class, Assessment.class,
+                TreatmentPlan.class, TreatmentGoal.class)) {
             String table = entity.getAnnotation(Table.class).name();
             List<String> columns = new ArrayList<>();
             for (Field field : entity.getDeclaredFields()) {
                 Convert convert = field.getAnnotation(Convert.class);
                 if (convert != null && convert.converter() == EncryptedText.class) {
-                    String name = field.getAnnotation(Column.class).name();
+                    Column column = field.getAnnotation(Column.class);
+                    String name = column == null ? "" : column.name();
                     columns.add(name.isEmpty() ? field.getName() : name);
                 }
             }
@@ -152,6 +164,15 @@ class ClinicalDataEncryptionIntegrationTests extends AbstractIntegrationTest {
                 .contains("treatments_aud", "therapy_sessions_aud", "ai_summaries");
         assertThat(columnsOf("treatments_aud")).isEqualTo(fromEntities.get("treatments"));
         assertThat(columnsOf("therapy_sessions_aud")).isEqualTo(fromEntities.get("therapy_sessions"));
+        // MEJ-08: every new table is versioned, so its _aud table is listed too
+        for (String table : List.of("clinical_backgrounds", "clinical_background_conditions",
+                "clinical_background_surgeries", "clinical_background_medications", "treatment_anamneses",
+                "treatment_anamnesis_factors", "assessments", "treatment_plans", "treatment_goals")) {
+            assertThat(columnsOf(table + "_aud")).as(table).isEqualTo(fromEntities.get(table));
+        }
+        // V11 only knows the tables it found: the later ones are never written in plain text
+        assertThat(ClinicalTextColumns.AT_V11.stream().map(ClinicalTextColumns.Table::name))
+                .doesNotContain("clinical_backgrounds", "assessments");
         assertThat(Arrays.stream(new String[] {"generated_content", "final_content"}).toList())
                 .isEqualTo(columnsOf("ai_summaries"));
     }

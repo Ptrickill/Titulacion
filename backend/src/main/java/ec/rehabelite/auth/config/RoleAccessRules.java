@@ -74,6 +74,8 @@ final class RoleAccessRules {
             // Clinical data: physiotherapists only; the administrator never sees it (HU-06, HU-09)
             new Rule("/api/clinical-records/**", Role.PHYSIOTHERAPIST),
             new Rule("/api/icd10-diagnoses/**", Role.PHYSIOTHERAPIST),
+            // MEJ-08: the catalogs of the structured assessment
+            new Rule("/api/clinical-catalogs/**", Role.PHYSIOTHERAPIST),
             // Patient list with the clinical summary of each one (HU-07)
             new Rule("/api/physio/**", Role.PHYSIOTHERAPIST),
             new Rule("/api/treatments/**", Role.PHYSIOTHERAPIST),

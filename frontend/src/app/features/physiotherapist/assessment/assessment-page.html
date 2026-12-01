@@ -1,0 +1,141 @@
+<app-page-header
+  title="Valoración fisioterapéutica"
+  subtitle="Anamnesis, banderas, antecedentes, exploración, escalas y plan del tratamiento"
+  [backLink]="recordLink"
+>
+  <a actions mat-stroked-button [routerLink]="recordLink">
+    <mat-icon aria-hidden="true">folder_shared</mat-icon>
+    Expediente
+  </a>
+  <a actions mat-stroked-button [routerLink]="timelineLink">
+    <mat-icon aria-hidden="true">timeline</mat-icon>
+    Línea de tiempo
+  </a>
+</app-page-header>
+
+@if (resource.isLoading() && !state()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Cargando la valoración" />
+}
+
+@if (resource.error() && !resource.isLoading()) {
+  <app-empty-state
+    icon="cloud_off"
+    title="No se pudo cargar la valoración"
+    message="El tratamiento no existe o no se pudo conectar. Intente nuevamente."
+  >
+    <button mat-stroked-button type="button" (click)="resource.reload()">Reintentar</button>
+    <a mat-stroked-button routerLink="/physio/patients">Volver a pacientes</a>
+  </app-empty-state>
+} @else if (wrongPatient()) {
+  <app-empty-state
+    icon="person_off"
+    title="El tratamiento es de otro paciente"
+    message="Abra la valoración desde el expediente del paciente."
+  >
+    <a mat-stroked-button routerLink="/physio/patients">Volver a pacientes</a>
+  </app-empty-state>
+} @else if (state(); as s) {
+  <div class="sticky">
+    <app-assessment-header [header]="s.assessment.header" [alerts]="alerts()!" />
+  </div>
+
+  @if (s.assessment.editBlocked; as reason) {
+    <p class="blocked" role="status">
+      <mat-icon aria-hidden="true">lock</mat-icon>
+      <span>Valoración de solo lectura: {{ reason }}</span>
+    </p>
+  }
+
+  @if (s.assessment.legacyNotes.length > 0) {
+    <mat-expansion-panel class="legacy">
+      <mat-expansion-panel-header>
+        <mat-panel-title>
+          <mat-icon aria-hidden="true">history_edu</mat-icon>
+          Notas del registro anterior
+        </mat-panel-title>
+        <mat-panel-description>{{ s.assessment.legacyNotes.length }} textos</mat-panel-description>
+      </mat-expansion-panel-header>
+      <p class="legacy-note">Texto libre registrado antes de la valoración estructurada. Solo lectura.</p>
+      <dl class="legacy-list">
+        @for (note of s.assessment.legacyNotes; track note.label) {
+          <div>
+            <dt>{{ note.label }}</dt>
+            <dd>{{ note.value }}</dd>
+          </div>
+        }
+      </dl>
+    </mat-expansion-panel>
+  }
+
+  <mat-tab-group
+    class="tabs"
+    [selectedIndex]="selectedTab()"
+    (selectedIndexChange)="changeTab($event)"
+    mat-stretch-tabs="false"
+    animationDuration="0ms"
+    preserveContent
+  >
+    <mat-tab label="Anamnesis">
+      <app-anamnesis-tab
+        [treatmentId]="treatmentId"
+        [catalog]="s.catalog"
+        [value]="s.assessment.anamnesis"
+        [editable]="editable()"
+        (saved)="onAnamnesis($event)"
+      />
+    </mat-tab>
+    <mat-tab label="Banderas">
+      <app-flags-tab
+        [treatmentId]="treatmentId"
+        [catalog]="s.catalog"
+        [value]="s.assessment.flags"
+        [editable]="editable()"
+        (saved)="onFlags($event)"
+      />
+    </mat-tab>
+    <mat-tab label="Antecedentes">
+      <app-background-tab
+        [patientId]="s.assessment.header.patientId"
+        [catalog]="s.catalog"
+        [value]="s.assessment.background"
+        [editable]="editable()"
+        (saved)="onBackground($event)"
+      />
+    </mat-tab>
+    <mat-tab label="Exploración">
+      <app-examination-tab
+        [treatmentId]="treatmentId"
+        [catalog]="s.catalog"
+        [value]="s.assessment.initialAssessment"
+        [editable]="editable()"
+        (saved)="onExamination($event)"
+      />
+    </mat-tab>
+    <mat-tab label="Escalas funcionales">
+      <app-scales-tab
+        [treatmentId]="treatmentId"
+        [catalog]="s.catalog"
+        [value]="s.assessment.initialAssessment"
+        [editable]="editable()"
+        (saved)="onExamination($event)"
+      />
+    </mat-tab>
+    <mat-tab label="Diagnóstico y plan">
+      <app-plan-tab
+        [treatmentId]="treatmentId"
+        [catalog]="s.catalog"
+        [diagnosis]="{
+          code: s.assessment.header.diagnosisCode,
+          description: s.assessment.header.diagnosisDescription,
+        }"
+        [value]="s.assessment.plan"
+        [goals]="s.assessment.goals"
+        [consents]="s.assessment.procedureConsents"
+        [editable]="editable()"
+        (saved)="onPlan($event)"
+        (goalsChanged)="onGoals($event)"
+        (consentsChanged)="onConsents($event)"
+      />
+    </mat-tab>
+  </mat-tab-group>
+}

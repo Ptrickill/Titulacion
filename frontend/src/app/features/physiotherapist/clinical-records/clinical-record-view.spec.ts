@@ -157,13 +157,15 @@ describe('ClinicalRecordView', () => {
     expect(plan?.getAttribute('href')).toBe('/physio/patients/15/treatments/20');
   });
 
-  it('opens the edit form, the sessions of the active treatment and the session form', async () => {
+  it('opens the assessment, the sessions of the active treatment and the session form', async () => {
     await open();
     await respond(fakeClinicalRecord(15));
 
-    expect(link('Editar historial')?.getAttribute('href')).toBe(
-      '/physio/patients/15/clinical-record/edit',
+    // MEJ-08: the assessment of the active treatment with one click; the free-text history is no longer edited
+    expect(link('Valoración')?.getAttribute('href')).toBe(
+      '/physio/patients/15/treatments/30/assessment',
     );
+    expect(link('Editar historial')).toBeUndefined();
     expect(link('Ver sesiones')?.getAttribute('href')).toBe(
       '/physio/patients/15/treatments/30/sessions',
     );
@@ -258,7 +260,7 @@ describe('ClinicalRecordView', () => {
     expect(link('Crear historial')?.getAttribute('href')).toBe(
       '/physio/patients/15/clinical-record/new',
     );
-    expect(link('Editar historial')?.getAttribute('aria-disabled')).toBe('true');
+    expect(link('Valoración')?.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('does not offer to create a record for an unknown patient', async () => {

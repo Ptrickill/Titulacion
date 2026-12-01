@@ -130,6 +130,21 @@
           Crear historial
         </a>
       } @else if (appointment.hasClinicalRecord) {
+        @if (appointment.activeTreatmentId) {
+          <a
+            mat-stroked-button
+            [routerLink]="[
+              '/physio/patients',
+              appointment.patientId,
+              'treatments',
+              appointment.activeTreatmentId,
+              'assessment',
+            ]"
+          >
+            <mat-icon aria-hidden="true">assignment</mat-icon>
+            Valoración
+          </a>
+        }
         <a mat-button [routerLink]="['/physio/patients', appointment.patientId, 'clinical-record']">
           Ver historial
         </a>

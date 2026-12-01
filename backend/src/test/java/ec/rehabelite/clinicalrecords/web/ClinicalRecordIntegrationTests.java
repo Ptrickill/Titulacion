@@ -131,9 +131,11 @@ class ClinicalRecordIntegrationTests extends AbstractIntegrationTest {
 
     @Test
     void missingDataAndUnknownPatientsAreRejected() throws Exception {
+        // MEJ-08: the habits and the history are optional free text (the structured history replaces them); only the
+        // first treatment is missing
         create(physioToken, patientId, "{}")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.length()").value(8));
+                .andExpect(jsonPath("$.errors.length()").value(1));
         create(physioToken, 999_999_999L, recordBody(treatmentBody(5, 10, "M54.5")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("El paciente no existe."));

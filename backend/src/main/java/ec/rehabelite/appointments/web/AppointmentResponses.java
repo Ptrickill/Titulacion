@@ -122,6 +122,8 @@ final class AppointmentResponses {
             AppointmentType type,
             AppointmentStatus status,
             @Schema(description = "El paciente ya tiene historial clínico") boolean hasClinicalRecord,
+            @Schema(description = "Tratamiento activo del paciente, para abrir su valoración (MEJ-08)", nullable = true)
+            Long activeTreatmentId,
             @Schema(description = "Agendada y ya empezó: se puede marcar como atendida o no asistida")
             boolean canRecordAttendance) {
 
@@ -130,7 +132,7 @@ final class AppointmentResponses {
             return new PhysioAppointmentResponse(appointment.getId(), appointment.getPatientId(), row.patientName(),
                     appointment.getAppointmentDate(), appointment.getStartTime(), appointment.getEndTime(),
                     appointment.getType(), appointment.getStatus(), row.hasClinicalRecord(),
-                    row.canRecordAttendance());
+                    row.activeTreatmentId(), row.canRecordAttendance());
         }
 
     }

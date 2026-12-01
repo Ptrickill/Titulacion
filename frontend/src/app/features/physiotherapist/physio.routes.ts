@@ -43,6 +43,12 @@ export const PHYSIO_ROUTES: Routes = [
     title: 'Plan Terapéutico | Rehab Elite',
     loadComponent: () => import('./clinical-records/treatment-page').then((m) => m.TreatmentPage),
   },
+  // MEJ-08: the structured physiotherapy assessment of the treatment
+  {
+    path: 'patients/:patientId/treatments/:treatmentId/assessment',
+    title: 'Valoración Fisioterapéutica | Rehab Elite',
+    loadComponent: () => import('./assessment/assessment-page').then((m) => m.AssessmentPage),
+  },
   {
     path: 'patients/:patientId/treatments/:treatmentId/sessions',
     title: 'Sesiones del Tratamiento | Rehab Elite',

@@ -1,5 +1,6 @@
 package ec.rehabelite.sessions.application;
 
+import ec.rehabelite.clinicalrecords.DocumentSection;
 import ec.rehabelite.sessions.application.ClinicalRecordExporter.ClinicalRecordExport;
 import ec.rehabelite.sessions.application.ClinicalRecordExporter.PatientIdentification;
 import ec.rehabelite.sessions.application.ClinicalRecordExporter.RecordExport;
@@ -24,6 +25,7 @@ import java.util.Map;
 final class ClinicalRecordPdf {
 
     static final String TITLE = "Historia clínica";
+    static final String INTERNAL_USE = "Uso interno del fisioterapeuta";
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
@@ -59,15 +61,20 @@ final class ClinicalRecordPdf {
                 List.of("Sexo", SEX.getOrDefault(patient.sex(), patient.sex()))), false);
 
         RecordExport record = export.clinicalRecord();
-        pdf.heading("Hábitos y antecedentes");
-        pdf.table(FIELDS, List.of(
-                List.of("Hábitos", record.habits()),
-                List.of("Actividad física", record.physicalActivity()),
-                List.of("Alergias", record.allergies()),
-                List.of("Medicación actual", record.currentMedication()),
-                List.of("Antecedentes personales", record.personalHistory()),
-                List.of("Antecedentes quirúrgicos", record.surgicalHistory()),
-                List.of("Antecedentes familiares", record.familyHistory())), false);
+        sections(pdf, record.background());
+        List<List<String>> legacy = present(List.of(
+                List.of("Hábitos", text(record.habits())),
+                List.of("Actividad física", text(record.physicalActivity())),
+                List.of("Alergias", text(record.allergies())),
+                List.of("Medicación actual", text(record.currentMedication())),
+                List.of("Antecedentes personales", text(record.personalHistory())),
+                List.of("Antecedentes quirúrgicos", text(record.surgicalHistory())),
+                List.of("Antecedentes familiares", text(record.familyHistory()))));
+        if (!legacy.isEmpty()) {
+            pdf.heading(record.background().isEmpty() ? "Hábitos y antecedentes"
+                    : "Hábitos y antecedentes · notas del registro anterior");
+            pdf.table(FIELDS, legacy, false);
+        }
 
         int number = 1;
         for (TreatmentExport treatment : record.treatments()) {
@@ -82,17 +89,19 @@ final class ClinicalRecordPdf {
     private static void treatment(PdfLayout pdf, int number, TreatmentExport t) {
         pdf.heading("Tratamiento " + number + " · " + TREATMENT_STATUS.getOrDefault(t.status(), t.status())
                 + " · desde el " + t.startDate().format(DATE));
-        pdf.table(FIELDS, List.of(
+        pdf.table(FIELDS, present(List.of(
                 List.of("Diagnóstico CIE-10", t.diagnosisCode() + " · " + t.diagnosisDescription()),
                 List.of("Motivo de consulta", t.chiefComplaint()),
-                List.of("Enfermedad actual", t.currentIllness()),
+                List.of("Enfermedad actual", text(t.currentIllness())),
                 List.of("Médico remitente", t.referringPhysician()),
-                List.of("Exámenes complementarios", t.complementaryTests()),
+                List.of("Exámenes complementarios", text(t.complementaryTests())),
                 List.of("Gravedad", SEVERITY.getOrDefault(t.severity(), t.severity())),
-                List.of("Dolor", t.painType() + " · " + t.painLocation() + " · " + t.painFrequency()),
+                List.of("Dolor", joined(t.painType(), t.painLocation(), t.painFrequency())),
                 List.of("EVA inicial", t.initialPainScore() + "/10"),
-                List.of("Objetivo", t.goal()),
-                List.of("Plan", t.plannedSessions() + " sesiones · " + t.sessionFrequency())), false);
+                List.of("Objetivo", text(t.goal())),
+                List.of("Plan", t.plannedSessions() + " sesiones"
+                        + (t.sessionFrequency() == null ? "" : " · " + t.sessionFrequency())))), false);
+        sections(pdf, t.assessment());
 
         if (!t.responsibles().isEmpty()) {
             pdf.text("Responsables", PdfLayout.BODY);
@@ -132,6 +141,32 @@ final class ClinicalRecordPdf {
                     List.of("Indicaciones", s.patientInstructions() == null ? "—" : s.patientInstructions())), false);
             pdf.space(4);
         }
+    }
+
+    /**
+     * The sections of the structured assessment (MEJ-08), each as a table; a section for internal use (the yellow
+     * flags) says so in its title.
+     */
+    private static void sections(PdfLayout pdf, List<DocumentSection> sections) {
+        for (DocumentSection section : sections) {
+            pdf.text(section.title() + (section.internalUse() ? " · " + INTERNAL_USE : ""), PdfLayout.BODY);
+            pdf.table(FIELDS, section.entries().stream()
+                    .map(entry -> List.of(entry.label(), entry.value())).toList(), false);
+        }
+    }
+
+    /** The rows whose value is not empty; "—" never fills a row of free text of the record before MEJ-08. */
+    private static List<List<String>> present(List<List<String>> rows) {
+        return rows.stream().filter(row -> row.get(1) != null && !row.get(1).isBlank()).toList();
+    }
+
+    private static String text(String value) {
+        return value == null ? "" : value;
+    }
+
+    private static String joined(String... parts) {
+        return java.util.Arrays.stream(parts).filter(part -> part != null && !part.isBlank())
+                .collect(java.util.stream.Collectors.joining(" · "));
     }
 
     private static String name(String name) {

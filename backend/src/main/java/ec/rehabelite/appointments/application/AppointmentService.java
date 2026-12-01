@@ -117,9 +117,12 @@ public class AppointmentService {
             List<AppointmentSlot> freeSlots, List<AppointmentView> systemCancelled) {
     }
 
-    /** An appointment of "Mi agenda". */
+    /**
+     * An appointment of "Mi agenda", with the patient's active treatment (MEJ-08: its assessment opens with one click),
+     * or null.
+     */
     public record PhysioAppointment(Appointment appointment, String patientName, boolean hasClinicalRecord,
-            boolean canRecordAttendance) {
+            Long activeTreatmentId, boolean canRecordAttendance) {
     }
 
     /** "Mi agenda": the week of the authenticated physiotherapist. */
@@ -206,9 +209,12 @@ public class AppointmentService {
         Map<Long, String> patientNames = patientNames(appointments);
         Set<Long> withRecord = appointments.isEmpty() ? Set.of()
                 : clinicalRecordLookup.patientsWithRecord(patientIds(appointments));
+        Map<Long, Long> activeTreatments = withRecord.isEmpty() ? Map.of()
+                : clinicalRecordLookup.activeTreatments(withRecord);
         List<PhysioAppointment> rows = appointments.stream()
                 .map(appointment -> new PhysioAppointment(appointment, patientNames.get(appointment.getPatientId()),
                         withRecord.contains(appointment.getPatientId()),
+                        activeTreatments.get(appointment.getPatientId()),
                         appointment.isScheduled() && appointment.hasStarted(today, now)))
                 .toList();
         return new PhysioAgenda(week, today, schedule, rows);

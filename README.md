@@ -29,7 +29,9 @@ rehab-elite/
 │       │   ├── auth/                users (create, activate/deactivate), JWT login, security
 │       │   ├── patients/            patient registration (national ID check), search and personal data updates
 │       │   ├── clinicalrecords/     clinical records (full audited view, history edits), treatments, ICD-10 catalog,
-│       │   │                        responsible physiotherapists and status changes with their history
+│       │   │                        responsible physiotherapists and status changes with their history;
+│       │   │                        structured physiotherapy assessment: history, anamnesis, flags, examination,
+│       │   │                        functional scales, ICF plan, SMART goals and procedure consents (MEJ-08)
 │       │   ├── sessions/            therapy sessions
 │       │   ├── aisummary/           AI summaries
 │       │   ├── appointments/        agenda of appointments: booking, rescheduling, attendance (MEJ-07);
@@ -241,5 +243,6 @@ No secrets are needed: the backend tests use the synthetic values in `applicatio
 - [`docs/user-stories.md`](docs/user-stories.md) — user stories and acceptance criteria (Spanish)
 - [`docs/evidence/`](docs/evidence/) — sprint evidence (boards, burndown, CI runs, screenshots, minutes)
 - [`docs/compliance/lopdp.md`](docs/compliance/lopdp.md) — data protection (LOPDP) compliance matrix and the clinic's responsibilities (Spanish, MEJ-06)
+- [`docs/clinical/validacion-clinica.md`](docs/clinical/validacion-clinica.md) — clinical reference values (normal ranges, scale bands, MCID, flags, interventions, special tests) with their sources, to be validated by the clinic (Spanish, MEJ-08)
 - [`docs/deployment/cifrado.md`](docs/deployment/cifrado.md) — encryption of the clinical text: the key, its rotation and its backup (Spanish, MEJ-06)
 - GitHub templates: [user story issue](.github/ISSUE_TEMPLATE/user-story.md) and [pull request](.github/pull_request_template.md)

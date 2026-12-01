@@ -39,6 +39,19 @@ class ModularityTests {
         assertThat(listened.containsModuleNamed("patients")).isTrue();
     }
 
+    /**
+     * MEJ-08: the assessment reads the EVA of the sessions through TreatmentSessionFacts, which clinicalrecords declares
+     * and sessions implements, so clinicalrecords never depends on sessions; nobody but sessions, portal, reports,
+     * assignments and appointments depends on clinicalrecords.
+     */
+    @Test
+    void clinicalRecordsNeverDependsOnSessions() {
+        assertThat(module("clinicalrecords").getDirectDependencies(modules).containsModuleNamed("sessions"))
+                .isFalse();
+        assertThat(module("sessions").getDirectDependencies(modules).containsModuleNamed("clinicalrecords"))
+                .isTrue();
+    }
+
     @Test
     void writesModuleDocumentation() {
         new Documenter(modules).writeDocumentation();

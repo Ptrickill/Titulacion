@@ -71,6 +71,7 @@ export function fakePhysioAppointment(
     type: 'FOLLOW_UP',
     status: 'SCHEDULED',
     hasClinicalRecord: true,
+    activeTreatmentId: null,
     canRecordAttendance: false,
     ...overrides,
   };

@@ -1,0 +1,161 @@
+// Shared styles of the tabs of the assessment (MEJ-08): blocks of compact controls, chips and small tables that
+// never overflow the page; the tables scroll inside their block on a phone.
+:host {
+  display: block;
+  padding-top: var(--re-space-4);
+}
+
+.tab-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--re-space-4);
+}
+
+.block {
+  min-width: 0;
+  padding: var(--re-space-4);
+  background: var(--re-card);
+  border: 1px solid var(--re-gray-200);
+  border-radius: var(--re-radius-lg);
+}
+
+.block-title {
+  margin: 0 0 var(--re-space-3);
+  color: var(--re-text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.block-note {
+  margin: 0 0 var(--re-space-3);
+  color: var(--re-text-muted);
+  font-size: 12px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--re-space-3) var(--re-space-4);
+  align-items: start;
+
+  .wide {
+    grid-column: 1 / -1;
+  }
+}
+
+.wide {
+  width: 100%;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--re-space-2);
+}
+
+.toggle-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--re-space-2) var(--re-space-3);
+  align-items: center;
+  margin-top: var(--re-space-3);
+
+  mat-button-toggle-group {
+    --mat-standard-button-toggle-height: 36px;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}
+
+.toggle-label,
+.chips-label {
+  color: var(--re-gray-700);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.chips-label {
+  margin: var(--re-space-3) 0 var(--re-space-2);
+
+  &:first-of-type {
+    margin-top: 0;
+  }
+}
+
+.other {
+  width: min(100%, 420px);
+  margin-top: var(--re-space-2);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--re-space-2);
+  margin: 0 0 var(--re-space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--re-space-2) var(--re-space-3);
+  align-items: center;
+  padding: var(--re-space-2) var(--re-space-3);
+  background: var(--re-field);
+  border-radius: var(--re-radius-sm);
+
+  .row-title {
+    flex: 1 1 200px;
+    min-width: 0;
+    color: var(--re-text);
+    font-size: 13px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  mat-form-field {
+    width: 120px;
+  }
+
+  .text-field {
+    flex: 1 1 220px;
+    width: auto;
+  }
+}
+
+.add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--re-space-2) var(--re-space-3);
+  align-items: center;
+
+  mat-form-field {
+    flex: 1 1 240px;
+    min-width: 0;
+  }
+}
+
+.error {
+  display: flex;
+  gap: var(--re-space-2);
+  align-items: center;
+  margin: 0;
+  padding: var(--re-space-2) var(--re-space-3);
+  color: var(--re-danger);
+  background: var(--re-danger-bg);
+  border: 1px solid var(--re-danger-border);
+  border-radius: var(--re-radius-sm);
+  font-size: 13px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.muted {
+  margin: 0;
+  color: var(--re-text-muted);
+  font-size: 13px;
+}
