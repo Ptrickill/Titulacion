@@ -4,7 +4,7 @@ Valores de referencia y catálogos clínicos que usa Rehab Elite y que **la clí
 
 > **Alcance.** El sistema registra y calcula; no diagnostica. Los rangos normales, las bandas, los umbrales y los catálogos son una ayuda para el fisioterapeuta, tomados de fuentes publicadas o definidos por el proyecto. Si la clínica cambia un valor, el cambio se hace en el código (o en `application.yml`, donde se indica) y se registra aquí.
 
-Se completa con cada parte del sprint 5. MEJ-08 (Jira RHE-94) agregó las secciones 1 a 9 y MEJ-09 (Jira RHE-95), la 10 (mapa corporal). MEJ-10 a MEJ-12 agregarán los ejercicios, la matriz de contraindicaciones por equipo y lo que corresponda.
+Se completa con cada parte del sprint 5. MEJ-08 (Jira RHE-94) agregó las secciones 1 a 9, MEJ-09 (Jira RHE-95) la 10 (mapa corporal) y MEJ-10 (Jira RHE-96) la 11 (sesiones SOAP y reevaluaciones). MEJ-11 y MEJ-12 agregarán lo que corresponda, como la matriz de contraindicaciones por equipo.
 
 ## 1. Rangos articulares normales (goniometría)
 
@@ -159,6 +159,23 @@ Fuente: **criterio del proyecto**. La silueta es propia (polígonos simples, sin
 | Patrón y profundidad | Constante o intermitente; superficial o profundo | |
 | Escala de color | EVA de 0 (verde, sin dolor) a 10 (rojo intenso), un color por punto; el número se muestra siempre junto al color | |
 | Intensidad al tocar una zona | EVA 5, que el fisioterapeuta ajusta | |
+
+## 11. Sesiones SOAP y reevaluaciones (MEJ-10)
+
+Fuente: **criterio del proyecto**. Las plantillas de ejercicios son genéricas y con texto propio: no reproducen protocolos ni imágenes de terceros. Código: `PlanCatalog.HomeExercise`, `SoapDetails` (sesión), `ReassessmentStatus` y `GoalProgress` (reevaluación), y `app.assessments.reassessment-every` en `application.yml`.
+
+| Ítem | Valor | Validado por la clínica (Sí/No, fecha) |
+|---|---|---|
+| Ejercicios para casa: columna cervical | Retracción cervical; isométricos de cuello | |
+| Ejercicios para casa: hombro y muñeca | Retracción escapular; péndulo de hombro; deslizamiento del brazo en la pared; rotación externa con banda elástica; estiramiento de flexores de muñeca; apretar una pelota blanda | |
+| Ejercicios para casa: columna y cadera | Basculación pélvica acostado; flexión y extensión de espalda en cuatro apoyos; puente de glúteos; elevar brazo y pierna opuestos en cuatro apoyos; rodilla al pecho | |
+| Ejercicios para casa: rodilla, tobillo y pie | Contracción isométrica de cuádriceps; elevación de la pierna recta; deslizamiento del talón; sentarse y pararse de una silla; estiramiento de isquiotibiales; elevación de talones; bombeo de tobillo; equilibrio sobre un pie | |
+| Dosis de un ejercicio | De 1 a 10 series, de 1 a 100 repeticiones y de 1 a 5 veces al día; el formulario propone 3 series de 10 repeticiones, 2 veces al día | |
+| Duración de una intervención aplicada | De 1 a 120 minutos; el formulario propone 10 | |
+| Mediciones clave de la sesión | Los mismos movimientos (grados, de -90 a 200) y grupos musculares (Daniels, 0 a 5) de las secciones 1 y 3 | |
+| Comparado con la sesión anterior y tolerancia | Mejor, igual o peor; buena, regular o mala | |
+| Reevaluación | Cada **6** sesiones realizadas desde la última valoración (valor de la clínica, `app.assessments.reassessment-every`); cada plan puede fijar de 1 a 30 | |
+| Sugerencia de "Logrado" de un objetivo | EVA: la actual en la meta o por debajo. Grados: el mejor rango (activo, o pasivo sin activo, de cualquier lado) de la valoración más reciente que midió el movimiento, en la meta o por encima. Escala: el último puntaje en la meta o por debajo si un puntaje mayor es peor (Oswestry, NDI, QuickDASH) y en la meta o por encima si no (Lysholm, LEFS). Otra métrica: nunca se sugiere. El fisioterapeuta confirma cada objetivo. | |
 
 ## Catálogo CIF
 

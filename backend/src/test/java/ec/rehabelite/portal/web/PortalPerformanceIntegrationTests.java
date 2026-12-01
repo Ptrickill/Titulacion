@@ -51,8 +51,11 @@ class PortalPerformanceIntegrationTests extends AbstractIntegrationTest {
     private static final long LIST_AUDIT_INSERTS = 1;
     /** Token check, patient of the account, treatment, sessions and the READ audit entry. */
     private static final long PROGRESS_STATEMENTS = 5;
-    /** Token check, patient of the account, treatment, sessions, names of the responsibles and the audit entry. */
-    private static final long SESSIONS_STATEMENTS = 6;
+    /**
+     * Token check, patient of the account, treatment, sessions, since MEJ-10 the interventions (the activities name
+     * them) and the home exercises of every session, one statement each, names of the responsibles and the audit entry.
+     */
+    private static final long SESSIONS_STATEMENTS = 8;
     /** Token check, patient of the account, treatment, one session, the name of its responsible and the audit. */
     private static final long INSTRUCTIONS_STATEMENTS = 6;
 
@@ -154,7 +157,7 @@ class PortalPerformanceIntegrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void theSessionsOfATreatmentWithOneHundredSessionsNeedSixStatements() throws Exception {
+    void theSessionsOfATreatmentWithOneHundredSessionsNeedEightStatements() throws Exception {
         Statistics statistics = statistics();
         read(tokenWithFive, treatmentWith100, "sessions");
 

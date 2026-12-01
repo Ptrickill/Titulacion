@@ -77,8 +77,8 @@ final class AssessmentDocument {
 
     /** The sections of the assessment of a treatment, in the order of its tabs. */
     static List<DocumentSection> treatment(AnamnesisData anamnesis, List<FlagAnswer> flags,
-            List<PainZone> painMap, ExaminationData initial, PlanData plan, List<TreatmentGoal> goals,
-            List<ProcedureConsent> consents) {
+            List<PainZone> painMap, ExaminationData initial, List<ExaminationData> reassessments, PlanData plan,
+            List<TreatmentGoal> goals, List<ProcedureConsent> consents) {
         List<DocumentSection> sections = new ArrayList<>();
         if (anamnesis != null) {
             section(sections, "Anamnesis", false, anamnesis(anamnesis));
@@ -92,6 +92,11 @@ final class AssessmentDocument {
             section(sections, "Valoración inicial del " + initial.assessedOn().format(DATE), false,
                     examination(initial));
         }
+        // MEJ-10: each reassessment, in chronological order
+        for (ExaminationData reassessment : reassessments) {
+            section(sections, "Reevaluación del " + reassessment.assessedOn().format(DATE), false,
+                    examination(reassessment));
+        }
         List<Entry> planEntries = new ArrayList<>();
         if (plan != null) {
             add(planEntries, "Diagnóstico CIF", join(plan.icfItems().stream().map(i -> i.label()).toList()));
@@ -100,6 +105,8 @@ final class AssessmentDocument {
                     : plan.frequencyPerWeek() + " sesiones por semana");
             add(planEntries, "Intervenciones previstas",
                     join(plan.interventions().stream().map(CatalogOption::label).toList()));
+            add(planEntries, "Reevaluación", plan.reassessmentEvery() == null ? null
+                    : "cada " + plan.reassessmentEvery() + " sesiones realizadas");
         }
         for (ProcedureConsent consent : consents) {
             add(planEntries, "Consentimiento del procedimiento", consent.getIntervention().label() + ", firmado el "

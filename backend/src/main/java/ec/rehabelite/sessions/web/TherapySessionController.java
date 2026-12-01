@@ -49,22 +49,28 @@ class TherapySessionController {
                     + "(el mayor del tratamiento + 1, con el tratamiento bloqueado) y toma como responsable al "
                     + "fisioterapeuta autenticado; si el cuerpo trae responsable o correlativo, se ignoran. La fecha no "
                     + "puede ser posterior a hoy ni anterior al inicio del tratamiento. Desde MEJ-09 admite el mapa del "
-                    + "dolor (painMap), opcional y solo en una sesión realizada. Queda auditada como CREATE.")
+                    + "dolor (painMap), opcional y solo en una sesión realizada. Desde MEJ-10 admite los detalles SOAP "
+                    + "(solo en una sesión realizada) y appointmentId: la sesión sale de esa cita de \"Mi agenda\", "
+                    + "que pasa a atendida (STATUS_CHANGE Appointment), y toma su fecha y hora. Aplicar la punción "
+                    + "seca exige su consentimiento del procedimiento. Queda auditada como CREATE.")
     @ApiResponse(responseCode = "201", description = "Sesión registrada")
     @ApiResponse(responseCode = "400", description = "Campo obligatorio vacío, EVA fuera de 0 a 10 o fecha futura",
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(responseCode = "403", description = "El rol no es fisioterapeuta", content = @Content(
+    @ApiResponse(responseCode = "403", description = "El rol no es fisioterapeuta, o la cita es de otro "
+            + "fisioterapeuta (auditado como ACCESS_DENIED)", content = @Content(
             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(responseCode = "404", description = "El tratamiento no existe", content = @Content(
+    @ApiResponse(responseCode = "404", description = "El tratamiento o la cita no existe", content = @Content(
             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "422", description = "El tratamiento no está activo, la fecha es anterior a su "
-            + "inicio o el mapa del dolor viene en una sesión no realizada", content = @Content(
+            + "inicio, el mapa del dolor o los detalles SOAP vienen en una sesión no realizada, la cita ya tiene "
+            + "sesión, es de otro paciente, no empezó o fue cancelada, o falta el consentimiento de la punción seca",
+            content = @Content(
                     mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemDetail.class)))
     ResponseEntity<TherapySessionResponse> register(@PathVariable Long treatmentId,
             @Valid @RequestBody TherapySessionRequest request) {
-        NamedSession session = sessionService.register(treatmentId, request.toData());
+        NamedSession session = sessionService.register(treatmentId, request.toData(), request.appointmentId());
         return ResponseEntity.created(URI.create("/api/therapy-sessions/" + session.session().getId()))
                 .body(mapper.toResponse(session));
     }

@@ -142,3 +142,11 @@
     justify-content: flex-start;
   }
 }
+
+// MEJ-10: "Agenda" and "Mi horario" are tabs; each tab keeps the spacing of the page
+.tab {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 16px;
+}

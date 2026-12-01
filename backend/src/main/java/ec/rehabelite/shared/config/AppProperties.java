@@ -3,6 +3,8 @@ package ec.rehabelite.shared.config;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -244,11 +246,13 @@ public record AppProperties(
     /**
      * The structured assessment (MEJ-08): the minimal important change of the scales without interpretation bands,
      * QuickDASH (8 points, Mintken et al. 2009) and LEFS (9 points, Binkley et al. 1999). Reference values to be
-     * validated by the clinic ({@code docs/clinical/validacion-clinica.md}).
+     * validated by the clinic ({@code docs/clinical/validacion-clinica.md}). Since MEJ-10, every how many completed
+     * sessions to reassess when the plan of the treatment does not say it (6, from 1 to 30).
      */
     public record Assessments(
             @DefaultValue("8") @Positive BigDecimal quickDashMinimalImportantChange,
-            @DefaultValue("9") @Positive BigDecimal lefsMinimalImportantChange) {
+            @DefaultValue("9") @Positive BigDecimal lefsMinimalImportantChange,
+            @DefaultValue("6") @Min(1) @Max(30) int reassessmentEvery) {
     }
 
     /** Synthetic development data (dev profile only, otherwise null): password of the seed accounts. */

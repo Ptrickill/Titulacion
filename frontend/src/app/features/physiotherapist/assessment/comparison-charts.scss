@@ -1,0 +1,72 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.chart {
+  min-width: 0;
+  margin: 0;
+
+  figcaption {
+    margin-bottom: 6px;
+    color: var(--re-text);
+    font-size: 13px;
+    font-weight: 700;
+  }
+}
+
+.plot {
+  position: relative;
+  min-width: 0;
+}
+
+.scales {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.comparison {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+
+  caption {
+    margin-bottom: 6px;
+    color: var(--re-text);
+    font-weight: 700;
+    text-align: left;
+  }
+
+  th,
+  td {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--re-gray-200);
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  thead th {
+    color: var(--re-text-muted);
+    font-weight: 700;
+  }
+
+  tbody th {
+    font-weight: 600;
+    white-space: normal;
+  }
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  border-radius: 2px;
+}

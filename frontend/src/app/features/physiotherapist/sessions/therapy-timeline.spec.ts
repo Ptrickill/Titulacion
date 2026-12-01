@@ -7,7 +7,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { logInForTest } from '../../../core/auth/auth-testing';
 import { fakePatient } from '../../../shared/people/patient-testing';
 import { PainCurveChart } from './pain-curve-chart';
-import { fakeTimeline, stubCanvas } from './session-testing';
+import { fakeSession, fakeSoap, fakeTimeline, stubCanvas } from './session-testing';
 import { TherapyTimeline } from './therapy-timeline';
 
 describe('TherapyTimeline', () => {
@@ -104,6 +104,28 @@ describe('TherapyTimeline', () => {
     expect(second).toContain('Sin indicaciones para el paciente.');
     expect(third).toContain('Sesión 03');
     expect(third).toContain('Terapia manual y movilidad lumbar');
+  });
+
+  it('shows a SOAP session by blocks, and a session before MEJ-10 as it was', async () => {
+    const timeline = fakeTimeline();
+    await open({
+      ...timeline,
+      sessions: [
+        fakeSession(95, { sequenceNumber: 4, activitiesPerformed: null, soap: fakeSoap() }),
+        ...timeline.sessions.slice(0, 1),
+      ],
+    });
+
+    const [soap, before] = cards().map((card) => card.textContent!.replace(/\s+/g, ' '));
+    expect(soap).toContain('S Subjetivo');
+    expect(soap).toContain('Mejor que la sesión anterior');
+    expect(soap).toContain('Rodilla · Flexión izquierdo: 110°');
+    expect(soap).toContain('Tolerancia buena');
+    expect(soap).toContain('Terapia manual (15 min)');
+    expect(soap).toContain('Para casa: Contracción isométrica de cuádriceps, 3 series de 10 repeticiones');
+    expect(soap).toContain('(interno)');
+    expect(before).not.toContain('Subjetivo');
+    expect(before).toContain('Actividades realizadas');
   });
 
   it('draws the pain curve the server sends', async () => {

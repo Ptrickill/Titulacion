@@ -1,9 +1,14 @@
 package ec.rehabelite.sessions.web;
 
 import ec.rehabelite.sessions.domain.ProgressStatus;
+import ec.rehabelite.sessions.domain.SessionComparison;
 import ec.rehabelite.sessions.domain.SessionStatus;
 import ec.rehabelite.sessions.domain.TherapySessionData;
+import ec.rehabelite.sessions.domain.Tolerance;
 import ec.rehabelite.sessions.web.PainMapDtos.PainZoneRequest;
+import ec.rehabelite.sessions.web.SoapDtos.HomeExerciseRequest;
+import ec.rehabelite.sessions.web.SoapDtos.InterventionRequest;
+import ec.rehabelite.sessions.web.SoapDtos.MeasurementRequest;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -18,9 +23,11 @@ import java.util.List;
 
 /**
  * The fields of a therapy session the physiotherapist writes, to register or correct it. There is no responsible
- * nor sequence number: the server assigns both, and any such property sent by the client is ignored.
+ * nor sequence number: the server assigns both, and any such property sent by the client is ignored. Since MEJ-10 it
+ * carries the SOAP details and, only to register, the appointment of "Mi agenda".
  */
-@Schema(description = "Datos de la sesión terapéutica. El correlativo y el responsable los asigna el servidor.")
+@Schema(description = "Datos de la sesión terapéutica en formato SOAP. El correlativo y el responsable los asigna el "
+        + "servidor.")
 record TherapySessionRequest(
         @Schema(description = "Fecha de la sesión, no posterior a hoy", example = "2026-11-05")
         @NotNull @PastOrPresent LocalDate sessionDate,
@@ -31,8 +38,9 @@ record TherapySessionRequest(
         @Schema(description = "Tipo de sesión o intervención", example = "Fisioterapia lumbar mecánica")
         @NotBlank @Size(max = 50) String sessionType,
 
-        @Schema(description = "Actividades realizadas", example = "Movilización lumbar, TENS 15 minutos")
-        @NotBlank @Size(max = TEXT_MAX) String activitiesPerformed,
+        @Schema(description = "Actividades realizadas; desde MEJ-10 es opcional si la sesión trae intervenciones",
+                example = "Movilización lumbar, TENS 15 minutos", nullable = true)
+        @Size(max = TEXT_MAX) String activitiesPerformed,
 
         @Schema(description = "Observaciones clínicas (uso interno)", example = "Buena tolerancia al ejercicio")
         @NotBlank @Size(max = TEXT_MAX) String clinicalObservations,
@@ -51,7 +59,26 @@ record TherapySessionRequest(
 
         @Schema(description = "MEJ-09, opcional y solo en una sesión realizada: las zonas del mapa del dolor; una "
                 + "lista vacía registra que no hay dolor y null, que no se registró el mapa", nullable = true)
-        @Valid @Size(max = 60) List<PainZoneRequest> painMap) {
+        @Size(max = 60) List<@Valid PainZoneRequest> painMap,
+
+        @Schema(description = "MEJ-10, solo al registrar: la cita de \"Mi agenda\" de la que sale la sesión; la cita "
+                + "pasa a atendida y la sesión toma su fecha y hora. Al corregir se ignora", nullable = true)
+        Long appointmentId,
+
+        @Schema(description = "MEJ-10, S: comparado con la sesión anterior", nullable = true)
+        SessionComparison comparedToPrevious,
+
+        @Schema(description = "MEJ-10, A: tolerancia a la sesión", nullable = true)
+        Tolerance tolerance,
+
+        @Schema(description = "MEJ-10, O: mediciones clave opcionales", nullable = true)
+        @Size(max = 30) List<@Valid MeasurementRequest> measurements,
+
+        @Schema(description = "MEJ-10, P: intervenciones aplicadas con su duración", nullable = true)
+        @Size(max = 30) List<@Valid InterventionRequest> interventions,
+
+        @Schema(description = "MEJ-10, P: ejercicios para casa con su dosis", nullable = true)
+        @Size(max = 30) List<@Valid HomeExerciseRequest> homeExercises) {
 
     /** Limit for the free-text (text) columns, so a request cannot carry arbitrarily long content. */
     static final int TEXT_MAX = 4000;
@@ -59,7 +86,8 @@ record TherapySessionRequest(
     TherapySessionData toData() {
         return new TherapySessionData(sessionDate, sessionTime, sessionType, activitiesPerformed,
                 clinicalObservations, patientInstructions, painScore, progressStatus, status,
-                PainZoneRequest.toZones(painMap));
+                PainZoneRequest.toZones(painMap),
+                SoapDtos.toSoap(comparedToPrevious, tolerance, measurements, interventions, homeExercises));
     }
 
     /** Never print clinical data, e.g. in logs or debugger views. */

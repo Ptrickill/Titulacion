@@ -36,8 +36,14 @@ final class PortalResponses {
             @Schema(description = "Correlativo de la sesión; null en la evaluación inicial") Integer sequenceNumber) {
     }
 
+    @Schema(description = "MEJ-10: ejercicio para casa", example = "{\"name\": \"Puente de glúteos\", "
+            + "\"dosage\": \"3 series de 10 repeticiones, 2 veces al día\"}")
+    record PortalHomeExerciseResponse(String name, String dosage) {
+    }
+
     @Schema(description = "Sesión de un tratamiento del paciente autenticado, sin las observaciones clínicas ni la "
-            + "evolución, que son de uso interno")
+            + "evolución, que son de uso interno, ni la comparación, la tolerancia o las mediciones (MEJ-10). Las "
+            + "actividades nombran las intervenciones aplicadas")
     record PortalSessionResponse(
             @Schema(description = "Número correlativo de la sesión en el tratamiento") int sequenceNumber,
             LocalDate sessionDate,
@@ -49,7 +55,9 @@ final class PortalResponses {
             String activitiesPerformed,
             @Schema(allowableValues = {"COMPLETED", "RESCHEDULED", "NO_SHOW"}) String status,
             @Schema(description = "Indicaciones para el paciente; null si la sesión no tiene")
-            String patientInstructions) {
+            String patientInstructions,
+            @Schema(description = "MEJ-10: ejercicios para casa con su dosis")
+            List<PortalHomeExerciseResponse> homeExercises) {
 
         @Override
         public String toString() {

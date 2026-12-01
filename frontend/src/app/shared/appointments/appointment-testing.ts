@@ -73,6 +73,8 @@ export function fakePhysioAppointment(
     hasClinicalRecord: true,
     activeTreatmentId: null,
     canRecordAttendance: false,
+    sessionId: null,
+    canRegisterSession: false,
     ...overrides,
   };
 }

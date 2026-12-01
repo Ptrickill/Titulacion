@@ -1,0 +1,95 @@
+@if (rom().length > 0) {
+  <figure class="chart">
+    <figcaption>Goniometría: rango activo (o pasivo) por movimiento</figcaption>
+    <div class="plot" [style.height.px]="220">
+      <canvas
+        baseChart
+        type="bar"
+        role="img"
+        aria-label="Goniometría de cada valoración; los valores están en la tabla de la comparación"
+        [data]="romData()"
+        [options]="romOptions"
+      ></canvas>
+    </div>
+  </figure>
+}
+@if (strength().length > 0) {
+  <figure class="chart">
+    <figcaption>Fuerza muscular (escala de Daniels) por grupo</figcaption>
+    <div class="plot" [style.height.px]="200">
+      <canvas
+        baseChart
+        type="bar"
+        role="img"
+        aria-label="Fuerza de cada valoración; los valores están en la tabla de la comparación"
+        [data]="strengthData()"
+        [options]="strengthOptions"
+      ></canvas>
+    </div>
+  </figure>
+}
+@if (scales().length > 0) {
+  <div class="scales">
+    @for (series of scales(); track series.code) {
+      <figure class="chart small">
+        <figcaption>{{ series.label }}</figcaption>
+        <div class="plot" [style.height.px]="150">
+          <canvas
+            baseChart
+            type="line"
+            role="img"
+            [attr.aria-label]="series.label + ': ' + series.points.length + ' puntajes; los valores están en la tabla'"
+            [data]="lineData(series)"
+            [options]="lineOptions(series)"
+          ></canvas>
+        </div>
+      </figure>
+    }
+  </div>
+}
+
+<!-- Every value as text: the colors of the series never carry the data alone -->
+<div class="table-wrap">
+  <table class="comparison">
+    <caption>
+      Comparación de las valoraciones
+    </caption>
+    <thead>
+      <tr>
+        <th scope="col">Medición</th>
+        @for (label of seriesLabels(); track $index; let column = $index) {
+          <th scope="col">
+            <span class="swatch" [style.background]="colors[column]" aria-hidden="true"></span>
+            {{ label }}
+          </th>
+        }
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rom(); track row.label) {
+        <tr>
+          <th scope="row">{{ row.label }}</th>
+          @for (value of row.values; track $index) {
+            <td>{{ value === null ? '—' : value + '°' }}</td>
+          }
+        </tr>
+      }
+      @for (row of strength(); track row.label) {
+        <tr>
+          <th scope="row">{{ row.label }}</th>
+          @for (value of row.values; track $index) {
+            <td>{{ value === null ? '—' : value + '/5' }}</td>
+          }
+        </tr>
+      }
+      @for (series of scales(); track series.code) {
+        <tr>
+          <th scope="row">{{ series.label }}</th>
+          @for (label of seriesLabels(); track $index) {
+            <td>{{ scoreOf(series, label) }}</td>
+          }
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>

@@ -25,25 +25,23 @@ src/
     ├── core/              AuthService (login + session), guards, HTTP interceptor, roles, es-EC locale,
     │                      problemDetailMessage() for the Spanish "detail" of API errors
     ├── shared/layout/     AppShell (sidebar per role, header with user/role/date), nav-items, PlaceholderPage
+    │                      (no route uses it since MEJ-10)
     ├── shared/ui/         reusable standalone components (see below)
     ├── shared/validation/ form validators shared by features (Ecuadorian national ID, same rules as the backend)
     ├── shared/body-chart/ own SVG silhouette of the body chart (51 zones, front and back), EVA colours (MEJ-09)
     └── features/
         ├── auth/login/       /login
-        ├── physiotherapist/  /physio, /physio/patients (patients/: list with the treatment summary, HU-07),
-        │                     /physio/patients/:id/clinical-record/new and .../treatments/new
-        │                     (clinical-records/: initial assessment form + ICD-10 picker, HU-07),
-        │                     /physio/patients/:id/clinical-record (read-only full record, HU-09) and
-        │                     .../clinical-record/edit (habits and medical history, HU-09),
-        │                     /physio/patients/:id/treatments/:treatmentId (therapy plan card with the
-        │                     responsible and status changes and their history, HU-08),
-        │                     .../treatments/:treatmentId/assessment (assessment/: structured assessment in seven
-        │                     tabs with catalogs, ROM and scale readings, ICF plan and SMART goals, MEJ-08;
-        │                     "Mapa del dolor", MEJ-09), .../treatments/:treatmentId/body-chart (body-chart/:
-        │                     evolution of the pain map with a slider and the comparison with the initial one, MEJ-09),
-        │                     /physio/clinical-records, /physio/timeline, /physio/schedule (MEJ-04),
-        │                     /physio/agenda ("Mi agenda": attendance, "Crear historial" and "Valoración", MEJ-07/08),
-        │                     /physio/ai-assistant
+        ├── physiotherapist/  menu (MEJ-10): /physio ("Inicio", home/: appointments of today, reassessments due,
+        │                     red flags and quick links), /physio/agenda ("Mi Agenda": attendance, "Registrar
+        │                     sesión" from an appointment, "Crear historial", with "Mi horario" as a tab) and
+        │                     /physio/patients ("Mis Pacientes", patients/: list with the treatment summary, HU-07).
+        │                     The patient record (record/) is /physio/patients/:id/treatments/:treatmentId with the
+        │                     tabs "Resumen" (summary), "Valoración" (assessment and reassessment with the comparison
+        │                     charts, MEJ-08/10), "Mapa del dolor" (body-chart, MEJ-09) and "Sesiones y línea de
+        │                     tiempo" (timeline, sessions, the SOAP session form, MEJ-10), plus "plan" (HU-08).
+        │                     /physio/patients/:id/clinical-record (whole history and export, HU-09) and its forms
+        │                     (clinical-records/, HU-07). /physio/schedule goes to the agenda; /physio/clinical-records
+        │                     and /physio/timeline go to the patients
         ├── admin/            /admin, /admin/users (users/: list + create dialog, HU-02; activate/deactivate, HU-03),
         │                     /admin/patients and /admin/patients/:id (patients/: search with server-side pagination,
         │                     register/edit form dialog and patient record, HU-05 and HU-06),

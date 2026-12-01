@@ -1,0 +1,173 @@
+@if (loadError(); as message) {
+  <app-empty-state icon="error" title="No se pudo abrir la reevaluación" [message]="message" />
+} @else if (comparison(); as c) {
+  <section class="card" aria-labelledby="reassessment-title">
+    <header class="head">
+      <div>
+        <h2 id="reassessment-title">Reevaluación</h2>
+        <p class="muted">
+          Cada {{ c.reassessment.every }} sesiones realizadas.
+          {{ c.reassessment.sinceLastAssessment }} desde la última
+          valoración{{
+            c.reassessment.lastAssessedOn
+              ? ' (' + (c.reassessment.lastAssessedOn | date: 'dd/MM/yyyy') + ')'
+              : ''
+          }}.
+        </p>
+      </div>
+      @if (c.reassessment.due) {
+        <app-status-badge label="Reevaluación pendiente" tone="warning" icon="event_repeat" />
+      } @else if (c.active) {
+        <app-status-badge
+          [label]="
+            'Próxima en ' + (c.reassessment.every - c.reassessment.sinceLastAssessment) + ' sesiones'
+          "
+          tone="info"
+        />
+      }
+    </header>
+
+    @if (c.assessments.length > 0 && catalog(); as catalog) {
+      <app-comparison-charts [points]="c.assessments" [catalog]="catalog" />
+    } @else {
+      <p class="muted">Aún no hay valoraciones para comparar.</p>
+    }
+  </section>
+
+  @if (c.active) {
+    <section class="card" aria-labelledby="new-title">
+      <h2 id="new-title">Nueva reevaluación</h2>
+      @if (empty()) {
+        <p class="muted">
+          La valoración aún no tiene goniometría, fuerza ni escalas. Regístrelas primero en las
+          pestañas "Exploración" y "Escalas funcionales" de la valoración.
+        </p>
+      } @else {
+        <mat-form-field appearance="fill" subscriptSizing="dynamic" class="date">
+          <mat-label>Fecha de la reevaluación</mat-label>
+          <input
+            matInput
+            type="date"
+            [max]="today"
+            [value]="assessedOn()"
+            (change)="assessedOn.set($any($event.target).value || today)"
+          />
+        </mat-form-field>
+
+        @if (rom().length > 0) {
+          <h3>Goniometría</h3>
+          <div class="rows">
+            @for (row of rom(); track row.label; let index = $index) {
+              <div class="row">
+                <span class="label">{{ row.label }}<small>Anterior: {{ row.previous }}</small></span>
+                <mat-form-field appearance="fill" subscriptSizing="dynamic">
+                  <mat-label>Activo (°)</mat-label>
+                  <input
+                    matInput
+                    type="number"
+                    min="-90"
+                    max="200"
+                    [value]="row.active ?? ''"
+                    (input)="setRom(index, { active: number($any($event.target).value) })"
+                  />
+                </mat-form-field>
+                <mat-form-field appearance="fill" subscriptSizing="dynamic">
+                  <mat-label>Pasivo (°)</mat-label>
+                  <input
+                    matInput
+                    type="number"
+                    min="-90"
+                    max="200"
+                    [value]="row.passive ?? ''"
+                    (input)="setRom(index, { passive: number($any($event.target).value) })"
+                  />
+                </mat-form-field>
+              </div>
+            }
+          </div>
+        }
+
+        @if (strength().length > 0) {
+          <h3>Fuerza muscular (Daniels)</h3>
+          <div class="rows">
+            @for (row of strength(); track row.label; let index = $index) {
+              <div class="row">
+                <span class="label">{{ row.label }}<small>Anterior: {{ row.previous }}</small></span>
+                <mat-form-field appearance="fill" subscriptSizing="dynamic">
+                  <mat-label>Grado</mat-label>
+                  <mat-select [value]="row.grade" (valueChange)="setStrength(index, $event)">
+                    <mat-option [value]="null">Sin medir</mat-option>
+                    @for (grade of grades; track grade) {
+                      <mat-option [value]="grade">{{ grade }}/5</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+              </div>
+            }
+          </div>
+        }
+
+        @if (scales().length > 0) {
+          <h3>Escalas funcionales</h3>
+          <div class="rows">
+            @for (row of scales(); track row.scale; let index = $index) {
+              <div class="row">
+                <span class="label">{{ row.label }}<small>Anterior: {{ row.previous }}</small></span>
+                <mat-form-field appearance="fill" subscriptSizing="dynamic">
+                  <mat-label>Puntaje ({{ row.min }}–{{ row.max }})</mat-label>
+                  <input
+                    matInput
+                    type="number"
+                    [min]="row.min"
+                    [max]="row.max"
+                    step="0.1"
+                    [value]="row.score ?? ''"
+                    (input)="setScale(index, number($any($event.target).value))"
+                  />
+                </mat-form-field>
+              </div>
+            }
+          </div>
+        }
+
+        @if (inProgress().length > 0) {
+          <h3>Objetivos SMART en curso</h3>
+          <ul class="goals">
+            @for (item of inProgress(); track item.goal.id) {
+              @let reading = suggestions().get(item.goal.id);
+              <li>
+                <mat-checkbox
+                  [checked]="confirmed().has(item.goal.id)"
+                  (change)="toggleGoal(item.goal.id, $event.checked)"
+                >
+                  Marcar como logrado: {{ goalLabel(item.goal) }}
+                </mat-checkbox>
+                @if (reading?.reached) {
+                  <app-status-badge
+                    [label]="'Meta alcanzada (' + reading!.currentValue + '): sugerido'"
+                    tone="success"
+                    icon="flag"
+                  />
+                } @else if (reading && reading.currentValue !== null) {
+                  <span class="muted">Valor actual: {{ reading.currentValue }}</span>
+                }
+              </li>
+            }
+          </ul>
+        }
+
+        @if (errorMessage(); as message) {
+          <p class="error" role="alert">{{ message }}</p>
+        }
+        <div class="actions">
+          <button mat-flat-button type="button" [disabled]="saving()" (click)="save()">
+            <mat-icon aria-hidden="true">save</mat-icon>
+            Guardar reevaluación
+          </button>
+        </div>
+      }
+    </section>
+  }
+} @else {
+  <mat-progress-bar mode="indeterminate" aria-label="Cargando la reevaluación" />
+}

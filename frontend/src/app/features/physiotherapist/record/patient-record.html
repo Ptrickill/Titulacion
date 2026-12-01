@@ -1,0 +1,83 @@
+@if (record.error() && !record.isLoading()) {
+  <app-empty-state
+    icon="folder_off"
+    title="No se pudo abrir el expediente"
+    message="El paciente no existe, aún no tiene historial clínico o no se pudo conectar."
+  >
+    <button mat-stroked-button type="button" (click)="record.reload()">Reintentar</button>
+    <a mat-stroked-button routerLink="/physio/patients">Volver a Mis Pacientes</a>
+  </app-empty-state>
+} @else if (record.hasValue()) {
+  @let r = record.value();
+  <header class="record-head">
+    <a mat-icon-button routerLink="/physio/patients" aria-label="Volver a Mis Pacientes">
+      <mat-icon>arrow_back</mat-icon>
+    </a>
+    <div class="who">
+      <h1>{{ r.patient.firstName }} {{ r.patient.lastName }}</h1>
+      <span class="meta"
+        >{{ r.patient.age }} años · Cédula {{ r.patient.nationalId }} · Historia
+        {{ r.patient.medicalRecordNumber }}</span
+      >
+    </div>
+    <div class="treatment">
+      @if (treatments().length > 1) {
+        <mat-form-field appearance="fill" subscriptSizing="dynamic">
+          <mat-label>Tratamiento</mat-label>
+          <mat-select [value]="treatmentId()" (valueChange)="selectTreatment($event)">
+            @for (t of treatments(); track t.id) {
+              <mat-option [value]="t.id"
+                >{{ t.label }} · {{ statusLabels[t.status] }} ·
+                {{ t.startDate | date: 'dd/MM/yyyy' }}</mat-option
+              >
+            }
+          </mat-select>
+        </mat-form-field>
+      } @else if (current(); as t) {
+        <span class="diagnosis">{{ t.label }}</span>
+      }
+      @if (current(); as t) {
+        <app-status-badge [label]="statusLabels[t.status]" [tone]="statusTones[t.status]" />
+      }
+    </div>
+    <div class="actions">
+      @if (current()?.status === 'ACTIVE') {
+        <a mat-flat-button [routerLink]="[base(), 'sessions', 'new']">
+          <mat-icon aria-hidden="true">add</mat-icon>
+          Registrar sesión
+        </a>
+      }
+      <a mat-stroked-button [routerLink]="['/physio/patients', patientId(), 'clinical-record']">
+        <mat-icon aria-hidden="true">folder_shared</mat-icon>
+        Historial y exportación
+      </a>
+    </div>
+  </header>
+
+  @if (current() === null) {
+    <app-empty-state
+      icon="person_off"
+      title="El tratamiento es de otro paciente"
+      message="Abra el expediente desde Mis Pacientes."
+    >
+      <a mat-stroked-button routerLink="/physio/patients">Volver a Mis Pacientes</a>
+    </app-empty-state>
+  } @else {
+    <nav mat-tab-nav-bar [tabPanel]="panel" aria-label="Partes del expediente" class="tabs">
+      @for (tab of tabs; track tab.path) {
+        <a mat-tab-link [routerLink]="[base(), tab.path]" [active]="activeTab() === tab">
+          <mat-icon aria-hidden="true">{{ tab.icon }}</mat-icon>
+          {{ tab.label }}
+        </a>
+      }
+    </nav>
+    <mat-tab-nav-panel #panel class="panel">
+      <!-- Created again for another treatment, so every page reads the parameters of its own treatment -->
+      @for (id of [treatmentId()]; track id) {
+        <router-outlet />
+      }
+    </mat-tab-nav-panel>
+  }
+} @else {
+  <mat-progress-bar mode="indeterminate" aria-label="Cargando el expediente" />
+}

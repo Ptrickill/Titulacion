@@ -1,5 +1,11 @@
 import { BODY_ZONES, PainZone, REGION_LABELS } from '../../../shared/body-chart/body-zones';
-import { Assessment, ClinicalCatalog } from './assessment-api';
+import {
+  Assessment,
+  AssessmentComparison,
+  ClinicalCatalog,
+  Examination,
+  Goal,
+} from './assessment-api';
 
 /** A piece of the clinical catalogs (MEJ-08) with the real codes, for the tests. */
 export function fakeCatalog(): ClinicalCatalog {
@@ -192,6 +198,11 @@ export function fakeCatalog(): ClinicalCatalog {
       { code: 'SUPERFICIAL', label: 'Superficial' },
       { code: 'DEEP', label: 'Profundo' },
     ],
+    homeExercises: [
+      { code: 'SCAPULAR_RETRACTION', label: 'Retracción escapular', group: 'SHOULDER' },
+      { code: 'QUADRICEPS_SET', label: 'Contracción isométrica de cuádriceps', group: 'KNEE' },
+      { code: 'PELVIC_TILT', label: 'Basculación pélvica acostado', group: 'THORACOLUMBAR' },
+    ],
   };
 }
 
@@ -264,6 +275,89 @@ export function fakeAssessment(overrides: Partial<Assessment> = {}): Assessment 
     goals: [],
     procedureConsents: [],
     legacyNotes: [],
+    reassessment: {
+      every: 6,
+      completedSessions: 0,
+      sinceLastAssessment: 0,
+      lastAssessedOn: null,
+      due: false,
+    },
+    ...overrides,
+  };
+}
+
+/** A SMART goal in progress, unless given. */
+export function fakeGoal(overrides: Partial<Goal> = {}): Goal {
+  return {
+    id: 1,
+    term: 'SHORT',
+    template: null,
+    description: 'Flexionar el hombro',
+    metric: 'ROM_DEGREES',
+    metricReference: 'SHOULDER_FLEXION',
+    targetValue: 160,
+    targetWeeks: 6,
+    status: 'IN_PROGRESS',
+    achievedOn: null,
+    ...overrides,
+  };
+}
+
+/** MEJ-10: an examination with the shoulder, the knee extensors and Oswestry. */
+export function fakeExamination(
+  assessedOn: string,
+  shoulder: number,
+  knee: number,
+  oswestry: number,
+): Examination {
+  return {
+    assessedOn,
+    findings: [],
+    postureNote: null,
+    palpationNote: null,
+    rom: [{ movement: 'SHOULDER_FLEXION', side: 'RIGHT', activeDegrees: shoulder, passiveDegrees: null }],
+    strength: [{ muscleGroup: 'KNEE_EXTENSORS', side: 'LEFT', grade: knee }],
+    specialTests: [],
+    scales: [{ scale: 'OSWESTRY', scoredOn: assessedOn, score: oswestry }],
+  };
+}
+
+/** MEJ-10: the initial assessment and one reassessment, with two goals in progress and one achieved. */
+export function fakeComparison(overrides: Partial<AssessmentComparison> = {}): AssessmentComparison {
+  return {
+    treatmentId: 30,
+    active: true,
+    currentPainScore: 4,
+    reassessment: { every: 6, completedSessions: 7, sinceLastAssessment: 7, lastAssessedOn: '2026-10-20', due: true },
+    assessments: [
+      {
+        id: 1,
+        kind: 'INITIAL',
+        assessedOn: '2026-10-01',
+        completedSessionsAt: 0,
+        examination: fakeExamination('2026-10-01', 120, 3, 40),
+      },
+      {
+        id: 2,
+        kind: 'REASSESSMENT',
+        assessedOn: '2026-10-20',
+        completedSessionsAt: 0,
+        examination: fakeExamination('2026-10-20', 150, 4, 24),
+      },
+    ],
+    goals: [
+      { goal: fakeGoal(), currentValue: 150, reached: false },
+      {
+        goal: fakeGoal({ id: 2, metric: 'SCALE_SCORE', metricReference: 'OSWESTRY', targetValue: 20 }),
+        currentValue: 24,
+        reached: false,
+      },
+      {
+        goal: fakeGoal({ id: 3, template: 'REDUCE_PAIN', metric: 'PAIN_SCORE', status: 'ACHIEVED' }),
+        currentValue: 4,
+        reached: true,
+      },
+    ],
     ...overrides,
   };
 }

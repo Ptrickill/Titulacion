@@ -52,9 +52,10 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void appliesV1ToV16() {
+    void appliesV1ToV17() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
+                        "17");
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -94,7 +95,9 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
                 "assessment_scale_scores", "treatment_plans", "treatment_plan_icf_items",
                 "treatment_plan_interventions", "treatment_goals", "procedure_consents",
                 // MEJ-09 (V16): the zones of the pain maps
-                "assessment_pain_zones", "therapy_session_pain_zones")) {
+                "assessment_pain_zones", "therapy_session_pain_zones",
+                // MEJ-10 (V17): the SOAP details of the sessions
+                "therapy_session_measurements", "therapy_session_interventions", "therapy_session_home_exercises")) {
             assertThat(jdbc.queryForList(columns, String.class, table + "_aud")).as(table)
                     .isEqualTo(jdbc.queryForList(columns, String.class, table));
         }
@@ -711,6 +714,85 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
                     .rootCause().hasMessageContaining("ck_assessment_pain_zones_types");
             assertThatThrownBy(() -> other.update(zone, assessment, "KNEE_FRONT_LEFT", 5, null, "KNEE_FRONT_LEFT"))
                     .rootCause().hasMessageContaining("ck_assessment_pain_zones_radiation");
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
+        }
+    }
+
+    /**
+     * MEJ-10: V17 on a database at V16 with a session and an assessment. Every existing row stays as it was: the session
+     * keeps its activities and has no appointment, comparison or tolerance, the assessment has no count of sessions and
+     * the plan no interval of its own. The activities become optional, an appointment has at most one session, and the
+     * SOAP details keep their ranges.
+     */
+    @Test
+    void v17AddsTheSoapDetailsWithoutChangingTheExistingRows() {
+        String database = "mej10_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE DATABASE " + database);
+        try {
+            String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+            DriverManagerDataSource dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                    POSTGRES.getPassword());
+            JdbcTemplate other = new JdbcTemplate(dataSource);
+            configure(dataSource).target("16").load().migrate();
+            Long physio = other.queryForObject("""
+                    INSERT INTO users (email, password_hash, full_name, role, email_verified_at)
+                    VALUES ('fisio@rehabelite.test', '$2a$10$hash', 'Fisio Uno', 'PHYSIOTHERAPIST', now())
+                    RETURNING id""", Long.class);
+            Long patient = other.queryForObject("""
+                    INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex)
+                    VALUES ('1710034065', '1710034065', 'Rosa', 'Ortiz', DATE '1968-04-12', 'FEMALE')
+                    RETURNING id""", Long.class);
+            Long record = other.queryForObject("INSERT INTO clinical_records (patient_id) VALUES (?) RETURNING id",
+                    Long.class, patient);
+            Long treatment = other.queryForObject("""
+                    INSERT INTO treatments (clinical_record_id, diagnosis_code, chief_complaint, referring_physician,
+                                            severity, initial_pain_score, planned_sessions, status, start_date)
+                    VALUES (?, 'M54.5', 'enc:v1:c', 'Dr. Andrade', 'MODERATE', 6, 10, 'ACTIVE', DATE '2026-11-02')
+                    RETURNING id""", Long.class, record);
+            Long assessment = other.queryForObject("""
+                    INSERT INTO assessments (treatment_id, kind, assessed_on) VALUES (?, 'INITIAL', DATE '2026-11-03')
+                    RETURNING id""", Long.class, treatment);
+            other.update("INSERT INTO treatment_plans (treatment_id, frequency_per_week) VALUES (?, 2)", treatment);
+            Long session = other.queryForObject("""
+                    INSERT INTO therapy_sessions (treatment_id, responsible_id, sequence_number, session_date,
+                                                  session_time, session_type, activities_performed,
+                                                  clinical_observations, pain_score, progress_status, status)
+                    VALUES (?, ?, 1, DATE '2026-11-04', TIME '09:00', 'Fisioterapia', 'enc:v1:a', 'enc:v1:o', 5,
+                            'STABLE', 'COMPLETED') RETURNING id""", Long.class, treatment, physio);
+
+            configure(dataSource).load().migrate();
+
+            assertThat(other.queryForMap("""
+                    SELECT activities_performed, appointment_id, compared_to_previous, tolerance FROM therapy_sessions
+                    WHERE id = ?""", session)).containsEntry("activities_performed", "enc:v1:a")
+                    .containsEntry("appointment_id", null).containsEntry("compared_to_previous", null)
+                    .containsEntry("tolerance", null);
+            assertThat(other.queryForObject("SELECT completed_sessions_at FROM assessments WHERE id = ?",
+                    Integer.class, assessment)).isNull();
+            assertThat(other.queryForObject("SELECT reassessment_every FROM treatment_plans WHERE treatment_id = ?",
+                    Integer.class, treatment)).isNull();
+            other.update("UPDATE therapy_sessions SET activities_performed = NULL WHERE id = ?", session);
+            other.update("""
+                    INSERT INTO therapy_session_interventions (therapy_session_id, intervention_code, duration_minutes)
+                    VALUES (?, 'MANUAL_THERAPY', 15)""", session);
+            other.update("""
+                    INSERT INTO therapy_session_home_exercises (therapy_session_id, exercise_code, sets, repetitions,
+                                                                times_per_day)
+                    VALUES (?, 'GLUTE_BRIDGE', 3, 10, 2)""", session);
+            String measurement = "INSERT INTO therapy_session_measurements (therapy_session_id, kind, code, side, "
+                    + "measured_value) VALUES (?, ?, ?, ?, ?)";
+            other.update(measurement, session, "ROM", "KNEE_FLEXION", "LEFT", 110);
+            assertThatThrownBy(() -> other.update(measurement, session, "STRENGTH", "KNEE_EXTENSORS", "LEFT", 6))
+                    .rootCause().hasMessageContaining("ck_therapy_session_measurements_value");
+            assertThatThrownBy(() -> other.update("""
+                    INSERT INTO therapy_session_interventions (therapy_session_id, intervention_code, duration_minutes)
+                    VALUES (?, 'TENS', 121)""", session))
+                    .rootCause().hasMessageContaining("ck_therapy_session_interventions_duration");
+            assertThatThrownBy(() -> other.update("UPDATE therapy_sessions SET tolerance = 'EXCELLENT' WHERE id = ?",
+                    session)).rootCause().hasMessageContaining("ck_therapy_sessions_tolerance");
+            assertThatThrownBy(() -> other.update("UPDATE treatment_plans SET reassessment_every = 31"))
+                    .rootCause().hasMessageContaining("ck_treatment_plans_reassessment_every");
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
         }

@@ -16,7 +16,9 @@ import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
 import ec.rehabelite.auth.domain.UserRepository;
+import ec.rehabelite.shared.domain.ClinicCalendar;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -171,6 +173,33 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
         User reader = createUser(Role.PHYSIOTHERAPIST);
         perform(reader, get("/api/treatments/{id}/body-chart", data.treatmentId())).andExpect(status().isOk());
         assertSingleEntry(reader, "READ", "Treatment", data.treatmentId());
+    }
+
+    /**
+     * MEJ-10: a reassessment is audited as CREATE Assessment, its comparison as READ Treatment, and "Inicio" as READ
+     * Treatment of each listed treatment (none here: the reader is not the responsible of any).
+     */
+    @Test
+    void theReassessmentIsAuditedAsAnAssessmentAndItsComparisonAsARead() throws Exception {
+        ClinicalData data = createRecord();
+        User writer = createUser(Role.PHYSIOTHERAPIST);
+        String today = ClinicCalendar.today(Clock.systemUTC()).toString();
+        perform(writer, post("/api/treatments/{id}/reassessments", data.treatmentId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"assessedOn\":\"" + today + "\",\"strength\":[{\"muscleGroup\":\"TRUNK_FLEXORS\","
+                        + "\"side\":\"NONE\",\"grade\":4}]}"))
+                .andExpect(status().isCreated());
+        assertThat(entriesOf(writer)).extracting(entry -> entry.get("action") + " " + entry.get("entity_type"))
+                .containsExactly("CREATE Assessment");
+
+        User reader = createUser(Role.PHYSIOTHERAPIST);
+        perform(reader, get("/api/treatments/{id}/assessments/comparison", data.treatmentId()))
+                .andExpect(status().isOk());
+        assertSingleEntry(reader, "READ", "Treatment", data.treatmentId());
+
+        User home = createUser(Role.PHYSIOTHERAPIST);
+        perform(home, get("/api/physio/home")).andExpect(status().isOk());
+        assertThat(entriesOf(home)).isEmpty();
     }
 
     @Test

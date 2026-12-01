@@ -33,18 +33,11 @@ describe('AppShell', () => {
 
   afterEach(() => fixture.destroy());
 
-  it('shows the physiotherapist menu from the prototype', async () => {
+  it('shows the physiotherapist menu: the day, the agenda and the patients (MEJ-10)', async () => {
     await renderAs('PHYSIOTHERAPIST');
 
-    expect(menuLabels()).toEqual([
-      'Inicio',
-      'Gestión de Pacientes',
-      'Historial Clínico',
-      'Línea de Tiempo',
-      'Mi Horario',
-      'Mi Agenda',
-      'Asistente Clínico IA',
-    ]);
+    // "Equipos" arrives with MEJ-12 and "Asistente Clínico IA" with HU-16: no entry opens an empty page
+    expect(menuLabels()).toEqual(['Inicio', 'Mi Agenda', 'Mis Pacientes']);
     expect(element.querySelector('.panel-label')?.textContent?.trim()).toBe(
       'Panel de especialistas',
     );

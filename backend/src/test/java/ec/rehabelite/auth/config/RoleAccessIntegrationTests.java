@@ -105,6 +105,9 @@ class RoleAccessIntegrationTests extends AbstractIntegrationTest {
             new Area("/api/treatments/3/assessment", "treatments", 3L, PHYSIOTHERAPIST),
             // MEJ-09: the body chart of the physiotherapist; the portal has its own, simplified
             new Area("/api/treatments/3/body-chart", "treatments", 3L, PHYSIOTHERAPIST),
+            // MEJ-10: the reassessments, their comparison and "Inicio" of the physiotherapist
+            new Area("/api/treatments/3/assessments/comparison", "treatments", 3L, PHYSIOTHERAPIST),
+            new Area("/api/physio/home", "physio", null, PHYSIOTHERAPIST),
             new Area("/api/patients/12/clinical-record/background", "patients", 12L, PHYSIOTHERAPIST),
             new Area("/api/physio/patients", "physio", null, PHYSIOTHERAPIST),
             new Area("/api/patients/12", "patients", 12L, ADMINISTRATOR, PHYSIOTHERAPIST),

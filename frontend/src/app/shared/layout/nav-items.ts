@@ -11,16 +11,12 @@ export interface NavItem {
 
 /** Sidebar menu per role, as defined in the prototype (docs/prototype). */
 export const NAV_ITEMS: Record<Role, readonly NavItem[]> = {
+  // MEJ-10: the day, the agenda (with the own schedule as a tab) and the patients, whose record has every part of a
+  // treatment. "Equipos" arrives with MEJ-12 and "Asistente Clínico IA" with HU-16: no entry opens an empty page.
   PHYSIOTHERAPIST: [
     { label: 'Inicio', icon: 'home', route: '/physio', exact: true },
-    { label: 'Gestión de Pacientes', icon: 'group', route: '/physio/patients' },
-    { label: 'Historial Clínico', icon: 'description', route: '/physio/clinical-records' },
-    { label: 'Línea de Tiempo', icon: 'schedule', route: '/physio/timeline' },
-    // MEJ-04: read only; the operations director edits it (MEJ-05)
-    { label: 'Mi Horario', icon: 'calendar_month', route: '/physio/schedule' },
-    // MEJ-07: the own appointments of the day and the week, with the attendance
     { label: 'Mi Agenda', icon: 'event_note', route: '/physio/agenda' },
-    { label: 'Asistente Clínico IA', icon: 'neurology', route: '/physio/ai-assistant' },
+    { label: 'Mis Pacientes', icon: 'group', route: '/physio/patients' },
   ],
   ADMINISTRATOR: [
     { label: 'Inicio', icon: 'home', route: '/admin', exact: true },

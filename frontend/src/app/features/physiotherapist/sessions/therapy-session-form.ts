@@ -1,4 +1,5 @@
 import { TextFieldModule } from '@angular/cdk/text-field';
+import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -10,6 +11,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -32,29 +34,49 @@ import { painScoreTone } from '../clinical-records/clinical-labels';
 import { Treatment } from '../clinical-records/clinical-record-api';
 import { TreatmentApi } from '../clinical-records/treatment-api';
 import { ClinicalCatalog, ClinicalCatalogApi } from '../assessment/assessment-api';
+import { BodyChartApi } from '../body-chart/body-chart-api';
 import { normalizePainMap, PainMapEditor } from '../body-chart/pain-map-editor';
 import {
+  COMPARISON_LABELS,
+  COMPARISONS,
   PAIN_SCORES,
   painScoreLabel,
   PROGRESS_STATUS_LABELS,
   PROGRESS_STATUSES,
   SESSION_STATUS_OPTIONS,
   SESSION_STATUSES,
+  TOLERANCE_LABELS,
+  TOLERANCES,
 } from './session-labels';
 import {
+  ExerciseRow,
+  exercisesOf,
+  measurementProblem,
+  MeasurementRow,
+  SessionExercises,
+  SessionInterventions,
+  SessionMeasurements,
+} from './soap-editors';
+import {
+  AppliedIntervention,
   ProgressStatus,
   SESSION_TEXT_MAX,
   SESSION_TYPE_MAX,
+  SessionComparison,
   SessionStatus,
   TherapySession,
   TherapySessionApi,
   TherapySessionRequest,
+  Tolerance,
 } from './therapy-session-api';
 
 export const ONLY_THE_AUTHOR_CORRECTS =
   'Solo el fisioterapeuta que registró la sesión puede corregirla.';
 const NOT_ACTIVE = 'El tratamiento no está activo: no se pueden registrar sesiones nuevas.';
 const CHECK_THE_FIELDS = 'Revise los campos marcados antes de guardar.';
+export const ACTIVITIES_OR_INTERVENTIONS =
+  'Indique las actividades realizadas o elija las intervenciones aplicadas.';
+const INCOMPLETE_ROWS = 'Complete o quite las mediciones y los ejercicios incompletos.';
 
 /** Today in the browser's time zone (the clinic's), as `yyyy-MM-dd`. */
 function localDate(date = new Date()): string {
@@ -77,23 +99,29 @@ function notBlank(control: AbstractControl<string>): ValidationErrors | null {
 }
 
 /**
- * Therapy session form of the physiotherapist (HU-10, prototype 06).
+ * Therapy session form of the physiotherapist (HU-10, prototype 06), in SOAP format since MEJ-10.
  *
- * - `/physio/patients/:patientId/treatments/:treatmentId/sessions/new` registers a session on the active treatment.
+ * - `/physio/patients/:patientId/treatments/:treatmentId/sessions/new` registers a session on the active treatment;
+ *   with `?appointment=ID&date=yyyy-MM-dd&time=HH:mm` (from "Mi agenda") the session comes from that appointment,
+ *   which becomes attended, and takes its day and time (D61).
  * - `/physio/patients/:patientId/treatments/:treatmentId/sessions/:sessionId/edit` corrects it; only the
  *   physiotherapist who registered it may do so, the others see the form read-only.
  *
- * The session number and the responsible are read-only: the server assigns them (the number shown when registering
- * is the next one, confirmed on saving). A completed session may record its pain map (MEJ-09, optional). After saving,
- * the form opens the session list of the treatment.
+ * The blocks: S (the EVA of the day and how the patient compares with the previous session), O (the pain map, copied
+ * from the previous one to adjust it, D63, and optional key measurements), A (the tolerance, the progress status and
+ * its short internal note) and P (the interventions applied with their duration, the home exercises with their dose
+ * and a short note for the patient). The SOAP details only go in a completed session. The session number and the
+ * responsible are read-only: the server assigns them. After saving, the form opens the session list of the treatment.
  */
 @Component({
   selector: 'app-therapy-session-form',
   imports: [
+    DatePipe,
     ReactiveFormsModule,
     RouterLink,
     TextFieldModule,
     MatButtonModule,
+    MatButtonToggleModule,
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
@@ -102,6 +130,9 @@ function notBlank(control: AbstractControl<string>): ValidationErrors | null {
     MatSelectModule,
     MatSlideToggleModule,
     PainMapEditor,
+    SessionExercises,
+    SessionInterventions,
+    SessionMeasurements,
     PageHeader,
     EmptyState,
     StatusBadge,
@@ -115,19 +146,28 @@ export class TherapySessionForm {
   private readonly snackBar = inject(MatSnackBar);
   private readonly auth = inject(AuthService);
   private readonly catalogApi = inject(ClinicalCatalogApi);
+  private readonly bodyChartApi = inject(BodyChartApi);
 
   private readonly params = inject(ActivatedRoute).snapshot.paramMap;
+  private readonly query = inject(ActivatedRoute).snapshot.queryParamMap;
   private readonly patientId = Number(this.params.get('patientId'));
   private readonly treatmentId = Number(this.params.get('treatmentId'));
   private readonly sessionId = this.params.has('sessionId')
     ? Number(this.params.get('sessionId'))
     : null;
   protected readonly isEdit = this.sessionId !== null;
+  /** MEJ-10 (D61): the appointment of "Mi agenda" the new session comes from, or null. */
+  protected readonly appointmentId =
+    !this.isEdit && this.query.has('appointment') ? Number(this.query.get('appointment')) : null;
   /** The session list of the treatment, where the form returns after saving. */
   private readonly sessionList = `/physio/patients/${this.patientId}/treatments/${this.treatmentId}/sessions`;
-  protected readonly backLink = this.isEdit
-    ? this.sessionList
-    : `/physio/patients/${this.patientId}/clinical-record`;
+  /** Back to "Mi Agenda" from an appointment, to the list when correcting, to the timeline of the record otherwise. */
+  protected readonly backLink =
+    this.appointmentId !== null
+      ? '/physio/agenda'
+      : this.isEdit
+        ? this.sessionList
+        : `/physio/patients/${this.patientId}/treatments/${this.treatmentId}/timeline`;
 
   protected readonly today = localDate();
   protected readonly textMax = SESSION_TEXT_MAX;
@@ -139,18 +179,29 @@ export class TherapySessionForm {
   protected readonly statusOptions = SESSION_STATUS_OPTIONS;
   protected readonly progressStatuses = PROGRESS_STATUSES;
   protected readonly progressLabels = PROGRESS_STATUS_LABELS;
+  protected readonly comparisons = COMPARISONS;
+  protected readonly comparisonLabels = COMPARISON_LABELS;
+  protected readonly tolerances = TOLERANCES;
+  protected readonly toleranceLabels = TOLERANCE_LABELS;
 
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly text = [Validators.required, notBlank, Validators.maxLength(SESSION_TEXT_MAX)];
 
   protected readonly form = this.fb.group({
     sessionType: ['', [Validators.required, notBlank, Validators.maxLength(SESSION_TYPE_MAX)]],
-    sessionDate: [this.today, [Validators.required, notInTheFuture]],
-    sessionTime: [localTime(), Validators.required],
+    sessionDate: [
+      this.appointmentId === null ? this.today : (this.query.get('date') ?? this.today),
+      [Validators.required, notInTheFuture],
+    ],
+    sessionTime: [
+      this.appointmentId === null ? localTime() : (this.query.get('time') ?? localTime()),
+      Validators.required,
+    ],
     painScore: [null as number | null, Validators.required],
     status: ['COMPLETED' as SessionStatus | null, Validators.required],
     progressStatus: [null as ProgressStatus | null, Validators.required],
-    activitiesPerformed: ['', this.text],
+    // MEJ-10: optional when the session names its interventions (checked on saving)
+    activitiesPerformed: ['', Validators.maxLength(SESSION_TEXT_MAX)],
     clinicalObservations: ['', this.text],
     patientInstructions: ['', Validators.maxLength(SESSION_TEXT_MAX)],
   });
@@ -166,8 +217,16 @@ export class TherapySessionForm {
   /** MEJ-09: whether this session records its pain map, and its zones. */
   protected readonly recordPainMap = signal(false);
   protected readonly painZones = signal<PainZone[]>([]);
+  /** D63: the map the session started from ("Sesión N" or "Evaluación inicial"), or null. */
+  protected readonly painMapSource = signal<string | null>(null);
   protected readonly catalog = signal<ClinicalCatalog | null>(null);
   protected readonly catalogError = signal(false);
+  /** MEJ-10: the SOAP details of a completed session. */
+  protected readonly comparison = signal<SessionComparison | null>(null);
+  protected readonly tolerance = signal<Tolerance | null>(null);
+  protected readonly measurementRows = signal<MeasurementRow[]>([]);
+  protected readonly interventions = signal<AppliedIntervention[]>([]);
+  protected readonly exerciseRows = signal<ExerciseRow[]>([]);
   protected readonly submitting = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
 
@@ -205,6 +264,13 @@ export class TherapySessionForm {
         this.errorMessage.set(null);
       }
     });
+    // The catalogs of the SOAP blocks (and of the pain map), asked once per session of the application
+    this.loadCatalog();
+    if (this.appointmentId !== null) {
+      // The day and the time are the appointment's: the server takes them anyway
+      this.form.controls.sessionDate.disable();
+      this.form.controls.sessionTime.disable();
+    }
     forkJoin({
       patient: inject(PatientApi).findById(this.patientId),
       treatment: inject(TreatmentApi).find(this.treatmentId),
@@ -226,14 +292,19 @@ export class TherapySessionForm {
             painScore: session.painScore,
             status: session.status,
             progressStatus: session.progressStatus,
-            activitiesPerformed: session.activitiesPerformed,
+            activitiesPerformed: session.activitiesPerformed ?? '',
             clinicalObservations: session.clinicalObservations,
             patientInstructions: session.patientInstructions ?? '',
           });
+          if (session.appointmentId) {
+            this.form.controls.sessionDate.disable();
+            this.form.controls.sessionTime.disable();
+          }
+          this.applySoap(session);
         }
         if (session?.painMap) {
           this.painZones.set(session.painMap);
-          this.togglePainMap(true);
+          this.recordPainMap.set(true);
         }
         this.session.set(session);
         this.nextSequence.set(next);
@@ -256,13 +327,18 @@ export class TherapySessionForm {
       this.errorMessage.set(CHECK_THE_FIELDS);
       return;
     }
+    const problem = this.soapProblem();
+    if (problem) {
+      this.errorMessage.set(problem);
+      return;
+    }
     this.submitting.set(true);
     this.errorMessage.set(null);
 
     const request = this.request();
     const save =
       this.sessionId === null
-        ? this.api.register(this.treatmentId, request)
+        ? this.api.register(this.treatmentId, { ...request, appointmentId: this.appointmentId })
         : this.api.correct(this.sessionId, request);
     save.subscribe({
       next: (saved) => {
@@ -273,7 +349,8 @@ export class TherapySessionForm {
           'Cerrar',
           { duration: 5000 },
         );
-        void this.router.navigateByUrl(this.sessionList);
+        // A session from an appointment goes back to the agenda, where the appointment is now attended
+        void this.router.navigateByUrl(this.appointmentId !== null ? '/physio/agenda' : this.sessionList);
       },
       error: (error: unknown) => {
         this.submitting.set(false);
@@ -284,16 +361,74 @@ export class TherapySessionForm {
     });
   }
 
-  /** Turns the pain map on or off; the catalog of its labels is asked the first time. */
+  /**
+   * Turns the pain map on or off. A new session starts from the last map of the treatment, the previous session's or
+   * the initial assessment's (D63), so the physiotherapist only adjusts it.
+   */
   protected togglePainMap(on: boolean): void {
     this.recordPainMap.set(on);
-    if (on && this.catalog() === null) {
-      this.catalogError.set(false);
-      this.catalogApi.catalog().subscribe({
-        next: (catalog) => this.catalog.set(catalog),
-        error: () => this.catalogError.set(true),
+    if (on && !this.isEdit && this.painZones().length === 0 && this.painMapSource() === null) {
+      this.bodyChartApi.evolution(this.treatmentId).subscribe({
+        next: (evolution) => {
+          const last = evolution.points.at(-1);
+          if (last && this.painZones().length === 0) {
+            this.painZones.set(last.zones);
+            this.painMapSource.set(last.label);
+          }
+        },
+        // Without the previous map the physiotherapist starts from an empty one
+        error: () => this.painMapSource.set(null),
       });
     }
+  }
+
+  protected loadCatalog(): void {
+    this.catalogError.set(false);
+    this.catalogApi.catalog().subscribe({
+      next: (catalog) => this.catalog.set(catalog),
+      error: () => this.catalogError.set(true),
+    });
+  }
+
+  /** The SOAP details of the session being corrected. */
+  private applySoap(session: TherapySession): void {
+    const soap = session.soap;
+    if (!soap) {
+      return;
+    }
+    this.comparison.set(soap.comparedToPrevious);
+    this.tolerance.set(soap.tolerance);
+    this.measurementRows.set(
+      soap.measurements.map((m) => ({ kind: m.kind, code: m.code, side: m.side, value: m.value })),
+    );
+    this.interventions.set(
+      soap.interventions.map((i) => ({ intervention: i.code, durationMinutes: i.durationMinutes })),
+    );
+    this.exerciseRows.set(
+      soap.homeExercises.map((e) => ({
+        exercise: e.code,
+        sets: e.sets,
+        repetitions: e.repetitions,
+        timesPerDay: e.timesPerDay,
+      })),
+    );
+  }
+
+  /** What the reactive form cannot check: the activities or the interventions, and the rows of the lists. */
+  private soapProblem(): string | null {
+    const completed = this.form.controls.status.value === 'COMPLETED';
+    const interventions = completed ? this.interventions() : [];
+    if (!this.form.controls.activitiesPerformed.value.trim() && interventions.length === 0) {
+      return ACTIVITIES_OR_INTERVENTIONS;
+    }
+    if (!completed) {
+      return null;
+    }
+    const catalog = this.catalog();
+    const badMeasurement =
+      catalog !== null && this.measurementRows().some((row) => measurementProblem(row, catalog) !== null);
+    const badDuration = interventions.some((i) => i.durationMinutes < 1 || i.durationMinutes > 120);
+    return badMeasurement || badDuration || exercisesOf(this.exerciseRows()) === null ? INCOMPLETE_ROWS : null;
   }
 
   private nextNumber(): Observable<number> {
@@ -312,19 +447,32 @@ export class TherapySessionForm {
   private request(): TherapySessionRequest {
     const value = this.form.getRawValue();
     const instructions = value.patientInstructions.trim();
+    const completed = value.status === 'COMPLETED';
     return {
       sessionDate: value.sessionDate,
       sessionTime: value.sessionTime,
       sessionType: value.sessionType.trim(),
-      activitiesPerformed: value.activitiesPerformed.trim(),
+      activitiesPerformed: value.activitiesPerformed.trim() || null,
       clinicalObservations: value.clinicalObservations.trim(),
       patientInstructions: instructions || null,
       painScore: value.painScore!,
       progressStatus: value.progressStatus!,
       status: value.status!,
       // Only a session that took place has a pain map
-      painMap:
-        value.status === 'COMPLETED' && this.recordPainMap() ? normalizePainMap(this.painZones()) : null,
+      painMap: completed && this.recordPainMap() ? normalizePainMap(this.painZones()) : null,
+      // MEJ-10: only a completed session has SOAP details
+      comparedToPrevious: completed ? this.comparison() : null,
+      tolerance: completed ? this.tolerance() : null,
+      measurements: completed
+        ? this.measurementRows().map((row) => ({
+            kind: row.kind,
+            code: row.code,
+            side: row.side,
+            value: row.value!,
+          }))
+        : [],
+      interventions: completed ? this.interventions() : [],
+      homeExercises: completed ? (exercisesOf(this.exerciseRows()) ?? []) : [],
     };
   }
 

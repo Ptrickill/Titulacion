@@ -18,6 +18,8 @@ import ec.rehabelite.clinicalrecords.domain.TreatmentRepository;
 import ec.rehabelite.clinicalrecords.domain.TreatmentStatus;
 import ec.rehabelite.clinicalrecords.domain.assessment.AssessmentRepository;
 import ec.rehabelite.clinicalrecords.domain.assessment.ExaminationCatalog.AssessmentKind;
+import ec.rehabelite.clinicalrecords.domain.assessment.ProcedureConsent;
+import ec.rehabelite.clinicalrecords.domain.assessment.ProcedureConsentRepository;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -25,6 +27,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -47,6 +51,7 @@ class TreatmentQueryService implements TreatmentQueryPort {
     private final TreatmentRepository treatmentRepository;
     private final ResponsibleAssignmentRepository assignmentRepository;
     private final AssessmentRepository assessmentRepository;
+    private final ProcedureConsentRepository procedureConsentRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -141,6 +146,15 @@ class TreatmentQueryService implements TreatmentQueryPort {
         return assessmentRepository.findWithPainZones(treatmentId, AssessmentKind.INITIAL)
                 .flatMap(assessment -> assessment.painMap()
                         .map(zones -> new RecordedPainMap(assessment.getAssessedOn(), zones)));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<String> consentedInterventions(Long treatmentId) {
+        return procedureConsentRepository.findByTreatmentIdOrderByIdAsc(treatmentId).stream()
+                .map(ProcedureConsent::getIntervention)
+                .map(Enum::name)
+                .collect(Collectors.toSet());
     }
 
     private static ReportCriteria criteriaOf(TreatmentFilter filter) {

@@ -1,21 +1,23 @@
-<app-page-header
-  title="Valoración fisioterapéutica"
-  subtitle="Anamnesis, mapa del dolor, banderas, antecedentes, exploración, escalas y plan del tratamiento"
-  [backLink]="recordLink"
->
-  <a actions mat-stroked-button [routerLink]="recordLink">
-    <mat-icon aria-hidden="true">folder_shared</mat-icon>
-    Expediente
-  </a>
-  <a actions mat-stroked-button [routerLink]="bodyChartLink">
-    <mat-icon aria-hidden="true">accessibility_new</mat-icon>
-    Mapa del dolor
-  </a>
-  <a actions mat-stroked-button [routerLink]="timelineLink">
-    <mat-icon aria-hidden="true">timeline</mat-icon>
-    Línea de tiempo
-  </a>
-</app-page-header>
+@if (!inRecord) {
+  <app-page-header
+    title="Valoración fisioterapéutica"
+    subtitle="Anamnesis, mapa del dolor, banderas, antecedentes, exploración, escalas y plan del tratamiento"
+    [backLink]="recordLink"
+  >
+    <a actions mat-stroked-button [routerLink]="recordLink">
+      <mat-icon aria-hidden="true">folder_shared</mat-icon>
+      Expediente
+    </a>
+    <a actions mat-stroked-button [routerLink]="bodyChartLink">
+      <mat-icon aria-hidden="true">accessibility_new</mat-icon>
+      Mapa del dolor
+    </a>
+    <a actions mat-stroked-button [routerLink]="timelineLink">
+      <mat-icon aria-hidden="true">timeline</mat-icon>
+      Línea de tiempo
+    </a>
+  </app-page-header>
+}
 
 @if (resource.isLoading() && !state()) {
   <mat-progress-bar mode="indeterminate" aria-label="Cargando la valoración" />
@@ -41,6 +43,22 @@
 } @else if (state(); as s) {
   <div class="sticky">
     <app-assessment-header [header]="s.assessment.header" [alerts]="alerts()!" />
+  </div>
+
+  <!-- MEJ-10: the reassessment every N completed sessions -->
+  <div class="reassessment" [class.due]="s.assessment.reassessment.due" role="status">
+    <mat-icon aria-hidden="true">event_repeat</mat-icon>
+    <span>
+      @if (s.assessment.reassessment.due) {
+        <strong>Reevaluación pendiente:</strong>
+      }
+      {{ s.assessment.reassessment.sinceLastAssessment }} de {{ s.assessment.reassessment.every }}
+      sesiones realizadas desde la última valoración.
+    </span>
+    <a mat-stroked-button [routerLink]="reassessmentLink">
+      <mat-icon aria-hidden="true">compare_arrows</mat-icon>
+      {{ s.assessment.reassessment.due ? 'Reevaluar' : 'Reevaluación y comparación' }}
+    </a>
   </div>
 
   @if (s.assessment.editBlocked; as reason) {

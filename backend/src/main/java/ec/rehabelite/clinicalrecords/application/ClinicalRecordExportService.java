@@ -77,6 +77,11 @@ class ClinicalRecordExportService implements ClinicalRecordExportPort {
         Map<Long, Assessment> initials = ids.isEmpty() ? Map.of()
                 : assessmentRepository.findByTreatmentIdInAndKind(ids, AssessmentKind.INITIAL).stream()
                         .collect(Collectors.toMap(Assessment::getTreatmentId, a -> a));
+        Map<Long, List<Assessment>> reassessments = ids.isEmpty() ? Map.of()
+                : assessmentRepository.findByTreatmentIdInAndKind(ids, AssessmentKind.REASSESSMENT).stream()
+                        .sorted(Comparator.comparing(Assessment::getAssessedOn)
+                                .thenComparing(Assessment::getId))
+                        .collect(Collectors.groupingBy(Assessment::getTreatmentId));
         Map<Long, TreatmentPlan> plans = ids.isEmpty() ? Map.of()
                 : planRepository.findByTreatmentIdIn(ids).stream()
                         .collect(Collectors.toMap(TreatmentPlan::getTreatmentId, p -> p));
@@ -95,6 +100,7 @@ class ClinicalRecordExportService implements ClinicalRecordExportPort {
                         .map(t -> treatment(t, assignments.getOrDefault(t.getId(), List.of()),
                                 changes.getOrDefault(t.getId(), List.of()),
                                 assessment(anamneses.get(t.getId()), initials.get(t.getId()),
+                                        reassessments.getOrDefault(t.getId(), List.of()),
                                         plans.get(t.getId()), goals.getOrDefault(t.getId(), List.of()),
                                         consents.getOrDefault(t.getId(), List.of()))))
                         .toList(),
@@ -102,10 +108,12 @@ class ClinicalRecordExportService implements ClinicalRecordExportPort {
     }
 
     private static List<DocumentSection> assessment(TreatmentAnamnesis anamnesis, Assessment initial,
-            TreatmentPlan plan, List<TreatmentGoal> goals, List<ProcedureConsent> consents) {
+            List<Assessment> reassessments, TreatmentPlan plan, List<TreatmentGoal> goals,
+            List<ProcedureConsent> consents) {
         return AssessmentDocument.treatment(anamnesis == null ? null : anamnesis.data(),
                 anamnesis == null ? List.of() : anamnesis.flagAnswers(),
                 initial == null ? null : initial.painMap().orElse(null), initial == null ? null : initial.data(),
+                reassessments.stream().map(Assessment::data).toList(),
                 plan == null ? null : plan.data(), goals, consents);
     }
 

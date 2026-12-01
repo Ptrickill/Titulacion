@@ -35,7 +35,43 @@ final class AssessmentResponses {
             List<GoalResponse> goals,
             List<ProcedureConsentResponse> procedureConsents,
             @Schema(description = "Textos libres del registro anterior a MEJ-08, de solo lectura")
-            List<LegacyNoteResponse> legacyNotes) {
+            List<LegacyNoteResponse> legacyNotes,
+            @Schema(description = "MEJ-10: cuándo toca la próxima reevaluación") ReassessmentResponse reassessment) {
+    }
+
+    @Schema(description = "MEJ-10: reevaluación cada N sesiones realizadas desde la última valoración")
+    record ReassessmentResponse(
+            @Schema(description = "Cada cuántas sesiones realizadas: la del plan o la de la clínica") int every,
+            @Schema(description = "Sesiones realizadas de todo el tratamiento") long completedSessions,
+            @Schema(description = "Sesiones realizadas desde la última valoración") long sinceLastAssessment,
+            @Schema(nullable = true, description = "Día de la última valoración") LocalDate lastAssessedOn,
+            @Schema(description = "Reevaluación pendiente (solo en un tratamiento activo)") boolean due) {
+    }
+
+    @Schema(description = "MEJ-10: una valoración de la comparación (la inicial o una reevaluación)")
+    record AssessmentPointResponse(
+            Long id,
+            @Schema(description = "INITIAL o REASSESSMENT") String kind,
+            LocalDate assessedOn,
+            @Schema(nullable = true, description = "Sesiones realizadas al valorar; null antes de MEJ-10")
+            Integer completedSessionsAt,
+            @Schema(description = "Goniometría, fuerza y escalas; las escalas sin bandas traen su cambio frente a la "
+                    + "valoración inicial") ExaminationResponse examination) {
+    }
+
+    @Schema(description = "MEJ-10: un objetivo con su valor actual y si alcanza la meta (sugerencia de \"Logrado\")")
+    record GoalProgressResponse(GoalResponse goal, @Schema(nullable = true) BigDecimal currentValue,
+            boolean reached) {
+    }
+
+    @Schema(description = "MEJ-10: comparación de la valoración inicial con las reevaluaciones")
+    record ComparisonResponse(
+            Long treatmentId,
+            boolean active,
+            @Schema(description = "EVA de la última sesión realizada o, sin sesiones, la inicial") int currentPainScore,
+            ReassessmentResponse reassessment,
+            @Schema(description = "En orden cronológico, la inicial primero") List<AssessmentPointResponse> assessments,
+            List<GoalProgressResponse> goals) {
     }
 
     @Schema(description = "Cabecera fija: paciente, tratamiento, EVA actual y alertas")
@@ -166,7 +202,9 @@ final class AssessmentResponses {
     }
 
     record PlanResponse(int plannedSessions, Integer frequencyPerWeek, List<String> icfItems, String icfNote,
-            List<String> interventions) {
+            List<String> interventions,
+            @Schema(nullable = true, description = "MEJ-10: reevaluar cada N sesiones; null usa el de la clínica")
+            Integer reassessmentEvery) {
     }
 
     record GoalResponse(Long id, String term, String template, String description, String metric,

@@ -1,0 +1,142 @@
+<app-hero-banner
+  eyebrow="Rehab Elite clínica"
+  [title]="greeting()"
+  [message]="todayLabel() ? 'Su día: ' + todayLabel() : 'Su día en la clínica'"
+/>
+
+<div class="grid">
+  <section class="card today" aria-labelledby="today-title">
+    <h2 id="today-title"><mat-icon aria-hidden="true">today</mat-icon> Citas de hoy</h2>
+    @if (agenda.error() && !agenda.isLoading()) {
+      <p class="muted" role="alert">
+        No se pudieron cargar sus citas.
+        <button mat-button type="button" (click)="agenda.reload()">Reintentar</button>
+      </p>
+    } @else if (agenda.hasValue()) {
+      @if (today().length > 0) {
+        <ul class="list">
+          @for (appointment of today(); track appointment.id) {
+            <li>
+              <span class="time">{{ appointment.start }}</span>
+              <span class="who">
+                <strong>{{ appointment.patientName }}</strong>
+                <span class="muted">{{ typeLabels[appointment.type] }}</span>
+              </span>
+              <app-status-badge
+                [label]="statusLabels[appointment.status]"
+                [tone]="statusTones[appointment.status]"
+              />
+              <span class="actions">
+                @if (sessionLink(appointment); as session) {
+                  <a mat-flat-button [routerLink]="session.link" [queryParams]="session.queryParams">
+                    Registrar sesión
+                  </a>
+                } @else if (!appointment.hasClinicalRecord && appointment.type === 'INITIAL_ASSESSMENT') {
+                  <a
+                    mat-stroked-button
+                    [routerLink]="['/physio/patients', appointment.patientId, 'clinical-record', 'new']"
+                  >
+                    Crear historial
+                  </a>
+                }
+                @if (appointment.hasClinicalRecord) {
+                  <a mat-stroked-button [routerLink]="recordOf(appointment)">Expediente</a>
+                }
+              </span>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="muted">No tiene citas hoy.</p>
+      }
+    } @else {
+      <mat-progress-bar mode="indeterminate" aria-label="Cargando las citas de hoy" />
+    }
+  </section>
+
+  <section class="card" aria-labelledby="reassessments-title">
+    <h2 id="reassessments-title">
+      <mat-icon aria-hidden="true">event_repeat</mat-icon> Reevaluaciones pendientes
+    </h2>
+    @if (home.error() && !home.isLoading()) {
+      <p class="muted" role="alert">
+        No se pudieron cargar los pendientes.
+        <button mat-button type="button" (click)="home.reload()">Reintentar</button>
+      </p>
+    } @else if (home.hasValue()) {
+      @if (home.value().pendingReassessments.length > 0) {
+        <ul class="list">
+          @for (item of home.value().pendingReassessments; track item.treatment.treatmentId) {
+            <li>
+              <span class="who">
+                <strong>{{ item.treatment.patientName }}</strong>
+                <span class="muted"
+                  >{{ item.treatment.diagnosisCode }} · {{ item.sinceLastAssessment }} sesiones desde la
+                  última valoración</span
+                >
+              </span>
+              <a
+                mat-stroked-button
+                [routerLink]="
+                  treatmentLink(item.treatment.patientId, item.treatment.treatmentId, 'reassessment')
+                "
+                >Reevaluar</a
+              >
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="muted">Ningún tratamiento a su cargo necesita reevaluación hoy.</p>
+      }
+    } @else {
+      <mat-progress-bar mode="indeterminate" aria-label="Cargando las reevaluaciones" />
+    }
+  </section>
+
+  <section class="card" aria-labelledby="flags-title">
+    <h2 id="flags-title"><mat-icon aria-hidden="true">emergency</mat-icon> Banderas rojas activas</h2>
+    @if (home.hasValue()) {
+      @if (home.value().redFlags.length > 0) {
+        <ul class="list">
+          @for (item of home.value().redFlags; track item.treatment.treatmentId) {
+            <li>
+              <span class="who">
+                <strong>{{ item.treatment.patientName }}</strong>
+                <span class="danger">
+                  Derivación médica sugerida:
+                  @for (flag of item.flags; track flag.code; let last = $last) {
+                    {{ flag.label }}{{ last ? '' : ', ' }}
+                  }
+                </span>
+              </span>
+              <a
+                mat-stroked-button
+                [routerLink]="
+                  treatmentLink(item.treatment.patientId, item.treatment.treatmentId, 'assessment')
+                "
+                >Valoración</a
+              >
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="muted">Ningún paciente en tratamiento tiene banderas rojas.</p>
+      }
+    } @else if (!home.error()) {
+      <mat-progress-bar mode="indeterminate" aria-label="Cargando las banderas rojas" />
+    }
+  </section>
+
+  <nav class="card quick" aria-labelledby="quick-title">
+    <h2 id="quick-title"><mat-icon aria-hidden="true">bolt</mat-icon> Accesos rápidos</h2>
+    <a mat-stroked-button routerLink="/physio/agenda">
+      <mat-icon aria-hidden="true">event_note</mat-icon> Mi Agenda
+    </a>
+    <a mat-stroked-button routerLink="/physio/agenda" [queryParams]="{ tab: 'schedule' }">
+      <mat-icon aria-hidden="true">calendar_month</mat-icon> Mi horario
+    </a>
+    <a mat-stroked-button routerLink="/physio/patients">
+      <mat-icon aria-hidden="true">group</mat-icon> Mis Pacientes
+    </a>
+  </nav>
+</div>

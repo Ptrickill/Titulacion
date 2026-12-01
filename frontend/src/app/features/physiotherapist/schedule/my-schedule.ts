@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -11,7 +11,8 @@ import { PageHeader } from '../../../shared/ui/page-header';
 
 /**
  * "Mi horario" (MEJ-04): the physiotherapist's own weekly schedule, read only. The administrator and the operations
- * director edit it; the page says so instead of offering an action.
+ * director edit it; the page says so instead of offering an action. Since MEJ-10 it is a tab of "Mi Agenda"
+ * (`embedded`, without its own page header).
  */
 @Component({
   selector: 'app-my-schedule',
@@ -24,10 +25,12 @@ import { PageHeader } from '../../../shared/ui/page-header';
     WeeklySchedule,
   ],
   template: `
-    <app-page-header
-      title="Mi Horario"
-      subtitle="Franjas semanales en las que atiende en la clínica, de lunes a sábado"
-    />
+    @if (!embedded()) {
+      <app-page-header
+        title="Mi Horario"
+        subtitle="Franjas semanales en las que atiende en la clínica, de lunes a sábado"
+      />
+    }
     @if (schedule.isLoading()) {
       <mat-progress-bar mode="indeterminate" aria-label="Cargando horario" />
     } @else if (schedule.error()) {
@@ -119,6 +122,8 @@ import { PageHeader } from '../../../shared/ui/page-header';
 })
 export class MySchedule {
   private readonly api = inject(ScheduleApi);
+  /** Inside a tab of "Mi Agenda": no page header. */
+  readonly embedded = input(false);
 
   protected readonly schedule = rxResource({ stream: () => this.api.own() });
   protected readonly notFound = computed(() => {

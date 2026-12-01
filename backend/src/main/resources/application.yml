@@ -135,3 +135,5 @@ app:
   assessments:
     quick-dash-minimal-important-change: 8
     lefs-minimal-important-change: 9
+    # MEJ-10: reassess every N completed sessions when the plan does not set its own (to be validated by the clinic)
+    reassessment-every: 6

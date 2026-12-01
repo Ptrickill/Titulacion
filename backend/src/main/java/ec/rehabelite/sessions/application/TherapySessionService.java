@@ -1,5 +1,7 @@
 package ec.rehabelite.sessions.application;
 
+import ec.rehabelite.appointments.AppointmentAttendance;
+import ec.rehabelite.appointments.AttendedAppointment;
 import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
 import ec.rehabelite.audit.EntityVersion;
@@ -7,11 +9,13 @@ import ec.rehabelite.audit.EntityVersionHistory;
 import ec.rehabelite.auth.CurrentUserProvider;
 import ec.rehabelite.auth.StaffDirectory;
 import ec.rehabelite.clinicalrecords.PainZone;
+import ec.rehabelite.clinicalrecords.SessionCatalog;
 import ec.rehabelite.clinicalrecords.TreatmentQueryPort;
 import ec.rehabelite.clinicalrecords.TreatmentSummary;
 import ec.rehabelite.patients.PatientConsents;
 import ec.rehabelite.sessions.domain.PainPoint;
 import ec.rehabelite.sessions.domain.SessionStatus;
+import ec.rehabelite.sessions.domain.SoapDetails;
 import ec.rehabelite.sessions.domain.TherapySession;
 import ec.rehabelite.sessions.domain.TherapySessionData;
 import ec.rehabelite.sessions.domain.TherapySessionRepository;
@@ -55,6 +59,9 @@ public class TherapySessionService {
             "La fecha de la sesión no puede ser anterior al inicio del tratamiento.";
     static final String ONLY_THE_AUTHOR_CORRECTS = "Solo el fisioterapeuta que registró la sesión puede corregirla.";
     static final String INVALID_RANGE = "La fecha inicial no puede ser posterior a la fecha final.";
+    static final String APPOINTMENT_HAS_SESSION = "Esa cita ya tiene una sesión registrada.";
+    static final String CONSENT_REQUIRED = "%s necesita el consentimiento del procedimiento: regístrelo en el plan de "
+            + "la valoración antes de aplicarla.";
 
     private static final Logger log = LoggerFactory.getLogger(TherapySessionService.class);
     private static final Sort BY_SEQUENCE = Sort.by("sequenceNumber");
@@ -66,13 +73,16 @@ public class TherapySessionService {
     private final CurrentUserProvider currentUserProvider;
     private final AuditLogService auditLogService;
     private final EntityVersionHistory versionHistory;
+    private final AppointmentAttendance appointmentAttendance;
     private final Clock clock;
 
     /**
-     * A session with the name of its responsible (null if the account no longer exists) and its pain map (MEJ-09),
-     * read inside the transaction: the zones of the map, empty when nothing hurts, or null when it was not recorded.
+     * A session with the name of its responsible (null if the account no longer exists), its pain map (MEJ-09) and its
+     * SOAP details (MEJ-10), read inside the transaction: the zones of the map, empty when nothing hurts, or null when
+     * it was not recorded.
      */
-    public record NamedSession(TherapySession session, String responsibleName, List<PainZone> painMap) {
+    public record NamedSession(TherapySession session, String responsibleName, List<PainZone> painMap,
+            SoapDetails soap) {
     }
 
     /** A page of sessions with the names of their responsibles. */
@@ -89,7 +99,7 @@ public class TherapySessionService {
      * map of each version (MEJ-09) by revision, read inside the transaction; a version without a map is not a key.
      */
     public record SessionVersions(List<EntityVersion<TherapySession>> versions, Map<Long, String> userNames,
-            Map<Long, List<PainZone>> painMaps) {
+            Map<Long, List<PainZone>> painMaps, Map<Long, SoapDetails> soaps) {
 
         public String nameOf(Long userId) {
             return userId == null ? null : userNames.get(userId);
@@ -97,6 +107,11 @@ public class TherapySessionService {
 
         public List<PainZone> painMapOf(long revision) {
             return painMaps.get(revision);
+        }
+
+        /** The SOAP details of the version (MEJ-10). */
+        public SoapDetails soapOf(long revision) {
+            return soaps.getOrDefault(revision, SoapDetails.NONE);
         }
 
     }
@@ -108,12 +123,17 @@ public class TherapySessionService {
      * @param completedSessions COMPLETED sessions of the whole treatment, whatever the filter (progress of the plan)
      * @param sessions          sessions of the range, in chronological order
      * @param painCurve         initial evaluation followed by the COMPLETED sessions of the range
+     * @param soaps             MEJ-10: the SOAP details of each session, by id, read inside the transaction
      */
     public record Timeline(TreatmentSummary treatment, long completedSessions, List<TherapySession> sessions,
-            List<PainPoint> painCurve, Map<Long, String> userNames) {
+            List<PainPoint> painCurve, Map<Long, String> userNames, Map<Long, SoapDetails> soaps) {
 
         public String nameOf(Long userId) {
             return userNames.get(userId);
+        }
+
+        public SoapDetails soapOf(Long sessionId) {
+            return soaps.getOrDefault(sessionId, SoapDetails.NONE);
         }
 
     }
@@ -128,6 +148,21 @@ public class TherapySessionService {
      */
     @Transactional
     public NamedSession register(Long treatmentId, TherapySessionData data) {
+        return register(treatmentId, data, null);
+    }
+
+    /**
+     * Registers a session, from an appointment of "Mi agenda" when {@code appointmentId} is not null (MEJ-10, D61):
+     * the appointment must be the physiotherapist's, of the patient of the treatment, and attended or already started
+     * (it becomes ATTENDED), without a session yet; the session takes its day and time. An invasive intervention needs
+     * the clinical consent of the procedure (D64).
+     *
+     * @throws ec.rehabelite.shared.domain.ForbiddenOperationException if the appointment is another physiotherapist's
+     * @throws BusinessRuleException also if the appointment already has a session, is another patient's, has not
+     *         started or was cancelled, or an invasive intervention has no consent
+     */
+    @Transactional
+    public NamedSession register(Long treatmentId, TherapySessionData data, Long appointmentId) {
         TreatmentSummary treatment = treatmentQuery.lockForSessionRegistration(treatmentId)
                 .orElseThrow(() -> new ResourceNotFoundException(TREATMENT_NOT_FOUND));
         if (!treatment.active()) {
@@ -135,15 +170,25 @@ public class TherapySessionService {
         }
         // MEJ-06: a valid consent to process the data, and a patient not blocked by an erasure request
         patientConsents.checkCareAllowed(treatment.patientId());
-        requireNotBeforeStart(treatment, data);
+        TherapySessionData registered = data;
+        if (appointmentId != null) {
+            if (sessionRepository.existsByAppointmentId(appointmentId)) {
+                throw new BusinessRuleException(APPOINTMENT_HAS_SESSION);
+            }
+            AttendedAppointment appointment = appointmentAttendance.attendForSession(appointmentId,
+                    treatment.patientId());
+            registered = data.at(appointment.date(), appointment.start());
+        }
+        requireNotBeforeStart(treatment, registered);
+        requireProcedureConsents(treatmentId, registered);
         Long userId = currentUserId();
         int sequenceNumber = sessionRepository.maxSequenceNumber(treatmentId) + 1;
-        TherapySession session = sessionRepository.save(
-                TherapySession.register(treatmentId, sequenceNumber, userId, data, clock.instant()));
+        TherapySession session = sessionRepository.save(TherapySession.register(treatmentId, sequenceNumber, userId,
+                appointmentId, registered, clock.instant()));
 
         auditLogService.record(AuditAction.CREATE, SESSION_ENTITY, session.getId());
-        log.info("Therapy session registered sessionId={} treatmentId={} sequenceNumber={} responsibleId={}",
-                session.getId(), treatmentId, sequenceNumber, userId);
+        log.info("Therapy session registered sessionId={} treatmentId={} sequenceNumber={} responsibleId={} "
+                + "appointmentId={}", session.getId(), treatmentId, sequenceNumber, userId, appointmentId);
         return named(session);
     }
 
@@ -189,9 +234,12 @@ public class TherapySessionService {
         sessions.forEach(session -> responsibleIds.add(session.getResponsibleId()));
         Map<Long, String> names = responsibleIds.isEmpty() ? Map.of() : staffDirectory.fullNames(responsibleIds);
 
+        Map<Long, SoapDetails> soaps = new HashMap<>();
+        sessions.forEach(session -> soaps.put(session.getId(), session.soap()));
+
         auditLogService.record(AuditAction.READ, TREATMENT_ENTITY, treatmentId);
         return new Timeline(treatment, completedSessions, sessions,
-                PainPoint.curveOf(treatment.startDate(), treatment.initialPainScore(), sessions), names);
+                PainPoint.curveOf(treatment.startDate(), treatment.initialPainScore(), sessions), names, soaps);
     }
 
     /**
@@ -228,9 +276,13 @@ public class TherapySessionService {
         }
         TreatmentSummary treatment = treatmentQuery.find(session.getTreatmentId())
                 .orElseThrow(() -> new IllegalStateException("A therapy session without its treatment"));
-        requireNotBeforeStart(treatment, data);
+        // MEJ-10: a session from an appointment keeps the appointment's day and time
+        TherapySessionData corrected = session.getAppointmentId() == null ? data
+                : data.at(session.getSessionDate(), session.getSessionTime());
+        requireNotBeforeStart(treatment, corrected);
+        requireProcedureConsents(session.getTreatmentId(), corrected);
 
-        if (session.correct(data, userId, clock.instant())) {
+        if (session.correct(corrected, userId, clock.instant())) {
             auditLogService.record(AuditAction.UPDATE, SESSION_ENTITY, sessionId);
             log.info("Therapy session corrected sessionId={} correctedBy={}", sessionId, userId);
         }
@@ -258,12 +310,15 @@ public class TherapySessionService {
         userIds.remove(null);
 
         Map<Long, List<PainZone>> painMaps = new HashMap<>();
-        versions.forEach(version -> version.entity().painMap()
-                .ifPresent(zones -> painMaps.put(version.revision(), zones)));
+        Map<Long, SoapDetails> soaps = new HashMap<>();
+        versions.forEach(version -> {
+            version.entity().painMap().ifPresent(zones -> painMaps.put(version.revision(), zones));
+            soaps.put(version.revision(), version.entity().soap());
+        });
 
         auditLogService.record(AuditAction.READ, SESSION_ENTITY, sessionId);
         return new SessionVersions(versions, userIds.isEmpty() ? Map.of() : staffDirectory.fullNames(userIds),
-                painMaps);
+                painMaps, soaps);
     }
 
     private static void requireNotBeforeStart(TreatmentSummary treatment, TherapySessionData data) {
@@ -272,10 +327,27 @@ public class TherapySessionService {
         }
     }
 
+    /**
+     * D64: dry needling, or any invasive intervention, only with the clinical consent of the procedure recorded in the
+     * plan of the treatment.
+     */
+    private void requireProcedureConsents(Long treatmentId, TherapySessionData data) {
+        List<String> invasive = data.soap().invasiveInterventions();
+        if (invasive.isEmpty()) {
+            return;
+        }
+        Set<String> consented = treatmentQuery.consentedInterventions(treatmentId);
+        invasive.stream().filter(code -> !consented.contains(code)).findFirst().ifPresent(code -> {
+            String label = SessionCatalog.intervention(code).map(SessionCatalog.InterventionEntry::label)
+                    .orElse(code);
+            throw new BusinessRuleException(CONSENT_REQUIRED.formatted(label));
+        });
+    }
+
     private NamedSession named(TherapySession session) {
         Long responsibleId = session.getResponsibleId();
         return new NamedSession(session, staffDirectory.fullNames(Set.of(responsibleId)).get(responsibleId),
-                session.painMap().orElse(null));
+                session.painMap().orElse(null), session.soap());
     }
 
     private Long currentUserId() {

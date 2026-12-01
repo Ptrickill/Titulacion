@@ -123,6 +123,23 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
                 .content("{\"zones\":[{\"zone\":\"KNEE_FRONT_LEFT\",\"intensity\":6,\"radiatesTo\":\"CALF_LEFT\"}]}"))
                 .andExpect(status().isOk());
         perform(physio, get("/api/treatments/{id}/body-chart", treatmentId)).andExpect(status().isOk());
+        // MEJ-10: a SOAP session, a reassessment, its comparison and "Inicio"
+        perform(physio, post("/api/treatments/{id}/therapy-sessions", treatmentId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(TestSessions.body(LocalDate.now().minusDays(1), 3, OBSERVATION, """
+                        "comparedToPrevious":"BETTER","tolerance":"GOOD",
+                        "measurements":[{"kind":"ROM","code":"KNEE_FLEXION","side":"LEFT","value":110}],
+                        "interventions":[{"intervention":"MANUAL_THERAPY","durationMinutes":15}],
+                        "homeExercises":[{"exercise":"GLUTE_BRIDGE","sets":3,"repetitions":10,"timesPerDay":2}],
+                        """)))
+                .andExpect(status().isCreated());
+        perform(physio, post("/api/treatments/{id}/reassessments", treatmentId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"assessedOn\":\"" + LocalDate.now().minusDays(1) + "\",\"strength\":[{\"muscleGroup\":"
+                        + "\"TRUNK_FLEXORS\",\"side\":\"NONE\",\"grade\":4}]}"))
+                .andExpect(status().isCreated());
+        perform(physio, get("/api/treatments/{id}/assessments/comparison", treatmentId)).andExpect(status().isOk());
+        perform(physio, get("/api/physio/home")).andExpect(status().isOk());
         perform(physio, get("/api/patients/{id}/clinical-record/export.pdf", patientId)).andExpect(status().isOk());
         perform(physio, patch("/api/treatments/{id}/status", treatmentId).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"newStatus\":\"ABANDONED\",\"reason\":\"%s\"}".formatted(OBSERVATION)))

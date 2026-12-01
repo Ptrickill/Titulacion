@@ -4,6 +4,7 @@ import static java.util.stream.Collectors.toMap;
 import static java.util.stream.Collectors.toSet;
 
 import ec.rehabelite.appointments.AppointmentLifecycle;
+import ec.rehabelite.appointments.AppointmentSessionLinks;
 import ec.rehabelite.appointments.AppointmentStatus;
 import ec.rehabelite.appointments.AppointmentType;
 import ec.rehabelite.appointments.RescheduledAppointment;
@@ -95,6 +96,7 @@ public class AppointmentService {
     private final CurrentUserProvider currentUserProvider;
     private final AuditLogService auditLogService;
     private final ObjectProvider<AppointmentLifecycle> lifecycle;
+    private final ObjectProvider<AppointmentSessionLinks> sessionLinks;
     private final AppProperties properties;
     private final Clock clock;
 
@@ -119,10 +121,13 @@ public class AppointmentService {
 
     /**
      * An appointment of "Mi agenda", with the patient's active treatment (MEJ-08: its assessment opens with one click),
-     * or null.
+     * or null, and the therapy session registered from it (MEJ-10), or null.
+     *
+     * @param canRegisterSession the patient has an active treatment, the appointment has no session yet and it is
+     *                           attended, or scheduled and already started
      */
     public record PhysioAppointment(Appointment appointment, String patientName, boolean hasClinicalRecord,
-            Long activeTreatmentId, boolean canRecordAttendance) {
+            Long activeTreatmentId, boolean canRecordAttendance, Long sessionId, boolean canRegisterSession) {
     }
 
     /** "Mi agenda": the week of the authenticated physiotherapist. */
@@ -211,11 +216,21 @@ public class AppointmentService {
                 : clinicalRecordLookup.patientsWithRecord(patientIds(appointments));
         Map<Long, Long> activeTreatments = withRecord.isEmpty() ? Map.of()
                 : clinicalRecordLookup.activeTreatments(withRecord);
+        AppointmentSessionLinks links = sessionLinks.getIfAvailable();
+        Map<Long, Long> sessions = appointments.isEmpty() || links == null ? Map.of()
+                : links.sessionsOf(appointments.stream().map(Appointment::getId).toList());
         List<PhysioAppointment> rows = appointments.stream()
-                .map(appointment -> new PhysioAppointment(appointment, patientNames.get(appointment.getPatientId()),
-                        withRecord.contains(appointment.getPatientId()),
-                        activeTreatments.get(appointment.getPatientId()),
-                        appointment.isScheduled() && appointment.hasStarted(today, now)))
+                .map(appointment -> {
+                    Long treatmentId = activeTreatments.get(appointment.getPatientId());
+                    Long sessionId = sessions.get(appointment.getId());
+                    boolean started = appointment.hasStarted(today, now);
+                    boolean attendable = appointment.getStatus() == AppointmentStatus.ATTENDED
+                            || appointment.isScheduled() && started;
+                    return new PhysioAppointment(appointment, patientNames.get(appointment.getPatientId()),
+                            withRecord.contains(appointment.getPatientId()), treatmentId,
+                            appointment.isScheduled() && started, sessionId,
+                            treatmentId != null && sessionId == null && attendable);
+                })
                 .toList();
         return new PhysioAgenda(week, today, schedule, rows);
     }

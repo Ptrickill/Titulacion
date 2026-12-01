@@ -10,6 +10,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { openConfirmDialog } from '../../../shared/ui/confirm-dialog';
 import { EmptyState } from '../../../shared/ui/empty-state';
+import { PATIENT_RECORD } from '../record/patient-record-context';
 import { PainZone } from '../../../shared/body-chart/body-zones';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { PainMapTab } from '../body-chart/pain-map-tab';
@@ -125,7 +126,10 @@ export class AssessmentPage {
     this.planTab,
   ];
 
+  /** MEJ-10: inside a tab of the patient record, the record already shows the patient and the tabs. */
+  protected readonly inRecord = inject(PATIENT_RECORD, { optional: true }) !== null;
   protected readonly recordLink = `/physio/patients/${this.patientId}/clinical-record`;
+  protected readonly reassessmentLink = `/physio/patients/${this.patientId}/treatments/${this.treatmentId}/reassessment`;
   protected readonly timelineLink = `/physio/patients/${this.patientId}/treatments/${this.treatmentId}/timeline`;
   protected readonly bodyChartLink = `/physio/patients/${this.patientId}/treatments/${this.treatmentId}/body-chart`;
 

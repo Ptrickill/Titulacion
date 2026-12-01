@@ -9,6 +9,7 @@ import { MatSliderModule } from '@angular/material/slider';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { BodyChart } from '../../../shared/body-chart/body-chart';
+import { PATIENT_RECORD } from '../record/patient-record-context';
 import { PainZone, zoneLabelWithView } from '../../../shared/body-chart/body-zones';
 import { painFill, painInk } from '../../../shared/body-chart/pain-scale';
 import { EmptyState } from '../../../shared/ui/empty-state';
@@ -81,20 +82,22 @@ const READINGS: Record<ZoneChange['reading'], string> = {
     PageHeader,
   ],
   template: `
-    <app-page-header
-      title="Mapa corporal del dolor"
-      subtitle="Evolución del dolor por zona: la evaluación inicial y cada sesión que registró su mapa"
-      [backLink]="assessmentLink"
-    >
-      <a actions mat-stroked-button [routerLink]="assessmentLink">
-        <mat-icon aria-hidden="true">assignment</mat-icon>
-        Valoración
-      </a>
-      <a actions mat-stroked-button [routerLink]="timelineLink">
-        <mat-icon aria-hidden="true">timeline</mat-icon>
-        Línea de tiempo
-      </a>
-    </app-page-header>
+    @if (!inRecord) {
+      <app-page-header
+        title="Mapa corporal del dolor"
+        subtitle="Evolución del dolor por zona: la evaluación inicial y cada sesión que registró su mapa"
+        [backLink]="assessmentLink"
+      >
+        <a actions mat-stroked-button [routerLink]="assessmentLink">
+          <mat-icon aria-hidden="true">assignment</mat-icon>
+          Valoración
+        </a>
+        <a actions mat-stroked-button [routerLink]="timelineLink">
+          <mat-icon aria-hidden="true">timeline</mat-icon>
+          Línea de tiempo
+        </a>
+      </app-page-header>
+    }
 
     @if (resource.isLoading() && !resource.hasValue()) {
       <mat-progress-bar mode="indeterminate" aria-label="Cargando el mapa del dolor" />
@@ -387,6 +390,8 @@ export class BodyChartPage {
 
   protected readonly patientId = Number(this.route.paramMap.get('patientId'));
   protected readonly treatmentId = Number(this.route.paramMap.get('treatmentId'));
+  /** MEJ-10: inside a tab of the patient record, the record already shows the patient and the tabs. */
+  protected readonly inRecord = inject(PATIENT_RECORD, { optional: true }) !== null;
   protected readonly assessmentLink = `/physio/patients/${this.patientId}/treatments/${this.treatmentId}/assessment`;
   protected readonly timelineLink = `/physio/patients/${this.patientId}/treatments/${this.treatmentId}/timeline`;
 

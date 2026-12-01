@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -82,5 +83,11 @@ public interface TreatmentQueryPort {
      * chart), or empty when it was not recorded. One statement. Not audited here: the caller audits its read.
      */
     Optional<RecordedPainMap> initialPainMap(Long treatmentId);
+
+    /**
+     * The interventions of the treatment with a recorded clinical consent of the procedure (MEJ-10, D64: a session
+     * applies dry needling only with it), as codes of the catalog. One statement.
+     */
+    Set<String> consentedInterventions(Long treatmentId);
 
 }

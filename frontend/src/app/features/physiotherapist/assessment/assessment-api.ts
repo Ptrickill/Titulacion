@@ -101,6 +101,8 @@ export interface ClinicalCatalog {
   painTypes: Option[];
   painPatterns: Option[];
   painDepths: Option[];
+  /** MEJ-10: the templates of the home exercises, grouped by body region. */
+  homeExercises: GroupedOption[];
 }
 
 export interface BodyZoneOption extends Option {
@@ -250,6 +252,8 @@ export interface Plan {
   icfItems: string[];
   icfNote: string | null;
   interventions: string[];
+  /** MEJ-10: reassess every N completed sessions; null uses the clinic's default. */
+  reassessmentEvery?: number | null;
 }
 
 export interface Goal {
@@ -294,6 +298,57 @@ export interface Assessment {
   goals: Goal[];
   procedureConsents: ProcedureConsent[];
   legacyNotes: LegacyNote[];
+  /** MEJ-10: when the next reassessment is due. */
+  reassessment: ReassessmentInfo;
+}
+
+/** MEJ-10 (D65): a reassessment every N completed sessions since the last assessment. */
+export interface ReassessmentInfo {
+  /** The plan's interval, or the clinic's default. */
+  every: number;
+  completedSessions: number;
+  sinceLastAssessment: number;
+  lastAssessedOn: string | null;
+  /** Pending (only in an active treatment). */
+  due: boolean;
+}
+
+/** One assessment of the comparison: the initial one or a reassessment. */
+export interface AssessmentPoint {
+  id: number;
+  kind: 'INITIAL' | 'REASSESSMENT';
+  assessedOn: string;
+  /** Completed sessions when it was made; null before MEJ-10. */
+  completedSessionsAt: number | null;
+  examination: Examination;
+}
+
+/** A goal with its current value and whether it reaches its target (the suggestion of "Logrado"). */
+export interface GoalProgress {
+  goal: Goal;
+  currentValue: number | null;
+  reached: boolean;
+}
+
+/** GET /api/treatments/{id}/assessments/comparison and the answer of a reassessment. */
+export interface AssessmentComparison {
+  treatmentId: number;
+  active: boolean;
+  currentPainScore: number;
+  reassessment: ReassessmentInfo;
+  /** Chronological, the initial one first. */
+  assessments: AssessmentPoint[];
+  goals: GoalProgress[];
+}
+
+/** POST /api/treatments/{id}/reassessments. */
+export interface ReassessmentRequest {
+  assessedOn: string;
+  rom: RomMeasurement[];
+  strength: StrengthGrade[];
+  scales: ScaleScore[];
+  /** The goals in progress the physiotherapist confirms as achieved. */
+  achievedGoalIds: number[];
 }
 
 /**
@@ -339,6 +394,16 @@ export class AssessmentApi {
 
   updateGoal(treatmentId: number, goalId: number, goal: GoalRequest): Observable<Goal> {
     return this.http.put<Goal>(`/api/treatments/${treatmentId}/goals/${goalId}`, goal);
+  }
+
+  /** MEJ-10: the initial assessment and the reassessments, to compare them. */
+  comparison(treatmentId: number): Observable<AssessmentComparison> {
+    return this.http.get<AssessmentComparison>(`/api/treatments/${treatmentId}/assessments/comparison`);
+  }
+
+  /** MEJ-10: records a reassessment and answers the comparison with it. */
+  reassess(treatmentId: number, request: ReassessmentRequest): Observable<AssessmentComparison> {
+    return this.http.post<AssessmentComparison>(`/api/treatments/${treatmentId}/reassessments`, request);
   }
 
   recordProcedureConsent(

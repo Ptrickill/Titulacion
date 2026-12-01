@@ -70,6 +70,25 @@ describe('AssessmentPage (MEJ-08)', () => {
 
   afterEach(() => backend.verify());
 
+  it('tells when the reassessment is due and opens it (MEJ-10)', async () => {
+    await open(
+      fakeAssessment({
+        reassessment: { every: 6, completedSessions: 6, sinceLastAssessment: 6, lastAssessedOn: null, due: true },
+      }),
+    );
+
+    const notice = element.querySelector('.reassessment')!;
+    expect(notice.classList).toContain('due');
+    expect(notice.textContent?.replace(/\s+/g, ' ')).toContain(
+      'Reevaluación pendiente: 6 de 6 sesiones realizadas desde la última valoración.',
+    );
+    expect(notice.querySelector('a')?.getAttribute('href')).toBe(
+      '/physio/patients/15/treatments/30/reassessment',
+    );
+    // Outside the patient record, the page keeps its own header
+    expect(element.querySelector('app-page-header')).not.toBeNull();
+  });
+
   it('shows the fixed header with the patient, the treatment and the current EVA', async () => {
     await open();
 
@@ -358,6 +377,7 @@ describe('AssessmentPage (MEJ-08)', () => {
       icfItems: ['b280'],
       icfNote: null,
       interventions: ['DRY_NEEDLING'],
+      reassessmentEvery: null,
     });
     request.flush(request.request.body);
     await settle();
