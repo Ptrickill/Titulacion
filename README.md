@@ -31,13 +31,14 @@ rehab-elite/
 │       │   ├── clinicalrecords/     clinical records (full audited view, history edits), treatments, ICD-10 catalog,
 │       │   │                        responsible physiotherapists and status changes with their history;
 │       │   │                        structured physiotherapy assessment: history, anamnesis, flags, examination,
-│       │   │                        functional scales, ICF plan, SMART goals and procedure consents (MEJ-08)
-│       │   ├── sessions/            therapy sessions
+│       │   │                        functional scales, ICF plan, SMART goals and procedure consents (MEJ-08);
+│       │   │                        catalog of the body chart zones and pain map of the initial assessment (MEJ-09)
+│       │   ├── sessions/            therapy sessions, their optional pain map and the body chart evolution (MEJ-09)
 │       │   ├── aisummary/           AI summaries
 │       │   ├── appointments/        agenda of appointments: booking, rescheduling, attendance (MEJ-07);
 │       │   │                        cancels the orphan appointments of inactive physiotherapists and of
 │       │   │                        patients who can no longer receive care (TEC-17)
-│       │   ├── portal/              patient portal (treatment progress, upcoming appointments)
+│       │   ├── portal/              patient portal (treatment progress, upcoming appointments, colours of the pain map)
 │       │   ├── reports/             operational reports
 │       │   ├── audit/               append-only audit log (read-only API: all of it for the director, the patients' part for the reception)
 │       │   │                        and Hibernate Envers revisions of treatments and therapy sessions
@@ -243,6 +244,6 @@ No secrets are needed: the backend tests use the synthetic values in `applicatio
 - [`docs/user-stories.md`](docs/user-stories.md) — user stories and acceptance criteria (Spanish)
 - [`docs/evidence/`](docs/evidence/) — sprint evidence (boards, burndown, CI runs, screenshots, minutes)
 - [`docs/compliance/lopdp.md`](docs/compliance/lopdp.md) — data protection (LOPDP) compliance matrix and the clinic's responsibilities (Spanish, MEJ-06)
-- [`docs/clinical/validacion-clinica.md`](docs/clinical/validacion-clinica.md) — clinical reference values (normal ranges, scale bands, MCID, flags, interventions, special tests) with their sources, to be validated by the clinic (Spanish, MEJ-08)
+- [`docs/clinical/validacion-clinica.md`](docs/clinical/validacion-clinica.md) — clinical reference values (normal ranges, scale bands, MCID, flags, interventions, special tests, body chart zones) with their sources, to be validated by the clinic (Spanish, MEJ-08, MEJ-09)
 - [`docs/deployment/cifrado.md`](docs/deployment/cifrado.md) — encryption of the clinical text: the key, its rotation and its backup (Spanish, MEJ-06)
 - GitHub templates: [user story issue](.github/ISSUE_TEMPLATE/user-story.md) and [pull request](.github/pull_request_template.md)

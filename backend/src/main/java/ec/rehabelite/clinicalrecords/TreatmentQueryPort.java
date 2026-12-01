@@ -77,4 +77,10 @@ public interface TreatmentQueryPort {
      */
     Page<ActiveTreatment> activeTreatments(Collection<Long> responsibleIds, Pageable pageable);
 
+    /**
+     * The pain map of the initial assessment of the treatment (MEJ-09: the first point of the evolution of the body
+     * chart), or empty when it was not recorded. One statement. Not audited here: the caller audits its read.
+     */
+    Optional<RecordedPainMap> initialPainMap(Long treatmentId);
+
 }

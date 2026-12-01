@@ -155,6 +155,24 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
         assertThat(entriesOf(writer)).hasSize(3);
     }
 
+    /** MEJ-09: the pain map is part of the assessment; reading the body chart is a READ of the treatment. */
+    @Test
+    void theBodyChartIsAuditedAsPartOfTheAssessmentAndAsARead() throws Exception {
+        ClinicalData data = createRecord();
+        User writer = createUser(Role.PHYSIOTHERAPIST);
+        String map = "{\"zones\":[{\"zone\":\"LUMBAR_SPINE\",\"intensity\":6}]}";
+        perform(writer, put("/api/treatments/{id}/initial-assessment/pain-map", data.treatmentId())
+                .contentType(MediaType.APPLICATION_JSON).content(map)).andExpect(status().isOk());
+        perform(writer, put("/api/treatments/{id}/initial-assessment/pain-map", data.treatmentId())
+                .contentType(MediaType.APPLICATION_JSON).content(map)).andExpect(status().isOk());
+        assertThat(entriesOf(writer)).extracting(entry -> entry.get("action") + " " + entry.get("entity_type"))
+                .containsExactly("CREATE Assessment");
+
+        User reader = createUser(Role.PHYSIOTHERAPIST);
+        perform(reader, get("/api/treatments/{id}/body-chart", data.treatmentId())).andExpect(status().isOk());
+        assertSingleEntry(reader, "READ", "Treatment", data.treatmentId());
+    }
+
     @Test
     void readingTheClinicalRecordIsAuditedAsRead() throws Exception {
         ClinicalData data = createRecord();

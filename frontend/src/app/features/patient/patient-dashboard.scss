@@ -19,7 +19,9 @@ mat-progress-bar {
   align-items: stretch;
 }
 
-.sessions {
+.sessions,
+.pain-map {
+  display: block;
   margin-top: 24px;
 }
 

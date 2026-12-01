@@ -74,3 +74,31 @@ mat-form-field {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+// MEJ-09: the optional pain map of a completed session
+.pain-map {
+  min-width: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--re-gray-200);
+}
+
+.pain-map-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+
+  h3 {
+    margin: 0;
+    color: var(--re-text);
+    font-size: 15px;
+    font-weight: 700;
+  }
+}
+
+.pain-map-note {
+  margin: 8px 0 12px;
+  color: var(--re-text-muted);
+  font-size: 12px;
+}

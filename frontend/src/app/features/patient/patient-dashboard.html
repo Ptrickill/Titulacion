@@ -52,6 +52,10 @@
         <app-therapist-instruction-card [instruction]="d.instruction" />
       </div>
 
+      @if (d.painMaps.length > 0) {
+        <app-portal-pain-map-card class="pain-map" [maps]="d.painMaps" />
+      }
+
       <app-portal-session-list class="sessions" [sessions]="d.sessions" />
     }
   }

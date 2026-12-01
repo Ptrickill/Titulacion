@@ -179,6 +179,34 @@
       </mat-form-field>
     </div>
 
+    @if (form.controls.status.value === 'COMPLETED') {
+      <section class="pain-map" aria-labelledby="pain-map-title">
+        <div class="pain-map-head">
+          <h3 id="pain-map-title">Mapa del dolor (opcional)</h3>
+          <mat-slide-toggle
+            [checked]="recordPainMap()"
+            [disabled]="!!blockedMessage()"
+            (change)="togglePainMap($event.checked)"
+          >
+            Registrar el mapa del dolor de esta sesión
+          </mat-slide-toggle>
+        </div>
+        @if (recordPainMap()) {
+          <p class="pain-map-note">Marque cada zona con dolor; sin zonas, queda registrado que no hay dolor.</p>
+          @if (catalog(); as catalog) {
+            <app-pain-map-editor [catalog]="catalog" [editable]="!blockedMessage()" [(zones)]="painZones" />
+          } @else if (catalogError()) {
+            <p class="pain-map-note" role="alert">
+              No se pudo cargar el catálogo de zonas.
+              <button mat-button type="button" (click)="togglePainMap(true)">Reintentar</button>
+            </p>
+          } @else {
+            <mat-progress-bar mode="indeterminate" aria-label="Cargando el mapa del dolor" />
+          }
+        }
+      </section>
+    }
+
     @if (errorMessage(); as message) {
       <div class="error" role="alert">
         <mat-icon aria-hidden="true">error</mat-icon>

@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable, shareReplay } from 'rxjs';
+import { PainZone } from '../../../shared/body-chart/body-zones';
 import { BadgeTone } from '../../../shared/ui/status-badge';
 
 /** An option of a clinical catalog (MEJ-08): the code the API keeps and its Spanish label. */
@@ -93,6 +94,19 @@ export interface ClinicalCatalog {
   goalMetrics: Option[];
   goalTemplates: TemplateOption[];
   goalStatuses: Option[];
+  /** MEJ-09: the zones of the body chart and the qualities of pain. */
+  bodyZones: BodyZoneOption[];
+  bodyViews: Option[];
+  bodyZoneRegions: Option[];
+  painTypes: Option[];
+  painPatterns: Option[];
+  painDepths: Option[];
+}
+
+export interface BodyZoneOption extends Option {
+  view: string;
+  region: string;
+  side: string;
 }
 
 export type Side = 'LEFT' | 'RIGHT' | 'NONE';
@@ -274,6 +288,8 @@ export interface Assessment {
   anamnesis: Anamnesis;
   flags: FlagAnswer[];
   initialAssessment: Examination | null;
+  /** MEJ-09: the zones of the pain map of the initial assessment, empty when nothing hurts, null when not recorded. */
+  initialPainMap: PainZone[] | null;
   plan: Plan;
   goals: Goal[];
   procedureConsents: ProcedureConsent[];
@@ -306,6 +322,11 @@ export class AssessmentApi {
 
   saveExamination(treatmentId: number, examination: Examination): Observable<Examination> {
     return this.http.put<Examination>(`/api/treatments/${treatmentId}/initial-assessment`, examination);
+  }
+
+  /** MEJ-09: replaces the pain map of the initial assessment (an empty list: nothing hurts). */
+  savePainMap(treatmentId: number, zones: PainZone[]): Observable<PainZone[]> {
+    return this.http.put<PainZone[]>(`/api/treatments/${treatmentId}/initial-assessment/pain-map`, { zones });
   }
 
   savePlan(treatmentId: number, plan: Plan): Observable<Plan> {

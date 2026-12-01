@@ -3,6 +3,7 @@ package ec.rehabelite.clinicalrecords.application;
 import ec.rehabelite.clinicalrecords.Contraindication;
 import ec.rehabelite.clinicalrecords.DocumentSection;
 import ec.rehabelite.clinicalrecords.DocumentSection.Entry;
+import ec.rehabelite.clinicalrecords.PainZone;
 import ec.rehabelite.clinicalrecords.domain.assessment.AnamnesisCatalog.FactorGroup;
 import ec.rehabelite.clinicalrecords.domain.assessment.AnamnesisCatalog.FlagGroup;
 import ec.rehabelite.clinicalrecords.domain.assessment.AnamnesisData;
@@ -76,10 +77,14 @@ final class AssessmentDocument {
 
     /** The sections of the assessment of a treatment, in the order of its tabs. */
     static List<DocumentSection> treatment(AnamnesisData anamnesis, List<FlagAnswer> flags,
-            ExaminationData initial, PlanData plan, List<TreatmentGoal> goals, List<ProcedureConsent> consents) {
+            List<PainZone> painMap, ExaminationData initial, PlanData plan, List<TreatmentGoal> goals,
+            List<ProcedureConsent> consents) {
         List<DocumentSection> sections = new ArrayList<>();
         if (anamnesis != null) {
             section(sections, "Anamnesis", false, anamnesis(anamnesis));
+        }
+        if (painMap != null) {
+            section(sections, "Mapa del dolor de la valoración inicial", false, painMap(painMap));
         }
         section(sections, "Banderas rojas", false, flags(flags, FlagGroup.RED));
         section(sections, "Banderas amarillas", true, flags(flags, FlagGroup.YELLOW));
@@ -104,6 +109,14 @@ final class AssessmentDocument {
         section(sections, "Objetivos SMART", false, goals.stream()
                 .map(goal -> new Entry(goal.getTerm().label(), goal(goal))).toList());
         return sections;
+    }
+
+    /** One entry per painful zone (MEJ-09), or "Sin dolor" when the map was recorded without zones. */
+    static List<Entry> painMap(List<PainZone> zones) {
+        if (zones.isEmpty()) {
+            return List.of(new Entry("Zonas", "Sin dolor"));
+        }
+        return zones.stream().map(zone -> new Entry(zone.zone().labelWithView(), zone.details())).toList();
     }
 
     private static List<Entry> anamnesis(AnamnesisData data) {

@@ -1,3 +1,4 @@
+import { BODY_ZONES, PainZone, REGION_LABELS } from '../../../shared/body-chart/body-zones';
 import { Assessment, ClinicalCatalog } from './assessment-api';
 
 /** A piece of the clinical catalogs (MEJ-08) with the real codes, for the tests. */
@@ -163,6 +164,47 @@ export function fakeCatalog(): ClinicalCatalog {
       { code: 'IN_PROGRESS', label: 'En curso' },
       { code: 'ACHIEVED', label: 'Logrado' },
     ],
+    bodyZones: BODY_ZONES.map((zone) => ({
+      code: zone.code,
+      label: zone.label,
+      view: zone.view,
+      region: zone.region,
+      side: zone.side,
+    })),
+    bodyViews: [
+      { code: 'FRONT', label: 'Frente' },
+      { code: 'BACK', label: 'Espalda' },
+    ],
+    bodyZoneRegions: Object.entries(REGION_LABELS).map(([code, label]) => ({ code, label })),
+    painTypes: [
+      { code: 'DULL', label: 'Sordo' },
+      { code: 'SHARP', label: 'Punzante' },
+      { code: 'BURNING', label: 'Quemante' },
+      { code: 'TINGLING', label: 'Hormigueo' },
+      { code: 'NUMBNESS', label: 'Entumecimiento' },
+      { code: 'STIFFNESS', label: 'Rigidez' },
+    ],
+    painPatterns: [
+      { code: 'CONSTANT', label: 'Constante' },
+      { code: 'INTERMITTENT', label: 'Intermitente' },
+    ],
+    painDepths: [
+      { code: 'SUPERFICIAL', label: 'Superficial' },
+      { code: 'DEEP', label: 'Profundo' },
+    ],
+  };
+}
+
+/** A painful zone with EVA 5 and nothing else recorded, unless given. */
+export function fakePainZone(overrides: Partial<PainZone> = {}): PainZone {
+  return {
+    zone: 'LUMBAR_SPINE',
+    intensity: 5,
+    types: [],
+    pattern: null,
+    depth: null,
+    radiatesTo: null,
+    ...overrides,
   };
 }
 
@@ -211,6 +253,7 @@ export function fakeAssessment(overrides: Partial<Assessment> = {}): Assessment 
     },
     flags: [],
     initialAssessment: null,
+    initialPainMap: null,
     plan: {
       plannedSessions: 12,
       frequencyPerWeek: null,

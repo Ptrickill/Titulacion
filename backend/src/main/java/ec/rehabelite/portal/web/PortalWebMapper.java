@@ -2,6 +2,8 @@ package ec.rehabelite.portal.web;
 
 import ec.rehabelite.clinicalrecords.PatientTreatment;
 import ec.rehabelite.portal.application.PortalService.PortalInstruction;
+import ec.rehabelite.portal.application.PortalService.PortalPainMap;
+import ec.rehabelite.portal.application.PortalService.PortalPainZone;
 import ec.rehabelite.portal.application.PortalService.PortalSession;
 import ec.rehabelite.portal.application.PortalService.PortalTreatment;
 import ec.rehabelite.portal.domain.PainEvolutionPoint;
@@ -9,6 +11,8 @@ import ec.rehabelite.portal.domain.TreatmentProgress;
 import ec.rehabelite.portal.web.PortalResponses.DiagnosisResponse;
 import ec.rehabelite.portal.web.PortalResponses.PainPointResponse;
 import ec.rehabelite.portal.web.PortalResponses.PortalInstructionResponse;
+import ec.rehabelite.portal.web.PortalResponses.PortalPainMapResponse;
+import ec.rehabelite.portal.web.PortalResponses.PortalPainZoneResponse;
 import ec.rehabelite.portal.web.PortalResponses.PortalSessionResponse;
 import ec.rehabelite.portal.web.PortalResponses.PortalTreatmentResponse;
 import ec.rehabelite.portal.web.PortalResponses.TreatmentProgressResponse;
@@ -24,6 +28,12 @@ interface PortalWebMapper {
     PainPointResponse toResponse(PainEvolutionPoint point);
 
     PortalInstructionResponse toResponse(PortalInstruction instruction);
+
+    PortalPainMapResponse toResponse(PortalPainMap map);
+
+    PortalPainZoneResponse toResponse(PortalPainZone zone);
+
+    List<PortalPainMapResponse> toPainMapResponses(List<PortalPainMap> maps);
 
     /** Every property comes from the session, except the name of its physiotherapist. */
     @Mapping(target = ".", source = "session")

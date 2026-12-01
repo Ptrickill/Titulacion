@@ -83,6 +83,7 @@ describe('AssessmentPage (MEJ-08)', () => {
     expect(element.querySelector('.alerts')).toBeNull();
     expect(Array.from(element.querySelectorAll('[role="tab"]')).map(clean)).toEqual([
       'Anamnesis',
+      'Mapa del dolor',
       'Banderas',
       'Antecedentes',
       'Exploración',

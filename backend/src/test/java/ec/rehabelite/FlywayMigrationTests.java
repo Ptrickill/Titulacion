@@ -52,9 +52,9 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void appliesV1ToV15() {
+    void appliesV1ToV16() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16");
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -92,7 +92,9 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
                 "treatment_anamnesis_factors", "treatment_anamnesis_flags", "assessments", "assessment_findings",
                 "assessment_rom_measurements", "assessment_strength_grades", "assessment_special_tests",
                 "assessment_scale_scores", "treatment_plans", "treatment_plan_icf_items",
-                "treatment_plan_interventions", "treatment_goals", "procedure_consents")) {
+                "treatment_plan_interventions", "treatment_goals", "procedure_consents",
+                // MEJ-09 (V16): the zones of the pain maps
+                "assessment_pain_zones", "therapy_session_pain_zones")) {
             assertThat(jdbc.queryForList(columns, String.class, table + "_aud")).as(table)
                     .isEqualTo(jdbc.queryForList(columns, String.class, table));
         }
@@ -646,6 +648,69 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
             assertThatThrownBy(() -> other.update("""
                     INSERT INTO treatment_anamneses (treatment_id, onset_value) VALUES (?, 3)""", existing))
                     .rootCause().hasMessageContaining("ck_treatment_anamneses_onset_both");
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
+        }
+    }
+
+    /**
+     * MEJ-09: V16 on a database at V15 with an assessment and a session. Neither had a pain map, so both stay as not
+     * recorded, and the zones keep their rules: intensity from 0 to 10, the kinds of pain as codes separated by commas,
+     * and a zone that never radiates to itself.
+     */
+    @Test
+    void v16AddsThePainMapsWithoutChangingTheExistingRows() {
+        String database = "mej09_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE DATABASE " + database);
+        try {
+            String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+            DriverManagerDataSource dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                    POSTGRES.getPassword());
+            JdbcTemplate other = new JdbcTemplate(dataSource);
+            configure(dataSource).target("15").load().migrate();
+            Long physio = other.queryForObject("""
+                    INSERT INTO users (email, password_hash, full_name, role, email_verified_at)
+                    VALUES ('fisio@rehabelite.test', '$2a$10$hash', 'Fisio Uno', 'PHYSIOTHERAPIST', now())
+                    RETURNING id""", Long.class);
+            Long patient = other.queryForObject("""
+                    INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex)
+                    VALUES ('1710034065', '1710034065', 'Rosa', 'Ortiz', DATE '1968-04-12', 'FEMALE')
+                    RETURNING id""", Long.class);
+            Long record = other.queryForObject("INSERT INTO clinical_records (patient_id) VALUES (?) RETURNING id",
+                    Long.class, patient);
+            Long treatment = other.queryForObject("""
+                    INSERT INTO treatments (clinical_record_id, diagnosis_code, chief_complaint, referring_physician,
+                                            severity, initial_pain_score, planned_sessions, status, start_date)
+                    VALUES (?, 'M54.5', 'enc:v1:c', 'Dr. Andrade', 'MODERATE', 6, 10, 'ACTIVE', DATE '2026-11-02')
+                    RETURNING id""", Long.class, record);
+            Long assessment = other.queryForObject("""
+                    INSERT INTO assessments (treatment_id, kind, assessed_on) VALUES (?, 'INITIAL', DATE '2026-11-03')
+                    RETURNING id""", Long.class, treatment);
+            Long session = other.queryForObject("""
+                    INSERT INTO therapy_sessions (treatment_id, responsible_id, sequence_number, session_date,
+                                                  session_time, session_type, activities_performed,
+                                                  clinical_observations, pain_score, progress_status, status)
+                    VALUES (?, ?, 1, DATE '2026-11-04', TIME '09:00', 'Fisioterapia', 'enc:v1:a', 'enc:v1:o', 5,
+                            'STABLE', 'COMPLETED') RETURNING id""", Long.class, treatment, physio);
+
+            configure(dataSource).load().migrate();
+
+            assertThat(other.queryForObject("SELECT pain_map_recorded FROM assessments WHERE id = ?", Boolean.class,
+                    assessment)).isFalse();
+            assertThat(other.queryForObject("SELECT pain_map_recorded FROM therapy_sessions WHERE id = ?",
+                    Boolean.class, session)).isFalse();
+            other.update("""
+                    INSERT INTO therapy_session_pain_zones (therapy_session_id, zone_code, intensity, pain_types,
+                                                            pattern, depth, radiates_to)
+                    VALUES (?, 'LUMBAR_SPINE', 7, 'DULL,SHARP', 'CONSTANT', 'DEEP', 'BUTTOCK_LEFT')""", session);
+            String zone = "INSERT INTO assessment_pain_zones (assessment_id, zone_code, intensity, pain_types, "
+                    + "radiates_to) VALUES (?, ?, ?, ?, ?)";
+            assertThatThrownBy(() -> other.update(zone, assessment, "KNEE_FRONT_LEFT", 11, null, null))
+                    .rootCause().hasMessageContaining("ck_assessment_pain_zones_intensity");
+            assertThatThrownBy(() -> other.update(zone, assessment, "KNEE_FRONT_LEFT", 5, "SHARP;DULL", null))
+                    .rootCause().hasMessageContaining("ck_assessment_pain_zones_types");
+            assertThatThrownBy(() -> other.update(zone, assessment, "KNEE_FRONT_LEFT", 5, null, "KNEE_FRONT_LEFT"))
+                    .rootCause().hasMessageContaining("ck_assessment_pain_zones_radiation");
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
         }

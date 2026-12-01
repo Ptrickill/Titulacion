@@ -4,6 +4,7 @@ import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
 import ec.rehabelite.auth.CurrentUserProvider;
 import ec.rehabelite.auth.StaffDirectory;
+import ec.rehabelite.clinicalrecords.PainZone;
 import ec.rehabelite.clinicalrecords.TreatmentSessionFacts;
 import ec.rehabelite.clinicalrecords.domain.ClinicalRecord;
 import ec.rehabelite.clinicalrecords.domain.ClinicalRecordRepository;
@@ -101,13 +102,16 @@ public class AssessmentService {
      *
      * @param responsibleId    the current responsible physiotherapist, or null
      * @param currentPainScore the EVA of the last completed session, or the initial one
+     * @param initialPainMap   the zones of the pain map of the initial assessment (MEJ-09), empty when nothing hurts,
+     *                         or null when it was not recorded
      * @param userNames        names of the responsible and of whoever recorded a procedure consent, by user id
      * @param editBlocked      why the page is read-only (an inactive treatment, a patient without consent or
      *                         blocked), or null when it can be edited
      */
     public record AssessmentPage(Treatment treatment, ClinicalRecord record, PatientCard patient, LocalDate today,
             Long responsibleId, int currentPainScore, BackgroundData background, AnamnesisData anamnesis,
-            List<FlagAnswer> flags, ExaminationData initialAssessment, PlanData plan, List<TreatmentGoal> goals,
+            List<FlagAnswer> flags, ExaminationData initialAssessment, List<PainZone> initialPainMap, PlanData plan,
+            List<TreatmentGoal> goals,
             List<ProcedureConsent> procedureConsents, Map<Long, String> userNames, String editBlocked) {
 
         public String nameOf(Long userId) {
@@ -141,6 +145,8 @@ public class AssessmentService {
         consents.forEach(consent -> userIds.add(consent.getRecordedBy()));
 
         Optional<TreatmentAnamnesis> anamnesis = anamnesisRepository.findByTreatmentId(treatmentId);
+        Optional<Assessment> initial = assessmentRepository.findByTreatmentIdAndKind(treatmentId,
+                AssessmentKind.INITIAL);
 
         AssessmentPage page = new AssessmentPage(treatment, record, patient, ClinicCalendar.today(clock),
                 responsibleId, currentPainScore,
@@ -148,8 +154,8 @@ public class AssessmentService {
                         .orElse(null),
                 anamnesis.map(TreatmentAnamnesis::data).orElse(null),
                 anamnesis.map(TreatmentAnamnesis::flagAnswers).orElse(List.of()),
-                assessmentRepository.findByTreatmentIdAndKind(treatmentId, AssessmentKind.INITIAL)
-                        .map(Assessment::data).orElse(null),
+                initial.map(Assessment::data).orElse(null),
+                initial.flatMap(Assessment::painMap).orElse(null),
                 planRepository.findByTreatmentId(treatmentId).map(TreatmentPlan::data).orElse(null),
                 goalRepository.findByTreatmentIdOrderByIdAsc(treatmentId), consents,
                 userIds.isEmpty() ? Map.of() : staffDirectory.fullNames(userIds),
@@ -253,6 +259,32 @@ public class AssessmentService {
             audit(AuditAction.UPDATE, ASSESSMENT_ENTITY, assessment.getId());
         }
         return assessment.data();
+    }
+
+    /**
+     * Saves the pain map of the initial assessment (MEJ-09): its painful zones, or none when nothing hurts. Without an
+     * initial assessment yet, starts it today. Audited as CREATE or UPDATE Assessment; the same zones change nothing.
+     *
+     * @throws InvalidRequestException if a zone repeats
+     */
+    @Transactional
+    public List<PainZone> saveInitialPainMap(Long treatmentId, List<PainZone> zones) {
+        editableTreatment(treatmentId);
+        Long userId = currentUserId();
+        Instant now = clock.instant();
+        Optional<Assessment> existing = assessmentRepository.findByTreatmentIdAndKind(treatmentId,
+                AssessmentKind.INITIAL);
+        if (existing.isEmpty()) {
+            Assessment created = assessmentRepository.save(Assessment.startWithPainMap(treatmentId,
+                    AssessmentKind.INITIAL, ClinicCalendar.today(clock), zones, userId, now));
+            audit(AuditAction.CREATE, ASSESSMENT_ENTITY, created.getId());
+            return created.painMap().orElseThrow();
+        }
+        Assessment assessment = existing.get();
+        if (assessment.updatePainMap(zones, userId, now)) {
+            audit(AuditAction.UPDATE, ASSESSMENT_ENTITY, assessment.getId());
+        }
+        return assessment.painMap().orElseThrow();
     }
 
     /**

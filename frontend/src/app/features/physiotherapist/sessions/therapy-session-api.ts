@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { Page } from '../../../core/http/page';
+import type { PainZone } from '../../../shared/body-chart/body-zones';
 import type { SessionStatus } from '../../../shared/clinical/session-labels';
 
 export type { SessionStatus };
@@ -26,6 +27,11 @@ export interface TherapySessionRequest {
   painScore: number;
   progressStatus: ProgressStatus;
   status: SessionStatus;
+  /**
+   * MEJ-09, optional and only on a completed session: the zones of the pain map (empty: nothing hurts), or null when
+   * the map is not recorded. The lists and the timeline never bring it.
+   */
+  painMap?: PainZone[] | null;
 }
 
 /** A staff member as the sessions API returns it; the name is null if the account no longer exists. */

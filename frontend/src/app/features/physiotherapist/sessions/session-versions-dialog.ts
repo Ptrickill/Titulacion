@@ -5,6 +5,7 @@ import { MAT_DIALOG_DATA, MatDialog, MatDialogModule } from '@angular/material/d
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Observable } from 'rxjs';
 import { problemDetailMessage } from '../../../core/http/problem-detail';
+import { PainZone, zoneLabelWithView } from '../../../shared/body-chart/body-zones';
 import { StatusBadge } from '../../../shared/ui/status-badge';
 import { PROGRESS_STATUS_LABELS, SESSION_STATUS_LABELS } from './session-labels';
 import { TherapySessionApi, TherapySessionVersion } from './therapy-session-api';
@@ -36,6 +37,13 @@ export class SessionVersionsDialog {
 
   protected readonly versions = signal<TherapySessionVersion[] | null>(null);
   protected readonly errorMessage = signal<string | null>(null);
+
+  /** MEJ-09: the pain map of the version in one line, e.g. "Columna lumbar (espalda): EVA 6". */
+  protected painMapText(zones: PainZone[]): string {
+    return zones.length === 0
+      ? 'Sin dolor'
+      : zones.map((zone) => `${zoneLabelWithView(zone.zone)}: EVA ${zone.intensity}`).join('; ');
+  }
 
   constructor() {
     inject(TherapySessionApi)

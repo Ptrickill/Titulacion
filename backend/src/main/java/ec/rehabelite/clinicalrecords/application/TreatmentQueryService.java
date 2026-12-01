@@ -4,6 +4,7 @@ import static java.util.stream.Collectors.toMap;
 
 import ec.rehabelite.clinicalrecords.ActiveTreatment;
 import ec.rehabelite.clinicalrecords.PatientTreatment;
+import ec.rehabelite.clinicalrecords.RecordedPainMap;
 import ec.rehabelite.clinicalrecords.TreatmentFilter;
 import ec.rehabelite.clinicalrecords.TreatmentQueryPort;
 import ec.rehabelite.clinicalrecords.TreatmentSummary;
@@ -15,6 +16,8 @@ import ec.rehabelite.clinicalrecords.domain.TreatmentListRow;
 import ec.rehabelite.clinicalrecords.domain.TreatmentReportQueries.ReportCriteria;
 import ec.rehabelite.clinicalrecords.domain.TreatmentRepository;
 import ec.rehabelite.clinicalrecords.domain.TreatmentStatus;
+import ec.rehabelite.clinicalrecords.domain.assessment.AssessmentRepository;
+import ec.rehabelite.clinicalrecords.domain.assessment.ExaminationCatalog.AssessmentKind;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -43,6 +46,7 @@ class TreatmentQueryService implements TreatmentQueryPort {
 
     private final TreatmentRepository treatmentRepository;
     private final ResponsibleAssignmentRepository assignmentRepository;
+    private final AssessmentRepository assessmentRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -129,6 +133,14 @@ class TreatmentQueryService implements TreatmentQueryPort {
             return Page.empty(unsorted);
         }
         return treatmentRepository.findWithCurrentResponsibleIn(TreatmentStatus.ACTIVE, responsibleIds, unsorted);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<RecordedPainMap> initialPainMap(Long treatmentId) {
+        return assessmentRepository.findWithPainZones(treatmentId, AssessmentKind.INITIAL)
+                .flatMap(assessment -> assessment.painMap()
+                        .map(zones -> new RecordedPainMap(assessment.getAssessedOn(), zones)));
     }
 
     private static ReportCriteria criteriaOf(TreatmentFilter filter) {

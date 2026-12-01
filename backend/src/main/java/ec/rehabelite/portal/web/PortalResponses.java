@@ -73,6 +73,18 @@ final class PortalResponses {
 
     }
 
+    @Schema(description = "Mapa del dolor de la evolución, solo con las zonas y su intensidad (MEJ-09)")
+    record PortalPainMapResponse(
+            @Schema(example = "Sesión 3", description = "\"Evaluación inicial\" o \"Sesión N\"") String label,
+            LocalDate date,
+            @Schema(description = "Zonas con dolor; vacía si no hay dolor") List<PortalPainZoneResponse> zones) {
+    }
+
+    @Schema(description = "Zona con dolor: solo su código y su intensidad, sin tipos ni irradiación")
+    record PortalPainZoneResponse(@Schema(example = "KNEE_FRONT_LEFT") String zone,
+            @Schema(description = "Escala EVA, 0 a 10") int intensity) {
+    }
+
     @Schema(description = "Avance de un tratamiento del paciente autenticado")
     record TreatmentProgressResponse(
             Long treatmentId,

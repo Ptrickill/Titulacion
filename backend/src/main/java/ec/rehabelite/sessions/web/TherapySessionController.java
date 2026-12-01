@@ -48,7 +48,8 @@ class TherapySessionController {
             description = "Registra la sesión en un tratamiento ACTIVE. El servidor asigna el número correlativo "
                     + "(el mayor del tratamiento + 1, con el tratamiento bloqueado) y toma como responsable al "
                     + "fisioterapeuta autenticado; si el cuerpo trae responsable o correlativo, se ignoran. La fecha no "
-                    + "puede ser posterior a hoy ni anterior al inicio del tratamiento. Queda auditada como CREATE.")
+                    + "puede ser posterior a hoy ni anterior al inicio del tratamiento. Desde MEJ-09 admite el mapa del "
+                    + "dolor (painMap), opcional y solo en una sesión realizada. Queda auditada como CREATE.")
     @ApiResponse(responseCode = "201", description = "Sesión registrada")
     @ApiResponse(responseCode = "400", description = "Campo obligatorio vacío, EVA fuera de 0 a 10 o fecha futura",
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
@@ -57,8 +58,9 @@ class TherapySessionController {
             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "404", description = "El tratamiento no existe", content = @Content(
             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(responseCode = "422", description = "El tratamiento no está activo o la fecha es anterior a su "
-            + "inicio", content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+    @ApiResponse(responseCode = "422", description = "El tratamiento no está activo, la fecha es anterior a su "
+            + "inicio o el mapa del dolor viene en una sesión no realizada", content = @Content(
+                    mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemDetail.class)))
     ResponseEntity<TherapySessionResponse> register(@PathVariable Long treatmentId,
             @Valid @RequestBody TherapySessionRequest request) {
@@ -82,7 +84,7 @@ class TherapySessionController {
             @Parameter(description = "Tamaño de página (1 a 100)", example = "20")
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
         SessionPage sessions = sessionService.list(treatmentId, page, size);
-        return PageResponse.of(sessions.sessions(), session -> mapper.toResponse(session,
+        return PageResponse.of(sessions.sessions(), session -> mapper.toListedResponse(session,
                 new StaffResponse(session.getResponsibleId(), sessions.nameOf(session.getResponsibleId()))));
     }
 

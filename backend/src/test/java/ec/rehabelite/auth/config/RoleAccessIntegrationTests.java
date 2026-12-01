@@ -103,6 +103,8 @@ class RoleAccessIntegrationTests extends AbstractIntegrationTest {
             // MEJ-08: the structured assessment and its catalogs are only the physiotherapist's
             new Area("/api/clinical-catalogs", "clinical-catalogs", null, PHYSIOTHERAPIST),
             new Area("/api/treatments/3/assessment", "treatments", 3L, PHYSIOTHERAPIST),
+            // MEJ-09: the body chart of the physiotherapist; the portal has its own, simplified
+            new Area("/api/treatments/3/body-chart", "treatments", 3L, PHYSIOTHERAPIST),
             new Area("/api/patients/12/clinical-record/background", "patients", 12L, PHYSIOTHERAPIST),
             new Area("/api/physio/patients", "physio", null, PHYSIOTHERAPIST),
             new Area("/api/patients/12", "patients", 12L, ADMINISTRATOR, PHYSIOTHERAPIST),
@@ -125,7 +127,8 @@ class RoleAccessIntegrationTests extends AbstractIntegrationTest {
             new Area("/api/portal/treatments", "portal", null, PATIENT),
             new Area("/api/portal/treatments/9/progress", "portal/treatments", 9L, PATIENT),
             new Area("/api/portal/treatments/9/sessions", "portal/treatments", 9L, PATIENT),
-            new Area("/api/portal/treatments/9/instructions", "portal/treatments", 9L, PATIENT));
+            new Area("/api/portal/treatments/9/instructions", "portal/treatments", 9L, PATIENT),
+            new Area("/api/portal/treatments/9/body-chart", "portal/treatments", 9L, PATIENT));
 
     @Autowired
     private MockMvc mockMvc;

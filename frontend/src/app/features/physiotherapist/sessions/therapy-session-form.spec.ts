@@ -6,6 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { logInForTest } from '../../../core/auth/auth-testing';
 import { fakePatient } from '../../../shared/people/patient-testing';
 import { fakeTreatment } from '../clinical-records/treatment-testing';
+import { fakeCatalog, fakePainZone } from '../assessment/assessment-testing';
 import { fakeSession, pageOf } from './session-testing';
 import { TherapySessionForm } from './therapy-session-form';
 
@@ -142,6 +143,76 @@ describe('TherapySessionForm', () => {
     expect(element.textContent).not.toContain('Revise los campos marcados antes de guardar.');
   });
 
+  // ----- MEJ-09: the optional pain map of a completed session -----
+
+  it('records the pain map of a completed session, touching the zones of the silhouette', async () => {
+    await openNew();
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    fill();
+    await settle();
+    expect(element.textContent).toContain('Mapa del dolor (opcional)');
+    expect(element.querySelector('app-pain-map-editor')).toBeNull();
+
+    component['togglePainMap'](true);
+    backend.expectOne('/api/clinical-catalogs').flush(fakeCatalog());
+    await settle();
+    element.querySelector<SVGPolygonElement>('polygon[data-zone="KNEE_FRONT_LEFT"]')!.dispatchEvent(
+      new MouseEvent('click'),
+    );
+    element.querySelector<SVGPolygonElement>('polygon[data-zone="LUMBAR_SPINE"]')!.dispatchEvent(
+      new MouseEvent('click'),
+    );
+    await settle();
+    await submit();
+
+    const request = backend.expectOne('/api/treatments/30/therapy-sessions');
+    // In the order of the catalog, each with EVA 5 until it is changed
+    expect(request.request.body.painMap).toEqual([
+      fakePainZone({ zone: 'KNEE_FRONT_LEFT' }),
+      fakePainZone({ zone: 'LUMBAR_SPINE' }),
+    ]);
+    request.flush(fakeSession(95));
+    await settle();
+  });
+
+  it('sends no pain map for a session that did not take place', async () => {
+    await openNew();
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    fill();
+    component['togglePainMap'](true);
+    backend.expectOne('/api/clinical-catalogs').flush(fakeCatalog());
+    form().controls.status.setValue('NO_SHOW');
+    await settle();
+    expect(element.textContent).not.toContain('Mapa del dolor (opcional)');
+
+    await submit();
+    const request = backend.expectOne('/api/treatments/30/therapy-sessions');
+    expect(request.request.body.painMap).toBeNull();
+    request.flush(fakeSession(95));
+    await settle();
+  });
+
+  it('opens the correction with the pain map that was recorded', async () => {
+    harness = await RouterTestingHarness.create();
+    component = await harness.navigateByUrl(
+      '/physio/patients/15/treatments/30/sessions/90/edit',
+      TherapySessionForm,
+    );
+    element = harness.routeNativeElement as HTMLElement;
+    backend.expectOne('/api/patients/15').flush(fakePatient(15));
+    backend.expectOne('/api/treatments/30').flush(fakeTreatment(30));
+    backend
+      .expectOne('/api/therapy-sessions/90')
+      .flush(fakeSession(90, { painMap: [fakePainZone({ intensity: 7 })] }));
+    backend.expectOne('/api/clinical-catalogs').flush(fakeCatalog());
+    await settle();
+
+    expect(component['recordPainMap']()).toBe(true);
+    expect(
+      element.querySelector('polygon[data-zone="LUMBAR_SPINE"]')?.getAttribute('aria-label'),
+    ).toBe('Columna lumbar (espalda), EVA 7');
+  });
+
   it('does not accept a date after today', async () => {
     await openNew();
     fill();
@@ -171,6 +242,7 @@ describe('TherapySessionForm', () => {
       painScore: 4,
       progressStatus: 'IMPROVING',
       status: 'COMPLETED',
+      painMap: null,
     });
     request.flush(fakeSession(95, { sequenceNumber: 4 }));
     await settle();

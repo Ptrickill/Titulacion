@@ -7,6 +7,10 @@
     <mat-icon aria-hidden="true">event_note</mat-icon>
     Ver sesiones
   </a>
+  <a actions mat-stroked-button class="body-chart" [routerLink]="bodyChartLink">
+    <mat-icon aria-hidden="true">accessibility_new</mat-icon>
+    Mapa del dolor
+  </a>
   @if (timeline()?.treatment?.active) {
     <a actions mat-flat-button class="register" [routerLink]="[sessionsBase, 'new']">
       <mat-icon aria-hidden="true">add</mat-icon>

@@ -105,6 +105,16 @@ public interface TherapySessionRepository extends JpaRepository<TherapySession, 
     List<TherapySession> findByTreatmentIdInOrderBySessionDateAscSessionTimeAscSequenceNumberAsc(
             Collection<Long> treatmentIds);
 
+    /**
+     * The sessions of the treatment that recorded a pain map (MEJ-09), with its zones, in chronological order (date,
+     * time and sequence number). One statement, whatever the number of sessions and zones.
+     */
+    @Query("""
+            SELECT DISTINCT s FROM TherapySession s LEFT JOIN FETCH s.painZones
+            WHERE s.treatmentId = :treatmentId AND s.painMapRecorded = true
+            ORDER BY s.sessionDate, s.sessionTime, s.sequenceNumber""")
+    List<TherapySession> findWithPainMap(Long treatmentId);
+
     /** Locks the session row until the transaction ends, so two corrections never overwrite each other. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM TherapySession s WHERE s.id = :id")

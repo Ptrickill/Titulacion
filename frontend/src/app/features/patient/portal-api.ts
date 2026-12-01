@@ -81,6 +81,18 @@ export interface PortalSession {
   patientInstructions: string | null;
 }
 
+/**
+ * A pain map of the evolution as the patient sees it (GET /api/portal/treatments/{id}/body-chart, MEJ-09): only each
+ * painful zone and its intensity, never the kinds of pain nor where it radiates.
+ */
+export interface PortalPainMap {
+  /** "Evaluación inicial" or "Sesión N". */
+  label: string;
+  /** `yyyy-MM-dd`. */
+  date: string;
+  zones: { zone: string; intensity: number }[];
+}
+
 /** The last instructions written for the patient (GET /api/portal/treatments/{id}/instructions). */
 export interface PortalInstruction {
   instructions: string;
@@ -133,6 +145,11 @@ export class PortalApi {
   }
 
   /** The last instructions for the patient; null when no session has any (200 without a body). */
+  /** MEJ-09: the evolution of the body chart, only zones and intensities; empty when there are no maps. */
+  bodyChart(treatmentId: number): Observable<PortalPainMap[]> {
+    return this.http.get<PortalPainMap[]>(`/api/portal/treatments/${treatmentId}/body-chart`);
+  }
+
   instructions(treatmentId: number): Observable<PortalInstruction | null> {
     return this.http.get<PortalInstruction | null>(
       `/api/portal/treatments/${treatmentId}/instructions`,

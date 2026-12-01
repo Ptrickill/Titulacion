@@ -46,7 +46,19 @@ $colors: (
   'purple-border': #e9d5ff,
   'neutral': #475569,
   'neutral-bg': #f1f5f9,
-  'neutral-border': #e2e8f0
+  'neutral-border': #e2e8f0,
+  // Body chart of pain (MEJ-09): EVA 0 to 10, from green to red. Navy text reads on 0 to 9, white on 10
+  'pain-0': #dcfce7,
+  'pain-1': #bbf7d0,
+  'pain-2': #86efac,
+  'pain-3': #bef264,
+  'pain-4': #fde047,
+  'pain-5': #facc15,
+  'pain-6': #fdba74,
+  'pain-7': #fb923c,
+  'pain-8': #f87171,
+  'pain-9': #ef4444,
+  'pain-10': #b91c1c
 );
 
 $radii: (

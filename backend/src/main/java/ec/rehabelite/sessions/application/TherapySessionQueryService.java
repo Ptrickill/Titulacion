@@ -2,6 +2,7 @@ package ec.rehabelite.sessions.application;
 
 import ec.rehabelite.sessions.PatientSessionView;
 import ec.rehabelite.sessions.SessionCount;
+import ec.rehabelite.sessions.SessionPainMap;
 import ec.rehabelite.sessions.SessionSummary;
 import ec.rehabelite.sessions.TherapySessionQueryPort;
 import ec.rehabelite.sessions.domain.SessionStatus;
@@ -67,6 +68,19 @@ class TherapySessionQueryService implements TherapySessionQueryPort {
                 .stream()
                 .map(count -> new SessionCount(count.getResponsibleId(), count.getStatus(), count.getSessions()))
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SessionPainMap> painMaps(Long treatmentId) {
+        return sessionRepository.findWithPainMap(treatmentId).stream()
+                .map(TherapySessionQueryService::painMapOf)
+                .toList();
+    }
+
+    static SessionPainMap painMapOf(TherapySession session) {
+        return new SessionPainMap(session.getId(), session.getSequenceNumber(), session.getSessionDate(),
+                session.painMap().orElseThrow());
     }
 
     /** Only what the patient may read: the clinical observations and the progress status stay in the module. */
