@@ -16,6 +16,7 @@ import ec.rehabelite.AbstractIntegrationTest;
 import ec.rehabelite.TestClinicalRecords;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestSessions;
+import ec.rehabelite.TestUnique;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
@@ -72,7 +73,7 @@ class ReassessmentIntegrationTests extends AbstractIntegrationTest {
     void setUp() throws Exception {
         today = ClinicCalendar.today(Clock.systemUTC());
         physio = createUser(Role.PHYSIOTHERAPIST, "Fisio Reevaluación");
-        lastName = "Reevalúa " + UUID.randomUUID().toString().substring(0, 6);
+        lastName = "Reevalúa " + TestUnique.letters(8);
         patientId = TestPatients.insert(jdbc, "Rosa", lastName);
         perform(physio, post("/api/patients/{id}/clinical-record", patientId).contentType(MediaType.APPLICATION_JSON)
                 .content(RECORD)).andExpect(status().isCreated());

@@ -205,10 +205,10 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
                                       cross_street, occupation, education_level, has_health_insurance)
                 VALUES (?, ?, 'N', 'A', DATE '1980-01-01', 'MALE', '0991234567', 'p@rehabelite.test', ?, ?, ?, ?, ?,
                         'O', 'Superior', true)""";
-        String partialId = TestPatients.randomNationalId();
+        String partialId = TestPatients.uniqueNationalId();
         assertThatThrownBy(() -> jdbc.update(base, partialId, partialId, "17", "1701", "170156", "Calle", null))
                 .rootCause().hasMessageContaining("ck_patients_address_parts");
-        String crossedId = TestPatients.randomNationalId();
+        String crossedId = TestPatients.uniqueNationalId();
         assertThatThrownBy(() -> jdbc.update(base, crossedId, crossedId, "09", "1701", "170156", "Calle", "Otra"))
                 .rootCause().hasMessageContaining("ck_patients_address_codes");
     }
@@ -277,7 +277,7 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     void v7KeepsOneStaffRecordPerAccountWithUniqueNationalIdAndEmail() {
         Long first = insertAccount("PHYSIOTHERAPIST");
         Long second = insertAccount("PHYSIOTHERAPIST");
-        String nationalId = TestPatients.randomNationalId();
+        String nationalId = TestPatients.uniqueNationalId();
         String email = "registro-" + UUID.randomUUID() + "@rehabelite.test";
         String insert = "INSERT INTO staff_records (user_id, national_id, first_name, last_name, email) "
                 + "VALUES (?, ?, 'N', 'A', ?)";

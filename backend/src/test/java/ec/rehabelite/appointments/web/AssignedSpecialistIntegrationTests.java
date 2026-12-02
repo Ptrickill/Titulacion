@@ -14,6 +14,7 @@ import com.jayway.jsonpath.JsonPath;
 import ec.rehabelite.AbstractIntegrationTest;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestStaff;
+import ec.rehabelite.TestUnique;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
@@ -70,7 +71,7 @@ class AssignedSpecialistIntegrationTests extends AbstractIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String suffix = TestUnique.letters(8);
         reception = createUser(Role.ADMINISTRATOR, "Recepción Asignación");
         physio = createUser(Role.PHYSIOTHERAPIST, "Ana Asigna " + suffix);
         otherPhysio = createUser(Role.PHYSIOTHERAPIST, "Bruno Asigna " + suffix);

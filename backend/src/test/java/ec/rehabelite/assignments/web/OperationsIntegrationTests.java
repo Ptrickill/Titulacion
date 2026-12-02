@@ -11,6 +11,7 @@ import ec.rehabelite.AbstractIntegrationTest;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestStaff;
 import ec.rehabelite.TestTreatments;
+import ec.rehabelite.TestUnique;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
@@ -72,7 +73,7 @@ class OperationsIntegrationTests extends AbstractIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        suffix = UUID.randomUUID().toString().substring(0, 8);
+        suffix = TestUnique.letters(8);
         director = createUser(Role.OPERATIONS_DIRECTOR, "Paula Herrera");
         alfa = physiotherapist("Ana", "Alfa");
         beta = physiotherapist("Bruno", "Beta");

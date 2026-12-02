@@ -13,6 +13,7 @@ import ec.rehabelite.TestClinicalRecords;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestSessions;
 import ec.rehabelite.TestTreatments;
+import ec.rehabelite.TestUnique;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
@@ -26,7 +27,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -75,7 +75,7 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
 
     @Test
     void registeringAPatientIsAuditedAsCreate() throws Exception {
-        String nationalId = TestPatients.randomNationalId();
+        String nationalId = TestPatients.uniqueNationalId();
         perform(admin, post("/api/patients").contentType(MediaType.APPLICATION_JSON)
                 .content(patientBody("\"nationalId\":\"%s\",".formatted(nationalId))))
                 .andExpect(status().isCreated());
@@ -744,12 +744,7 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
 
     /** A surname no other test uses, so the search returns only this test's patients. */
     private static String randomSurname() {
-        ThreadLocalRandom random = ThreadLocalRandom.current();
-        StringBuilder surname = new StringBuilder("Audit");
-        for (int i = 0; i < 8; i++) {
-            surname.append((char) ('a' + random.nextInt(26)));
-        }
-        return surname.toString();
+        return "Audit" + TestUnique.letters(8);
     }
 
     private static String patientBody(String extraFields) {

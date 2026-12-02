@@ -64,7 +64,7 @@ class PersonIdentityUniquenessIntegrationTests extends AbstractIntegrationTest {
 
     @Test
     void aStaffMemberCannotTakeTheNationalIdOfAPatientAndViceVersa() throws Exception {
-        String patientNationalId = TestPatients.randomNationalId();
+        String patientNationalId = TestPatients.uniqueNationalId();
         Long patientId = registerPatient(patientNationalId, uniqueEmail("paciente"));
 
         TestStaff.register(mockMvc, directorToken,
@@ -74,7 +74,7 @@ class PersonIdentityUniquenessIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.existingPatientId").value(patientId))
                 .andExpect(jsonPath("$.field").value("nationalId"));
 
-        String staffNationalId = TestPatients.randomNationalId();
+        String staffNationalId = TestPatients.uniqueNationalId();
         Long staffId = registerStaff(staffNationalId, uniqueEmail("fisio"));
         patientRequest(post("/api/patients"), patientJson(staffNationalId, uniqueEmail("paciente")))
                 .andExpect(status().isConflict())
@@ -91,8 +91,8 @@ class PersonIdentityUniquenessIntegrationTests extends AbstractIntegrationTest {
     @Test
     void theEmailOfAStaffMemberIsUniqueAgainstPatientsStaffAndAccounts() throws Exception {
         String patientEmail = uniqueEmail("paciente");
-        Long patientId = registerPatient(TestPatients.randomNationalId(), patientEmail);
-        TestStaff.register(mockMvc, directorToken, TestStaff.json("PHYSIOTHERAPIST", TestPatients.randomNationalId(),
+        Long patientId = registerPatient(TestPatients.uniqueNationalId(), patientEmail);
+        TestStaff.register(mockMvc, directorToken, TestStaff.json("PHYSIOTHERAPIST", TestPatients.uniqueNationalId(),
                         "Ana", "Paz", patientEmail.toUpperCase()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Este correo pertenece a un paciente registrado."))
@@ -100,13 +100,13 @@ class PersonIdentityUniquenessIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.field").value("email"));
 
         String staffEmail = uniqueEmail("fisio");
-        Long staffId = registerStaff(TestPatients.randomNationalId(), staffEmail);
-        TestStaff.register(mockMvc, directorToken, TestStaff.json("PHYSIOTHERAPIST", TestPatients.randomNationalId(),
+        Long staffId = registerStaff(TestPatients.uniqueNationalId(), staffEmail);
+        TestStaff.register(mockMvc, directorToken, TestStaff.json("PHYSIOTHERAPIST", TestPatients.uniqueNationalId(),
                         "Otra", "Persona", staffEmail))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.existingStaffId").value(staffId));
         // A patient cannot take a staff member's email either
-        patientRequest(post("/api/patients"), patientJson(TestPatients.randomNationalId(), staffEmail))
+        patientRequest(post("/api/patients"), patientJson(TestPatients.uniqueNationalId(), staffEmail))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Este correo pertenece a un miembro del personal registrado."))
                 .andExpect(jsonPath("$.existingStaffId").value(staffId));
@@ -115,12 +115,12 @@ class PersonIdentityUniquenessIntegrationTests extends AbstractIntegrationTest {
         String pending = uniqueEmail("pendiente");
         jdbc.update("UPDATE users SET pending_email = ? WHERE id = (SELECT user_id FROM staff_records WHERE id = ?)",
                 pending, staffId);
-        TestStaff.register(mockMvc, directorToken, TestStaff.json("PHYSIOTHERAPIST", TestPatients.randomNationalId(),
+        TestStaff.register(mockMvc, directorToken, TestStaff.json("PHYSIOTHERAPIST", TestPatients.uniqueNationalId(),
                         "Otra", "Persona", pending))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Ya existe una cuenta con ese correo electrónico."))
                 .andExpect(jsonPath("$.existingStaffId").value(staffId));
-        patientRequest(post("/api/patients"), patientJson(TestPatients.randomNationalId(), pending))
+        patientRequest(post("/api/patients"), patientJson(TestPatients.uniqueNationalId(), pending))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Ya existe una cuenta con ese correo electrónico."));
     }
@@ -128,8 +128,8 @@ class PersonIdentityUniquenessIntegrationTests extends AbstractIntegrationTest {
     @Test
     void twoPatientsWithTheSameEmailAreSavedButOnlyOneGetsThePortalAccess() throws Exception {
         String familyEmail = uniqueEmail("familia");
-        Long mother = registerPatient(TestPatients.randomNationalId(), familyEmail);
-        Long son = registerPatient(TestPatients.randomNationalId(), familyEmail.toUpperCase());
+        Long mother = registerPatient(TestPatients.uniqueNationalId(), familyEmail);
+        Long son = registerPatient(TestPatients.uniqueNationalId(), familyEmail.toUpperCase());
 
         assertThat(jdbc.queryForList("SELECT email FROM patients WHERE id IN (?, ?)", String.class, mother, son))
                 .containsOnly(familyEmail);
@@ -152,7 +152,7 @@ class PersonIdentityUniquenessIntegrationTests extends AbstractIntegrationTest {
 
     @Test
     void theLookupFindsTheNationalIdAndTheEmailInBothRegistries() throws Exception {
-        String nationalId = TestPatients.randomNationalId();
+        String nationalId = TestPatients.uniqueNationalId();
         String email = uniqueEmail("fisio");
         Long staffId = registerStaff(nationalId, email);
 
@@ -163,7 +163,7 @@ class PersonIdentityUniquenessIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$[0].type").value("STAFF"))
                 .andExpect(jsonPath("$[0].id").value(staffId))
                 .andExpect(jsonPath("$[0].fullName").value("Ana Paz"));
-        mockMvc.perform(get("/api/people/matches").param("nationalId", TestPatients.randomNationalId())
+        mockMvc.perform(get("/api/people/matches").param("nationalId", TestPatients.uniqueNationalId())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(jsonPath("$.length()").value(0));
     }

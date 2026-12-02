@@ -17,6 +17,7 @@ import ec.rehabelite.AbstractIntegrationTest;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestStaff;
 import ec.rehabelite.TestTreatments;
+import ec.rehabelite.TestUnique;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
@@ -77,7 +78,7 @@ class AppointmentIntegrationTests extends AbstractIntegrationTest {
         reception = createUser(Role.ADMINISTRATOR, "Recepción Agenda");
         physio = createUser(Role.PHYSIOTHERAPIST, "Ana Agenda");
         otherPhysio = createUser(Role.PHYSIOTHERAPIST, "Bruno Agenda");
-        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String suffix = TestUnique.letters(8);
         staff = TestStaff.insertRecord(jdbc, physio.getId(), "Ana", "Agenda " + suffix);
         otherStaff = TestStaff.insertRecord(jdbc, otherPhysio.getId(), "Bruno", "Agenda " + suffix);
         TestStaff.insertSlots(jdbc, staff, "1 08:00 12:00", "3 14:00 18:00");

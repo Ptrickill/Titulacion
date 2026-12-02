@@ -280,7 +280,7 @@ class EmailChangeIntegrationTests extends AbstractIntegrationTest {
     }
 
     private Staff registeredStaff(String email) throws Exception {
-        String nationalId = TestPatients.randomNationalId();
+        String nationalId = TestPatients.uniqueNationalId();
         String body = TestStaff.register(mockMvc, directorToken,
                         TestStaff.json("PHYSIOTHERAPIST", nationalId, "Lucía", "Mora Paz", email))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();

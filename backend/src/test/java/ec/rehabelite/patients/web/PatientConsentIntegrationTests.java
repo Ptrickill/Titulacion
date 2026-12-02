@@ -68,20 +68,20 @@ class PatientConsentIntegrationTests extends AbstractIntegrationTest {
 
     @Test
     void registeringAPatientRequiresTheConsentToProcessTheDataForTheTextInForce() throws Exception {
-        String withoutConsent = registrationBody(TestPatients.randomNationalId(), null, null);
+        String withoutConsent = registrationBody(TestPatients.uniqueNationalId(), null, null);
         perform(reception, post("/api/patients").contentType(MediaType.APPLICATION_JSON).content(withoutConsent))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("dataProcessingConsentVersion"))
                 .andExpect(jsonPath("$.errors[0].message").value("Registre el consentimiento firmado del paciente "
                         + "para el tratamiento de sus datos personales y de salud."));
 
-        String outdated = registrationBody(TestPatients.randomNationalId(), "0.0-anterior", null);
+        String outdated = registrationBody(TestPatients.uniqueNationalId(), "0.0-anterior", null);
         perform(reception, post("/api/patients").contentType(MediaType.APPLICATION_JSON).content(outdated))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value("El texto del consentimiento cambió. Revíselo de nuevo con el "
                         + "paciente antes de registrarlo."));
 
-        String nationalId = TestPatients.randomNationalId();
+        String nationalId = TestPatients.uniqueNationalId();
         String body = perform(reception, post("/api/patients").contentType(MediaType.APPLICATION_JSON)
                         .content(registrationBody(nationalId, TestPatients.DATA_PROCESSING_VERSION,
                                 TestPatients.EMAIL_COMMUNICATIONS_VERSION)))

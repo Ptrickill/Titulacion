@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import ec.rehabelite.AbstractIntegrationTest;
+import ec.rehabelite.TestUnique;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
@@ -19,7 +20,6 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -140,7 +140,7 @@ class AuditLogControllerIntegrationTests extends AbstractIntegrationTest {
     void theReceptionReadsOnlyTheEntriesOfThePatientsAndOfTheirPortalAccounts() throws Exception {
         User reception = createUser(Role.ADMINISTRATOR, "Recepción de prueba");
         User portalAccount = createUser(Role.PATIENT, "Paciente de prueba");
-        long patientId = ThreadLocalRandom.current().nextLong(1_000_000_000L, 2_000_000_000L);
+        long patientId = TestUnique.entityId();
         insert(reception.getId(), "UPDATE", "Patient", patientId, "2026-03-14T15:00:00Z");
         insert(reception.getId(), "STATUS_CHANGE", "User", portalAccount.getId(), "2026-03-14T16:00:00Z");
         insert(mateo.getId(), "STATUS_CHANGE", "User", valeria.getId(), "2026-03-14T17:00:00Z");
@@ -257,12 +257,7 @@ class AuditLogControllerIntegrationTests extends AbstractIntegrationTest {
     }
 
     private static String randomLetters() {
-        ThreadLocalRandom random = ThreadLocalRandom.current();
-        StringBuilder letters = new StringBuilder();
-        for (int i = 0; i < 10; i++) {
-            letters.append((char) ('a' + random.nextInt(26)));
-        }
-        return letters.toString();
+        return TestUnique.letters(10);
     }
 
 }
