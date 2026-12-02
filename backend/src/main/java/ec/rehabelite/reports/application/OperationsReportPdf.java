@@ -29,6 +29,8 @@ class OperationsReportPdf {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
+    /** MEJ-13: a treatment abandoned during its assessment has no diagnosis. */
+    static final String NO_DIAGNOSIS = "Sin diagnóstico (valoración no completada)";
     private static final Map<String, String> TREATMENT_STATUS = Map.of(
             "ACTIVE", "Activo", "COMPLETED", "Finalizado", "ABANDONED", "Abandonado");
     private static final String NOT_AVAILABLE = "No disponible";
@@ -117,7 +119,9 @@ class OperationsReportPdf {
                 new Column("Inicio", 1.2f, false)),
                 treatments.stream()
                         .map(row -> List.of(valueOr(row.patientName(), NOT_AVAILABLE),
-                                row.treatment().diagnosisCode() + " · " + row.treatment().diagnosisDescription(),
+                                row.treatment().diagnosisCode() == null ? NO_DIAGNOSIS
+                                        : row.treatment().diagnosisCode() + " · "
+                                                + row.treatment().diagnosisDescription(),
                                 valueOr(row.responsibleName(), "Sin responsable"),
                                 TREATMENT_STATUS.getOrDefault(row.treatment().status(), row.treatment().status()),
                                 row.treatment().startDate().format(DATE)))

@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import ec.rehabelite.AbstractIntegrationTest;
+import ec.rehabelite.TestClinicalRecords;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
@@ -84,6 +85,7 @@ class PhysioPatientsIntegrationTests extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(recordBody(treatmentBody(6, 12, "M75.1"))))
                 .andExpect(status().isCreated());
+        TestClinicalRecords.assessAsBefore(jdbc, withRecord, treatmentBody(6, 12, "M75.1"));
 
         patients(tag, physioToken)
                 .andExpect(status().isOk())
@@ -110,6 +112,7 @@ class PhysioPatientsIntegrationTests extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(recordBody(treatmentBody(6, 12, "M75.1"))))
                 .andExpect(status().isCreated());
+        TestClinicalRecords.assessAsBefore(jdbc, patient, treatmentBody(6, 12, "M75.1"));
         jdbc.update("""
                 UPDATE treatments SET status = 'ABANDONED'
                 WHERE clinical_record_id = (SELECT id FROM clinical_records WHERE patient_id = ?)""", patient);

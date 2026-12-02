@@ -15,9 +15,10 @@ public interface ClinicalRecordLookup {
     Set<Long> patientsWithRecord(Collection<Long> patientIds);
 
     /**
-     * The ACTIVE treatment of each patient among the ids that has one (MEJ-08: "Mi agenda" opens its assessment with
-     * one click), in one statement; only the ids.
+     * The open treatment (ACTIVE or, since MEJ-13, IN_ASSESSMENT) of each patient among the ids that has one, with its
+     * current responsible (MEJ-08: "Mi agenda" opens its assessment with one click; MEJ-13: the specialist of the
+     * registry and the suggested one of a follow-up), in one statement; only ids.
      */
-    Map<Long, Long> activeTreatments(Collection<Long> patientIds);
+    Map<Long, OpenTreatment> openTreatments(Collection<Long> patientIds);
 
 }

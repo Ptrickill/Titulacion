@@ -7,8 +7,9 @@ import java.time.LocalDate;
  * content of the treatment (complaint, illness, goal...) is never loaded.
  *
  * @param responsibleId user id of the current responsible physiotherapist; null if the treatment has none
+ * @param diagnosisCode null in a treatment abandoned during its assessment (MEJ-13), as the EVA and the sessions
  */
 public record TreatmentListRow(Long id, Long patientId, TreatmentStatus status, LocalDate startDate,
-        short initialPainScore, int plannedSessions, String diagnosisCode, String diagnosisDescription,
+        Short initialPainScore, Integer plannedSessions, String diagnosisCode, String diagnosisDescription,
         Long responsibleId) {
 }

@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import ec.rehabelite.AbstractIntegrationTest;
+import ec.rehabelite.TestClinicalRecords;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
@@ -73,6 +74,7 @@ class TreatmentVersionsIntegrationTests extends AbstractIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenOf(physio))
                         .contentType(MediaType.APPLICATION_JSON).content(recordBody(treatmentBody(6, 12, "M54.5"))))
                 .andExpect(status().isCreated());
+        TestClinicalRecords.assessAsBefore(jdbc, patientId, treatmentBody(6, 12, "M54.5"));
         treatmentId = jdbc.queryForObject("""
                 SELECT t.id FROM treatments t JOIN clinical_records r ON r.id = t.clinical_record_id
                 WHERE r.patient_id = ?""", Long.class, patientId);

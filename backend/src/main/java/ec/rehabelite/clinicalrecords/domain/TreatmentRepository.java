@@ -15,20 +15,41 @@ import org.springframework.data.repository.query.Param;
 
 public interface TreatmentRepository extends JpaRepository<Treatment, Long>, TreatmentReportQueries {
 
-    /** Projection of {@link #findActiveTreatmentIds}. */
-    interface ActiveTreatmentId {
+    /** Projection of {@link #findOpenTreatments}. */
+    interface OpenTreatmentRow {
 
         Long getPatientId();
 
         Long getTreatmentId();
 
+        TreatmentStatus getStatus();
+
+        Long getResponsibleId();
+
     }
 
-    /** The ACTIVE treatment of each of the patients that has one (MEJ-08), in one statement. */
+    /**
+     * The open treatment (ACTIVE or, since MEJ-13, IN_ASSESSMENT) of each of the patients that has one (MEJ-08), with
+     * its current responsible, in one statement.
+     */
     @Query("""
-            SELECT r.patientId AS patientId, t.id AS treatmentId FROM Treatment t JOIN t.clinicalRecord r
-            WHERE r.patientId IN :patientIds AND t.status = ec.rehabelite.clinicalrecords.domain.TreatmentStatus.ACTIVE""")
-    List<ActiveTreatmentId> findActiveTreatmentIds(@Param("patientIds") Collection<Long> patientIds);
+            SELECT r.patientId AS patientId, t.id AS treatmentId, t.status AS status,
+                   a.physiotherapistId AS responsibleId
+            FROM Treatment t JOIN t.clinicalRecord r
+            LEFT JOIN ResponsibleAssignment a ON a.treatment = t AND a.validTo IS NULL
+            WHERE r.patientId IN :patientIds
+              AND t.status IN (ec.rehabelite.clinicalrecords.domain.TreatmentStatus.ACTIVE,
+                               ec.rehabelite.clinicalrecords.domain.TreatmentStatus.IN_ASSESSMENT)""")
+    List<OpenTreatmentRow> findOpenTreatments(@Param("patientIds") Collection<Long> patientIds);
+
+    /** MEJ-13: the patients with an open treatment whose current responsible is the physiotherapist, in one statement. */
+    @Query("""
+            SELECT DISTINCT r.patientId FROM Treatment t JOIN t.clinicalRecord r
+            JOIN ResponsibleAssignment a ON a.treatment = t AND a.validTo IS NULL
+            WHERE a.physiotherapistId = :physiotherapistId
+              AND t.status IN (ec.rehabelite.clinicalrecords.domain.TreatmentStatus.ACTIVE,
+                               ec.rehabelite.clinicalrecords.domain.TreatmentStatus.IN_ASSESSMENT)""")
+    List<Long> findPatientIdsWithOpenTreatmentOf(@Param("physiotherapistId") Long physiotherapistId);
 
     /**
      * The treatment with its clinical record, diagnosis and responsible assignments, ready to be mapped outside a
@@ -44,21 +65,26 @@ public interface TreatmentRepository extends JpaRepository<Treatment, Long>, Tre
     @EntityGraph(attributePaths = {"clinicalRecord", "diagnosis"})
     Optional<Treatment> findSummaryById(Long id);
 
-    /** The treatments of the patient with their diagnosis, in one statement; in no particular order. */
+    /**
+     * The treatments of the patient with their diagnosis, in one statement; in no particular order. Not the one
+     * IN_ASSESSMENT (MEJ-13: the portal shows a treatment once it is diagnosed); an abandoned one may have no
+     * diagnosis, hence the left join.
+     */
     @Query("""
             SELECT t FROM Treatment t
-            JOIN FETCH t.diagnosis
+            LEFT JOIN FETCH t.diagnosis
             JOIN FETCH t.clinicalRecord r
-            WHERE r.patientId = :patientId""")
+            WHERE r.patientId = :patientId
+              AND t.status <> ec.rehabelite.clinicalrecords.domain.TreatmentStatus.IN_ASSESSMENT""")
     List<Treatment> findByPatientId(Long patientId);
 
-    /** ACTIVE treatments per current responsible (MEJ-04), in one statement. */
+    /** Treatments in the statuses per current responsible (MEJ-04), in one statement. */
     @Query("""
             SELECT new ec.rehabelite.clinicalrecords.domain.ResponsibleLoad(a.physiotherapistId, COUNT(t))
             FROM Treatment t JOIN ResponsibleAssignment a ON a.treatment = t AND a.validTo IS NULL
-            WHERE t.status = :status
+            WHERE t.status IN :statuses
             GROUP BY a.physiotherapistId""")
-    List<ResponsibleLoad> countByCurrentResponsible(TreatmentStatus status);
+    List<ResponsibleLoad> countByCurrentResponsible(Collection<TreatmentStatus> statuses);
 
     /**
      * Treatments with the status and their current responsible, if any (MEJ-04), the most recent start first. At
@@ -69,10 +95,10 @@ public interface TreatmentRepository extends JpaRepository<Treatment, Long>, Tre
                    a.physiotherapistId)
             FROM Treatment t JOIN t.clinicalRecord r
             LEFT JOIN ResponsibleAssignment a ON a.treatment = t AND a.validTo IS NULL
-            WHERE t.status = :status
+            WHERE t.status IN :statuses
             ORDER BY t.startDate DESC, t.id DESC""",
-            countQuery = "SELECT COUNT(t) FROM Treatment t WHERE t.status = :status")
-    Page<ActiveTreatment> findWithCurrentResponsible(TreatmentStatus status, Pageable pageable);
+            countQuery = "SELECT COUNT(t) FROM Treatment t WHERE t.status IN :statuses")
+    Page<ActiveTreatment> findWithCurrentResponsible(Collection<TreatmentStatus> statuses, Pageable pageable);
 
     /** As {@link #findWithCurrentResponsible}, only the treatments whose current responsible is one of the ids. */
     @Query(value = """
@@ -80,25 +106,25 @@ public interface TreatmentRepository extends JpaRepository<Treatment, Long>, Tre
                    a.physiotherapistId)
             FROM Treatment t JOIN t.clinicalRecord r
             JOIN ResponsibleAssignment a ON a.treatment = t AND a.validTo IS NULL
-            WHERE t.status = :status AND a.physiotherapistId IN :responsibleIds
+            WHERE t.status IN :statuses AND a.physiotherapistId IN :responsibleIds
             ORDER BY t.startDate DESC, t.id DESC""",
             countQuery = """
                     SELECT COUNT(t) FROM Treatment t
                     JOIN ResponsibleAssignment a ON a.treatment = t AND a.validTo IS NULL
-                    WHERE t.status = :status AND a.physiotherapistId IN :responsibleIds""")
-    Page<ActiveTreatment> findWithCurrentResponsibleIn(TreatmentStatus status, Collection<Long> responsibleIds,
-            Pageable pageable);
+                    WHERE t.status IN :statuses AND a.physiotherapistId IN :responsibleIds""")
+    Page<ActiveTreatment> findWithCurrentResponsibleIn(Collection<TreatmentStatus> statuses,
+            Collection<Long> responsibleIds, Pageable pageable);
 
     /**
-     * The treatments in the status whose current responsible is the physiotherapist (MEJ-10: "Inicio"), with their
-     * clinical record and diagnosis, from the most recent start. One statement.
+     * The treatments in the statuses whose current responsible is the physiotherapist (MEJ-10: "Inicio"), with their
+     * clinical record and diagnosis (none yet IN_ASSESSMENT, MEJ-13), from the most recent start. One statement.
      */
     @Query("""
-            SELECT t FROM Treatment t JOIN FETCH t.clinicalRecord JOIN FETCH t.diagnosis
+            SELECT t FROM Treatment t JOIN FETCH t.clinicalRecord LEFT JOIN FETCH t.diagnosis
             JOIN ResponsibleAssignment a ON a.treatment = t AND a.validTo IS NULL
-            WHERE t.status = :status AND a.physiotherapistId = :physiotherapistId
+            WHERE t.status IN :statuses AND a.physiotherapistId = :physiotherapistId
             ORDER BY t.startDate DESC, t.id DESC""")
-    List<Treatment> findOfCurrentResponsible(TreatmentStatus status, Long physiotherapistId);
+    List<Treatment> findOfCurrentResponsible(Collection<TreatmentStatus> statuses, Long physiotherapistId);
 
     /** Locks the treatment row until the transaction ends, so concurrent changes run one after the other. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

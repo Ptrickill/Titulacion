@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import ec.rehabelite.AbstractIntegrationTest;
+import ec.rehabelite.TestClinicalRecords;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestSessions;
 import ec.rehabelite.auth.Role;
@@ -75,6 +76,7 @@ class ReassessmentIntegrationTests extends AbstractIntegrationTest {
         patientId = TestPatients.insert(jdbc, "Rosa", lastName);
         perform(physio, post("/api/patients/{id}/clinical-record", patientId).contentType(MediaType.APPLICATION_JSON)
                 .content(RECORD)).andExpect(status().isCreated());
+        TestClinicalRecords.assessAsBefore(jdbc, patientId, RECORD);
         treatmentId = jdbc.queryForObject("""
                 SELECT t.id FROM treatments t JOIN clinical_records r ON r.id = t.clinical_record_id
                 WHERE r.patient_id = ?""", Long.class, patientId);
@@ -88,7 +90,7 @@ class ReassessmentIntegrationTests extends AbstractIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT completed_sessions_at FROM assessments WHERE treatment_id = ?",
                 Integer.class, treatmentId)).isZero();
         perform(physio, put("/api/treatments/{id}/plan", treatmentId).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"plannedSessions\":10,\"reassessmentEvery\":2}"))
+                .content("{\"diagnosisCode\":\"M54.5\",\"severity\":\"MODERATE\",\"plannedSessions\":10,\"reassessmentEvery\":2}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.reassessmentEvery").value(2));
 
@@ -103,18 +105,18 @@ class ReassessmentIntegrationTests extends AbstractIntegrationTest {
 
         // Without the plan's interval, the clinic's default (6)
         perform(physio, put("/api/treatments/{id}/plan", treatmentId).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"plannedSessions\":10}")).andExpect(status().isOk());
+                .content("{\"diagnosisCode\":\"M54.5\",\"severity\":\"MODERATE\",\"plannedSessions\":10}")).andExpect(status().isOk());
         assessment().andExpect(jsonPath("$.reassessment.every").value(6))
                 .andExpect(jsonPath("$.reassessment.due").value(false));
         perform(physio, put("/api/treatments/{id}/plan", treatmentId).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"plannedSessions\":10,\"reassessmentEvery\":31}")).andExpect(status().isBadRequest());
+                .content("{\"diagnosisCode\":\"M54.5\",\"severity\":\"MODERATE\",\"plannedSessions\":10,\"reassessmentEvery\":31}")).andExpect(status().isBadRequest());
     }
 
     @Test
     void aReassessmentRestartsTheCountComparesWithTheInitialAndConfirmsTheGoals() throws Exception {
         putInitialAssessment().andExpect(status().isOk());
         perform(physio, put("/api/treatments/{id}/plan", treatmentId).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"plannedSessions\":10,\"reassessmentEvery\":2}")).andExpect(status().isOk());
+                .content("{\"diagnosisCode\":\"M54.5\",\"severity\":\"MODERATE\",\"plannedSessions\":10,\"reassessmentEvery\":2}")).andExpect(status().isOk());
         Long kneeGoal = goal("{\"term\":\"SHORT\",\"template\":\"IMPROVE_RANGE_OF_MOTION\","
                 + "\"metricReference\":\"KNEE_FLEXION\",\"targetValue\":120,\"targetWeeks\":6}");
         Long lefsGoal = goal("{\"term\":\"LONG\",\"template\":\"IMPROVE_FUNCTION\",\"metricReference\":\"LEFS\","
@@ -198,7 +200,7 @@ class ReassessmentIntegrationTests extends AbstractIntegrationTest {
     @Test
     void homeListsTheDueReassessmentsAndTheRedFlagsOfTheOwnActiveTreatments() throws Exception {
         perform(physio, put("/api/treatments/{id}/plan", treatmentId).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"plannedSessions\":10,\"reassessmentEvery\":1}")).andExpect(status().isOk());
+                .content("{\"diagnosisCode\":\"M54.5\",\"severity\":\"MODERATE\",\"plannedSessions\":10,\"reassessmentEvery\":1}")).andExpect(status().isOk());
         perform(physio, put("/api/treatments/{id}/flags", treatmentId).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"flags\":[{\"flag\":\"SADDLE_ANESTHESIA\",\"positive\":true},"
                         + "{\"flag\":\"FEAR_AVOIDANCE\",\"positive\":true}]}")).andExpect(status().isOk());

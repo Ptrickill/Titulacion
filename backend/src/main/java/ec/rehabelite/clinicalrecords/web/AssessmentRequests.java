@@ -5,6 +5,7 @@ import ec.rehabelite.clinicalrecords.PainZone;
 import ec.rehabelite.clinicalrecords.PainZone.PainDepth;
 import ec.rehabelite.clinicalrecords.PainZone.PainPattern;
 import ec.rehabelite.clinicalrecords.PainZone.PainType;
+import ec.rehabelite.clinicalrecords.domain.Severity;
 import ec.rehabelite.clinicalrecords.domain.assessment.AnamnesisCatalog.ClinicalFlag;
 import ec.rehabelite.clinicalrecords.domain.assessment.AnamnesisCatalog.Course;
 import ec.rehabelite.clinicalrecords.domain.assessment.AnamnesisCatalog.Irritability;
@@ -242,6 +243,9 @@ final class AssessmentRequests {
 
     @Schema(description = "Plan terapéutico: sesiones estimadas, frecuencia, diagnóstico CIF e intervenciones")
     record PlanRequest(
+            @Schema(description = "MEJ-13: código CIE-10 del catálogo", example = "M54.5") @NotBlank @Size(max = 7)
+            String diagnosisCode,
+            @Schema(description = "MEJ-13: severidad", example = "MODERATE") @NotNull Severity severity,
             @Schema(description = "Número estimado de sesiones", example = "12") @NotNull @Positive @Max(200)
             Integer plannedSessions,
             @Schema(description = "Sesiones por semana", example = "3") @Min(1) @Max(7) Integer frequencyPerWeek,

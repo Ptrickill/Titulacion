@@ -20,14 +20,16 @@ export interface PortalAppointment {
 /** A treatment of the authenticated patient (GET /api/portal/treatments, HU-12). */
 export interface PortalTreatment {
   id: number;
-  diagnosis: { code: string; description: string };
+  /** Null in a treatment abandoned during its assessment (MEJ-13): "Sin diagnóstico (valoración no completada)". */
+  diagnosis: { code: string; description: string } | null;
   status: TreatmentStatus;
   active: boolean;
   /** `yyyy-MM-dd`: the day of the initial evaluation. */
   startDate: string;
   /** Current responsible physiotherapist; null if the treatment has none. */
   responsibleName: string | null;
-  plannedSessions: number;
+  /** Null without a plan (MEJ-13: abandoned during its assessment). */
+  plannedSessions: number | null;
   /** Sessions that took place (COMPLETED). */
   completedSessions: number;
 }
@@ -48,10 +50,12 @@ export interface PortalPainPoint {
 export interface TreatmentProgress {
   treatmentId: number;
   completedSessions: number;
-  plannedSessions: number;
+  /** Null without a plan (MEJ-13: abandoned during its assessment). */
+  plannedSessions: number | null;
   /** Completed over planned, rounded down, 0 to 100. */
   percentage: number;
-  initialPainScore: number;
+  /** Null without the initial pain map (MEJ-13); the curve then has no initial point. */
+  initialPainScore: number | null;
   /** EVA of the last session that took place; null when there is none yet. */
   lastPainScore: number | null;
   /** Initial EVA minus the last one: positive when the pain went down. Null without sessions. */

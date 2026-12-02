@@ -15,29 +15,36 @@ export interface Icd10Diagnosis {
   description: string;
 }
 
-/** Diagnostic information, initial pain assessment and therapy plan of a treatment. */
 /**
- * Body of a new treatment. Since MEJ-08 the free text the structured assessment replaces (current illness,
- * complementary tests, pain and session texts, goal) is optional: the form no longer sends it, and the old values are
- * shown as "Notas del registro anterior".
+ * Body of a new treatment (MEJ-13): only the chief complaint and, optionally, the referring physician. The treatment
+ * starts "En valoración"; the ICD-10 diagnosis, the severity and the estimated sessions are recorded in "Diagnóstico y
+ * plan", and the initial EVA comes from the pain map of the initial assessment.
  */
 export interface TreatmentRequest {
-  diagnosisCode: string;
-  /** Short since MEJ-08 (up to 200). */
+  /** Up to 200. */
+  chiefComplaint: string;
+  /** Optional, up to 150. */
+  referringPhysician?: string | null;
+}
+
+/**
+ * What a treatment carries. Since MEJ-13 the diagnosis, the severity, the initial EVA and the planned sessions are null
+ * while the treatment is in assessment, and in one abandoned during it.
+ */
+export interface TreatmentFields {
   chiefComplaint: string;
   currentIllness?: string | null;
-  referringPhysician: string;
+  referringPhysician: string | null;
   complementaryTests?: string | null;
-  severity: Severity;
+  severity: Severity | null;
   painType?: string | null;
   painLocation?: string | null;
-  /** EVA, 0 to 10. */
-  initialPainScore: number;
+  /** EVA, 0 to 10, or null. */
+  initialPainScore: number | null;
   painFrequency?: string | null;
   sessionFrequency?: string | null;
   goal?: string | null;
-  /** Greater than 0. */
-  plannedSessions: number;
+  plannedSessions: number | null;
 }
 
 /**
@@ -55,11 +62,12 @@ export interface CreateClinicalRecordRequest {
   treatment: TreatmentRequest;
 }
 
-export interface Treatment extends Omit<TreatmentRequest, 'diagnosisCode'> {
+export interface Treatment extends TreatmentFields {
   id: number;
   clinicalRecordId: number;
   patientId: number;
-  diagnosis: Icd10Diagnosis;
+  /** Null until "Diagnóstico y plan" is saved (MEJ-13). */
+  diagnosis: Icd10Diagnosis | null;
   status: TreatmentStatus;
   startDate: string;
   responsiblePhysiotherapistId: number | null;
@@ -73,13 +81,16 @@ export interface ClinicalRecord extends Omit<CreateClinicalRecordRequest, 'treat
   treatments: Treatment[];
 }
 
-/** Current treatment of a patient: the active one, otherwise the most recent. */
+/**
+ * Current treatment of a patient: the open one (active or, since MEJ-13, in assessment), otherwise the most recent.
+ * The diagnosis, the severity and the sessions are null while it is in assessment.
+ */
 export interface CurrentTreatment {
   id: number;
-  diagnosisCode: string;
-  diagnosisDescription: string;
-  severity: Severity;
-  plannedSessions: number;
+  diagnosisCode: string | null;
+  diagnosisDescription: string | null;
+  severity: Severity | null;
+  plannedSessions: number | null;
   status: TreatmentStatus;
 }
 
@@ -93,6 +104,10 @@ export interface PhysioPatient {
   age: number;
   clinicalRecordId: number | null;
   currentTreatment: CurrentTreatment | null;
+  /** MEJ-13: assigned by an initial assessment and without an open treatment yet ("Pendiente de valoración"). */
+  pendingAssessment: boolean;
+  /** MEJ-13: the name of the assigned specialist, or null. */
+  assignedSpecialistName: string | null;
 }
 
 /** Body of PUT /api/patients/{patientId}/clinical-record (HU-09): the treatments are not touched. */
@@ -130,10 +145,11 @@ export interface PatientProfile {
   admissionDate: string;
 }
 
-/** The active treatment of the record view, with its current responsible. */
-export interface ActiveTreatment extends Omit<TreatmentRequest, 'diagnosisCode'> {
+/** The open treatment of the record view (active or, since MEJ-13, in assessment), with its current responsible. */
+export interface ActiveTreatment extends TreatmentFields {
   id: number;
-  diagnosis: Icd10Diagnosis;
+  /** Null while the treatment is in assessment (MEJ-13). */
+  diagnosis: Icd10Diagnosis | null;
   status: TreatmentStatus;
   startDate: string;
   currentResponsible: ResponsiblePeriod | null;
@@ -142,11 +158,12 @@ export interface ActiveTreatment extends Omit<TreatmentRequest, 'diagnosisCode'>
 /** A completed or abandoned treatment of the record view. */
 export interface PreviousTreatment {
   id: number;
-  diagnosis: Icd10Diagnosis;
-  severity: Severity;
+  /** Null in a treatment abandoned during its assessment (MEJ-13). */
+  diagnosis: Icd10Diagnosis | null;
+  severity: Severity | null;
   status: TreatmentStatus;
   startDate: string;
-  plannedSessions: number;
+  plannedSessions: number | null;
   /** Last change of the treatment (e.g. when it was closed), or null. */
   updatedAt: string | null;
   /** Last responsible physiotherapist, or null. */
@@ -185,10 +202,18 @@ export class ClinicalRecordApi {
     });
   }
 
-  listPatients(query: string, page: number, size: number): Observable<Page<PhysioPatient>> {
-    return this.http.get<Page<PhysioPatient>>('/api/physio/patients', {
-      params: new HttpParams().set('q', query).set('page', page).set('size', size),
-    });
+  /** MEJ-13: with `assignedToMe`, only the patients of the authenticated physiotherapist ("Asignados a mí"). */
+  listPatients(
+    query: string,
+    page: number,
+    size: number,
+    assignedToMe = false,
+  ): Observable<Page<PhysioPatient>> {
+    let params = new HttpParams().set('q', query).set('page', page).set('size', size);
+    if (assignedToMe) {
+      params = params.set('assignedToMe', true);
+    }
+    return this.http.get<Page<PhysioPatient>>('/api/physio/patients', { params });
   }
 
   createRecord(

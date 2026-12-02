@@ -11,6 +11,7 @@ import ec.rehabelite.patients.PatientRegistryEntry;
 import ec.rehabelite.patients.PatientRegistrySlice;
 import ec.rehabelite.patients.PortalAccountFilter;
 import ec.rehabelite.shared.domain.InvalidRequestException;
+import ec.rehabelite.staff.PatientSpecialists;
 import ec.rehabelite.staff.domain.StaffRecord;
 import ec.rehabelite.staff.domain.StaffRecordRepository;
 import java.util.ArrayList;
@@ -42,6 +43,7 @@ public class PeopleRegistryService {
     private final StaffRecordRepository staffRepository;
     private final PatientDirectory patients;
     private final AccountProvisioning accounts;
+    private final PatientSpecialists patientSpecialists;
 
     /** Filter by the status of the account: NONE is a person without account. */
     public enum AccountFilter {
@@ -57,10 +59,15 @@ public class PeopleRegistryService {
         STAFF
     }
 
-    /** A row of the registry; {@code account} is null for a patient without a portal account. */
+    /**
+     * A row of the registry; {@code account} is null for a patient without a portal account.
+     *
+     * @param specialistName MEJ-13: the specialist of a patient (its responsible or its assigned physiotherapist), or
+     *                       null; always null for the staff
+     */
     public record PersonEntry(PersonType type, Long id, String nationalId, String firstName, String lastName,
             Role role, String email, String phone, boolean needsCompletion, AccountSummary account,
-            boolean blocked) {
+            boolean blocked, String specialistName) {
     }
 
     public record PeoplePage(List<PersonEntry> content, long total) {
@@ -73,7 +80,8 @@ public class PeopleRegistryService {
     /**
      * One page of the registry: the staff first and then the patients, each by last name and first name, so a page is
      * the concatenation of two searches with a fixed number of statements (staff count and slice, patient count and
-     * slice, the accounts of the role or of the status when filtered, and the accounts of the page), whatever the page.
+     * slice, the accounts of the role or of the status when filtered, the accounts of the page and, MEJ-13, the
+     * specialists of the patients of the page), whatever the page.
      *
      * @param type only patients or only staff; null for both
      * @param role only the staff with that role (it implies the staff); null for every role
@@ -111,18 +119,21 @@ public class PeopleRegistryService {
                 patientSlice.content().stream().map(PatientRegistryEntry::portalUserId))
                 .filter(Objects::nonNull).toList();
         Map<Long, AccountSummary> accountsById = accounts.summaries(userIds);
+        Map<Long, String> specialists = patientSlice.content().isEmpty() ? Map.of()
+                : patientSpecialists.namesOf(patientSlice.content().stream().map(PatientRegistryEntry::id).toList());
 
         List<PersonEntry> content = new ArrayList<>();
         staff.forEach(record -> {
             AccountSummary account = accountsById.get(record.getUserId());
             content.add(new PersonEntry(PersonType.STAFF, record.getId(), record.getNationalId(),
                     record.getFirstName(), record.getLastName(), account == null ? null : account.role(),
-                    record.getEmail(), record.getPhone(), record.needsCompletion(), account, false));
+                    record.getEmail(), record.getPhone(), record.needsCompletion(), account, false, null));
         });
         patientSlice.content().forEach(patient -> content.add(new PersonEntry(PersonType.PATIENT, patient.id(),
                 patient.nationalId(), patient.firstName(), patient.lastName(), Role.PATIENT, patient.email(),
                 patient.phone(), patient.needsCompletion(),
-                patient.portalUserId() == null ? null : accountsById.get(patient.portalUserId()), patient.blocked())));
+                patient.portalUserId() == null ? null : accountsById.get(patient.portalUserId()), patient.blocked(),
+                specialists.get(patient.id()))));
         return new PeoplePage(content, staffTotal + patientSlice.total());
     }
 

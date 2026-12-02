@@ -41,8 +41,12 @@ import org.springframework.test.web.servlet.ResultActions;
 @AutoConfigureMockMvc
 class PeopleRegistryIntegrationTests extends AbstractIntegrationTest {
 
-    /** Token validation, patient count and slice, and the accounts of the page. */
-    private static final long PATIENT_LIST_STATEMENTS = 4;
+    /**
+     * Token validation, patient count and slice, the accounts of the page and, MEJ-13, the open treatments and the
+     * assigned specialists of the patients of the page (the names of the specialists are one more statement when a
+     * patient of the page has one; none here).
+     */
+    private static final long PATIENT_LIST_STATEMENTS = 6;
     /** Token validation, staff count and slice, and the accounts of the page. */
     private static final long STAFF_LIST_STATEMENTS = 4;
 

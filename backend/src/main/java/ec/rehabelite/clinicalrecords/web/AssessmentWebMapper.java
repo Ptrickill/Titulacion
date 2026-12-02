@@ -76,21 +76,22 @@ class AssessmentWebMapper {
         HeaderResponse header = new HeaderResponse(page.patient().id(), page.patient().firstName(),
                 page.patient().lastName(), page.patient().nationalId(), page.patient().ageOn(page.today()),
                 treatment.getId(), page.record().getId(), treatment.getStatus().name(), treatment.isActive(),
-                treatment.getStartDate(), treatment.getDiagnosis().getCode(), treatment.getDiagnosis().getDescription(),
-                treatment.getSeverity().name(), treatment.getChiefComplaint(), treatment.getInitialPainScore(),
+                treatment.getStartDate(), diagnosisCode(treatment), diagnosisDescription(treatment),
+                severity(treatment), treatment.getChiefComplaint(), painScore(treatment),
                 page.currentPainScore(), treatment.getPlannedSessions(), page.nameOf(page.responsibleId()),
                 new AlertsResponse(background == null ? null : background.hasAllergies(),
                         background == null ? null : background.allergyDetails(),
                         redFlags.stream().map(AssessmentWebMapper::labeled).toList(),
                         contraindications.stream().map(c -> new Labeled(c.name(), c.label())).toList(),
-                        !redFlags.isEmpty()));
+                        !redFlags.isEmpty()),
+                missingToStart(treatment, page.plan() != null));
         return new AssessmentResponse(header, page.editBlocked(),
                 background == null ? null : toResponse(background),
                 toResponse(treatment.getChiefComplaint(), page.anamnesis()),
                 flags(page.flags()),
                 page.initialAssessment() == null ? null : toResponse(page.initialAssessment()),
                 page.initialPainMap() == null ? null : PainZoneResponse.of(page.initialPainMap()),
-                toResponse(treatment.getPlannedSessions(), page.plan()),
+                toResponse(treatment, page.plan()),
                 page.goals().stream().map(AssessmentWebMapper::toResponse).toList(),
                 page.procedureConsents().stream()
                         .map(consent -> toResponse(consent, page.nameOf(consent.getRecordedBy()))).toList(),
@@ -167,13 +168,54 @@ class AssessmentWebMapper {
                 .map(ScaleData::score).findFirst().orElse(null);
     }
 
-    PlanResponse toResponse(int plannedSessions, PlanData plan) {
+    PlanResponse toResponse(Treatment treatment, PlanData plan) {
         if (plan == null) {
-            return new PlanResponse(plannedSessions, null, List.of(), null, List.of(), null);
+            return new PlanResponse(diagnosisCode(treatment), diagnosisDescription(treatment), severity(treatment),
+                    treatment.getPlannedSessions(), null, List.of(), null, List.of(), null,
+                    treatment.getStatus().name());
         }
-        return new PlanResponse(plannedSessions, plan.frequencyPerWeek(),
+        return new PlanResponse(diagnosisCode(treatment), diagnosisDescription(treatment), severity(treatment),
+                treatment.getPlannedSessions(), plan.frequencyPerWeek(),
                 plan.icfItems().stream().map(IcfItem::code).toList(), plan.icfNote(),
-                plan.interventions().stream().map(Enum::name).toList(), plan.reassessmentEvery());
+                plan.interventions().stream().map(Enum::name).toList(), plan.reassessmentEvery(),
+                treatment.getStatus().name());
+    }
+
+    /** MEJ-13: what a treatment IN_ASSESSMENT still needs to start, in the order of the assessment. */
+    static List<String> missingToStart(Treatment treatment, boolean planRecorded) {
+        if (!treatment.isInAssessment()) {
+            return List.of();
+        }
+        List<String> missing = new java.util.ArrayList<>();
+        if (treatment.getDiagnosis() == null) {
+            missing.add("DIAGNOSIS");
+        }
+        if (treatment.getSeverity() == null) {
+            missing.add("SEVERITY");
+        }
+        if (!planRecorded || treatment.getPlannedSessions() == null) {
+            missing.add("PLAN");
+        }
+        if (treatment.getInitialPainScore() == null) {
+            missing.add("PAIN_MAP");
+        }
+        return missing;
+    }
+
+    static String diagnosisCode(Treatment treatment) {
+        return treatment.getDiagnosis() == null ? null : treatment.getDiagnosis().getCode();
+    }
+
+    static String diagnosisDescription(Treatment treatment) {
+        return treatment.getDiagnosis() == null ? null : treatment.getDiagnosis().getDescription();
+    }
+
+    static String severity(Treatment treatment) {
+        return treatment.getSeverity() == null ? null : treatment.getSeverity().name();
+    }
+
+    static Integer painScore(Treatment treatment) {
+        return treatment.getInitialPainScore() == null ? null : (int) treatment.getInitialPainScore();
     }
 
     static GoalResponse toResponse(TreatmentGoal goal) {

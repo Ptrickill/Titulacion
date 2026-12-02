@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import ec.rehabelite.AbstractIntegrationTest;
 import ec.rehabelite.TestClinicalText;
+import ec.rehabelite.TestClinicalRecords;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
@@ -68,6 +69,7 @@ class TreatmentIntegrationTests extends AbstractIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + physioToken)
                         .contentType(MediaType.APPLICATION_JSON).content(recordBody(treatmentBody(6, 12, "M54.5"))))
                 .andExpect(status().isCreated());
+        TestClinicalRecords.assessAsBefore(jdbc, patientId, treatmentBody(6, 12, "M54.5"));
         recordId = jdbc.queryForObject("SELECT id FROM clinical_records WHERE patient_id = ?", Long.class, patientId);
         treatmentId = jdbc.queryForObject("SELECT id FROM treatments WHERE clinical_record_id = ?", Long.class,
                 recordId);
@@ -157,7 +159,7 @@ class TreatmentIntegrationTests extends AbstractIntegrationTest {
 
         changeResponsible(physioToken, other.getId())
                 .andExpect(status().isUnprocessableContent())
-                .andExpect(jsonPath("$.detail").value("Solo se puede cambiar el responsable de un tratamiento activo."));
+                .andExpect(jsonPath("$.detail").value("Solo se puede cambiar el responsable de un tratamiento activo o en valoración."));
 
         assertThat(assignmentCount()).isEqualTo(1);
     }
@@ -232,7 +234,7 @@ class TreatmentIntegrationTests extends AbstractIntegrationTest {
 
         changeStatus(physioToken, "ACTIVE", "Retoma")
                 .andExpect(status().isUnprocessableContent())
-                .andExpect(jsonPath("$.detail").value("El paciente ya tiene un tratamiento activo."));
+                .andExpect(jsonPath("$.detail").value("El paciente ya tiene un tratamiento activo o en valoración."));
 
         assertThat(jdbc.queryForObject("SELECT status FROM treatments WHERE id = ?", String.class, treatmentId))
                 .isEqualTo("ABANDONED");

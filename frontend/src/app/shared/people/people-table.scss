@@ -102,3 +102,15 @@
   background: var(--re-teal-50);
   white-space: nowrap;
 }
+
+// MEJ-13: the specialist of a patient, only the name
+.specialist {
+  color: var(--re-text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+
+  &.none {
+    color: var(--re-text-muted);
+    font-style: italic;
+  }
+}

@@ -15,6 +15,16 @@
       (input)="patients.onInput($event)"
     />
   </mat-form-field>
+  <mat-button-toggle-group
+    class="scope"
+    aria-label="Pacientes que se muestran"
+    hideSingleSelectionIndicator
+    [value]="patients.state().assignedToMe"
+    (change)="patients.setAssignedToMe($event.value)"
+  >
+    <mat-button-toggle [value]="true">Asignados a mí</mat-button-toggle>
+    <mat-button-toggle [value]="false">Todos</mat-button-toggle>
+  </mat-button-toggle-group>
 </section>
 
 @if (patients.loading()) {
@@ -42,7 +52,9 @@
     [emptyMessage]="
       patients.state().query
         ? 'Ningún paciente coincide con la búsqueda.'
-        : 'Aún no hay pacientes registrados.'
+        : patients.state().assignedToMe
+          ? 'Aún no tiene pacientes asignados. Cuando la recepción le agende una evaluación inicial, el paciente aparecerá aquí.'
+          : 'Aún no hay pacientes registrados.'
     "
   >
     <ng-template appDataTableCell="lastName" [appDataTableCellOf]="page.content" let-patient>
@@ -69,25 +81,39 @@
       let-patient
     >
       @if (patient.currentTreatment; as treatment) {
-        <div class="diagnosis">{{ treatment.diagnosisDescription }}</div>
-        <div class="severity">
-          <span class="code">{{ treatment.diagnosisCode }}</span> · Severidad:
-          <strong [class]="'tone-' + severityTones[treatment.severity]">
-            {{ severityLabels[treatment.severity] }}
-          </strong>
-        </div>
+        @if (treatment.diagnosisCode) {
+          <div class="diagnosis">{{ treatment.diagnosisDescription }}</div>
+          <div class="severity">
+            <span class="code">{{ treatment.diagnosisCode }}</span>
+            @if (treatment.severity; as severity) {
+              · Severidad:
+              <strong [class]="'tone-' + severityTones[severity]">
+                {{ severityLabels[severity] }}
+              </strong>
+            }
+          </div>
+        } @else if (treatment.status === 'IN_ASSESSMENT') {
+          <span class="none">Diagnóstico por definir en la valoración</span>
+        } @else {
+          <span class="none">{{ noDiagnosis }}</span>
+        }
+      } @else if (patient.pendingAssessment) {
+        <span class="none">Evaluación inicial agendada</span>
       } @else {
         <span class="none">Sin valoración inicial</span>
+      }
+      @if (patient.assignedSpecialistName; as specialist) {
+        <div class="specialist">Especialista asignado: {{ specialist }}</div>
       }
     </ng-template>
 
     <ng-template appDataTableCell="nationalId" [appDataTableCellOf]="page.content" let-patient>
-      @if (patient.currentTreatment; as treatment) {
+      @if (patient.currentTreatment?.plannedSessions; as planned) {
         <span
           class="sessions"
-          [attr.aria-label]="treatment.plannedSessions + ' sesiones planificadas'"
-          [title]="treatment.plannedSessions + ' sesiones planificadas'"
-          >{{ treatment.plannedSessions }}</span
+          [attr.aria-label]="planned + ' sesiones planificadas'"
+          [title]="planned + ' sesiones planificadas'"
+          >{{ planned }}</span
         >
       } @else {
         <span class="none">—</span>
@@ -95,7 +121,9 @@
     </ng-template>
 
     <ng-template appDataTableCell="age" [appDataTableCellOf]="page.content" let-patient>
-      @if (patient.currentTreatment; as treatment) {
+      @if (patient.pendingAssessment) {
+        <app-status-badge class="pending-badge" label="Pendiente de valoración" tone="warning" />
+      } @else if (patient.currentTreatment; as treatment) {
         <app-status-badge
           [label]="statusLabels[treatment.status]"
           [tone]="statusTones[treatment.status]"
@@ -158,7 +186,10 @@
         }
         @if (patient.clinicalRecordId === null) {
           <a mat-menu-item [routerLink]="recordLink(patient)">Crear historial</a>
-        } @else if (patient.currentTreatment?.status !== 'ACTIVE') {
+        } @else if (
+          patient.currentTreatment?.status !== 'ACTIVE' &&
+          patient.currentTreatment?.status !== 'IN_ASSESSMENT'
+        ) {
           <a
             mat-menu-item
             [routerLink]="[

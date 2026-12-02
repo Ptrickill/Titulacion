@@ -51,6 +51,7 @@ describe('PatientRegistry (MEJ-05: the reception registers patients only)', () =
       accountStatus: 'PENDING_ACTIVATION',
       userId: 31,
       emailChangePending: true,
+      specialistName: 'Lcda. Valeria Andrade',
     }),
     fakePerson(21, { firstName: 'Luis', lastName: 'Quishpe Tipán', needsCompletion: true }),
     fakePerson(22, {
@@ -92,6 +93,7 @@ describe('PatientRegistry (MEJ-05: the reception registers patients only)', () =
     expect(Array.from(element.querySelectorAll('th')).map((th) => th.textContent?.trim())).toEqual([
       'Persona y rol',
       'Contacto',
+      'Especialista',
       'Cuenta',
       'Acciones',
     ]);
@@ -100,7 +102,9 @@ describe('PatientRegistry (MEJ-05: the reception registers patients only)', () =
       'Luis Quishpe Tipán',
       'Daniela Sofía Zambrano Loor',
     ]);
-    const accounts = cellTexts(3);
+    // MEJ-13: only the name of the specialist
+    expect(cellTexts(3)).toEqual(['Lcda. Valeria Andrade', 'Sin asignar', 'Sin asignar']);
+    const accounts = cellTexts(4);
     expect(accounts[0]).toContain('Pendiente de activación');
     expect(accounts[0]).toContain('Correo por confirmar');
     expect(accounts[1]).toBe('Sin cuenta');
@@ -236,7 +240,7 @@ describe('PatientRegistry (MEJ-05: the reception registers patients only)', () =
     backend.expectOne('/api/people/stats').flush({ ...STATS, portalActive: 2 });
     await fixture.whenStable();
 
-    expect(cellTexts(3)[2]).toContain('Inactiva');
+    expect(cellTexts(4)[2]).toContain('Inactiva');
     expect(element.querySelectorAll('app-stat-card')[1].textContent).toContain('2');
   });
 

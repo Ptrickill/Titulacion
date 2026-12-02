@@ -16,6 +16,7 @@ const TREATMENT = {
   treatmentId: 30,
   diagnosisCode: 'M54.5',
   diagnosisDescription: 'Lumbago no especificado',
+  status: 'ACTIVE' as const,
 };
 
 function home(overrides: Partial<PhysioHomeData> = {}): PhysioHomeData {
@@ -92,8 +93,8 @@ describe('PhysioHome (MEJ-10)', () => {
     await settle();
 
     expect(element.querySelector('h1, h2')?.textContent).toContain('Hola, Valeria');
-    const today = Array.from(element.querySelectorAll('.today li')).map((li) =>
-      li.querySelector('.time')?.textContent,
+    const today = Array.from(element.querySelectorAll('.today li')).map(
+      (li) => li.querySelector('.time')?.textContent,
     );
     expect(today).toEqual(['08:00', '09:00']);
     expect(links('.today')).toEqual([
@@ -135,7 +136,9 @@ describe('PhysioHome (MEJ-10)', () => {
     await settle();
 
     expect(element.textContent).toContain('No se pudieron cargar sus citas.');
-    expect(element.textContent).toContain('Ningún tratamiento a su cargo necesita reevaluación hoy.');
+    expect(element.textContent).toContain(
+      'Ningún tratamiento a su cargo necesita reevaluación hoy.',
+    );
     expect(element.textContent).toContain('Ningún paciente en tratamiento tiene banderas rojas.');
   });
 });

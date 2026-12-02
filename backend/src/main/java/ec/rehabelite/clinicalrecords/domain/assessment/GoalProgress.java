@@ -27,12 +27,17 @@ public record GoalProgress(BigDecimal currentValue, boolean reached) {
     private static final GoalProgress NONE = new GoalProgress(null, false);
 
     /**
-     * @param assessments the assessments of the treatment in chronological order (the initial one first)
+     * @param assessments      the assessments of the treatment in chronological order (the initial one first)
+     * @param currentPainScore the EVA of the last completed session or the initial one; null without either
      */
-    public static GoalProgress of(TreatmentGoal goal, List<ExaminationData> assessments, int currentPainScore) {
+    public static GoalProgress of(TreatmentGoal goal, List<ExaminationData> assessments, Integer currentPainScore) {
         BigDecimal target = goal.getTargetValue();
         return switch (goal.getMetric()) {
             case PAIN_SCORE -> {
+                if (currentPainScore == null) {
+                    // MEJ-13: no initial EVA yet (the initial pain map was not recorded)
+                    yield NONE;
+                }
                 BigDecimal current = BigDecimal.valueOf(currentPainScore);
                 yield new GoalProgress(current, target != null && current.compareTo(target) <= 0);
             }

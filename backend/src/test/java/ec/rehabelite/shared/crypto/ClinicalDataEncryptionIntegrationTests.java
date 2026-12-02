@@ -79,6 +79,7 @@ class ClinicalDataEncryptionIntegrationTests extends AbstractIntegrationTest {
         Long patientId = TestPatients.insert(jdbc, "Paciente", "Cifrado");
         perform(physio, post("/api/patients/{id}/clinical-record", patientId).contentType(MediaType.APPLICATION_JSON)
                 .content(TestClinicalRecords.record("Fuma 2 cigarrillos al día"))).andExpect(status().isCreated());
+        TestClinicalRecords.assessAsBefore(jdbc, patientId, TestClinicalRecords.TREATMENT);
         Long recordId = jdbc.queryForObject("SELECT id FROM clinical_records WHERE patient_id = ?", Long.class,
                 patientId);
         // The treatment started a month ago, so a session of yesterday is inside it

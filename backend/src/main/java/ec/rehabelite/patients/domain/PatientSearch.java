@@ -10,6 +10,9 @@ public interface PatientSearch {
 
     Page<Patient> search(String query, Pageable pageable);
 
+    /** The same search and order, only among the patients with the ids (MEJ-13: "Asignados a mí"). */
+    Page<Patient> searchAmong(String query, Collection<Long> patientIds, Pageable pageable);
+
     /**
      * Same search and order from any offset, not only a page boundary (MEJ-02 people registry), optionally only the
      * patients without a portal account or with one of the given accounts.

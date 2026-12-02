@@ -114,7 +114,10 @@
 </mat-tab-group>
 
 <ng-template #row let-appointment>
-  <article class="appointment" [attr.aria-label]="appointment.start + ' ' + appointment.patientName">
+  <article
+    class="appointment"
+    [attr.aria-label]="appointment.start + ' ' + appointment.patientName"
+  >
     <span class="time">{{ appointment.start }} – {{ appointment.end }}</span>
     <div class="who">
       <span class="patient">{{ appointment.patientName }}</span>
@@ -151,6 +154,16 @@
           Crear historial
         </a>
       } @else if (appointment.hasClinicalRecord) {
+        @if (offersNewTreatment(appointment)) {
+          <!-- MEJ-13: a returning patient without an open treatment -->
+          <a
+            mat-stroked-button
+            [routerLink]="['/physio/patients', appointment.patientId, 'clinical-record']"
+          >
+            <mat-icon aria-hidden="true">note_add</mat-icon>
+            Nuevo tratamiento
+          </a>
+        }
         @if (sessionLink(appointment); as session) {
           <a mat-flat-button [routerLink]="session.link" [queryParams]="session.queryParams">
             <mat-icon aria-hidden="true">edit_note</mat-icon>
@@ -183,7 +196,7 @@
             ]"
           >
             <mat-icon aria-hidden="true">assignment</mat-icon>
-            Valoración
+            {{ appointment.treatmentInAssessment ? 'Completar valoración' : 'Valoración' }}
           </a>
         }
         <a mat-button [routerLink]="recordOf(appointment)">Expediente</a>

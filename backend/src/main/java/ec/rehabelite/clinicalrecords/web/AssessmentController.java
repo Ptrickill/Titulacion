@@ -141,14 +141,21 @@ class AssessmentController {
     }
 
     @PutMapping(path = "/api/treatments/{treatmentId}/plan", consumes = JSON, produces = JSON)
-    @Operation(summary = "Guardar el diagnóstico CIF y el plan",
-            description = "Sesiones estimadas, frecuencia semanal, diagnóstico CIF, intervenciones previstas y, desde "
+    @Operation(summary = "Guardar el diagnóstico y el plan",
+            description = "Desde MEJ-13, el diagnóstico CIE-10 y la severidad del tratamiento; además, las sesiones "
+                    + "estimadas, la frecuencia semanal, el diagnóstico CIF, las intervenciones previstas y, desde "
                     + "MEJ-10, cada cuántas sesiones reevaluar. Queda auditado como CREATE o UPDATE TreatmentPlan, y "
-                    + "UPDATE Treatment si cambian las sesiones.")
+                    + "UPDATE Treatment si cambian el diagnóstico, la severidad o las sesiones. Un tratamiento en "
+                    + "valoración con el mapa del dolor inicial registrado pasa a activo (STATUS_CHANGE Treatment).")
     @ApiResponse(responseCode = "200", description = "Plan guardado")
+    @ApiResponse(responseCode = "422", description = "El diagnóstico no existe en el catálogo CIE-10, el tratamiento "
+            + "no está activo ni en valoración, o el paciente no puede recibir atención", content = @Content(
+                    mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                    schema = @Schema(implementation = ProblemDetail.class)))
     PlanResponse savePlan(@PathVariable Long treatmentId, @Valid @RequestBody PlanRequest request) {
-        return mapper.toResponse(request.plannedSessions(),
-                assessmentService.savePlan(treatmentId, request.plannedSessions(), request.toData()));
+        AssessmentService.SavedPlan saved = assessmentService.savePlan(treatmentId, request.diagnosisCode(),
+                request.severity(), request.plannedSessions(), request.toData());
+        return mapper.toResponse(saved.treatment(), saved.plan());
     }
 
     @PostMapping(path = "/api/treatments/{treatmentId}/goals", consumes = JSON, produces = JSON)

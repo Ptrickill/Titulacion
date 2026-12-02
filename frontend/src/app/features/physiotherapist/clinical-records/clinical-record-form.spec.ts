@@ -7,10 +7,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { logInForTest } from '../../../core/auth/auth-testing';
 import { fakePatient } from '../../../shared/people/patient-testing';
 import { ClinicalRecordForm } from './clinical-record-form';
-import { Icd10Diagnosis } from './clinical-record-api';
 import { fakeClinicalRecord } from './clinical-record-testing';
-
-const LUMBAGO: Icd10Diagnosis = { code: 'M54.5', description: 'Lumbago no especificado' };
 
 describe('ClinicalRecordForm', () => {
   let harness: RouterTestingHarness;
@@ -46,11 +43,8 @@ describe('ClinicalRecordForm', () => {
   }
 
   async function settle(): Promise<void> {
-    // The ICD-10 picker searches the catalog after its debounce
-    await new Promise((resolve) => setTimeout(resolve, 350));
     harness.detectChanges();
     await harness.fixture.whenStable();
-    backend.match((r) => r.url === '/api/icd10-diagnoses').forEach((r) => r.flush([LUMBAGO]));
   }
 
   async function submit(): Promise<void> {
@@ -62,11 +56,7 @@ describe('ClinicalRecordForm', () => {
   function fillTreatment(): void {
     form().controls.treatment.setValue({
       chiefComplaint: ' Dolor lumbar al levantar peso ',
-      diagnosis: LUMBAGO,
       referringPhysician: 'Dr. Carlos Andrade',
-      severity: 'MODERATE',
-      initialPainScore: 7,
-      plannedSessions: 12,
     });
   }
 
@@ -95,7 +85,7 @@ describe('ClinicalRecordForm', () => {
 
   afterEach(() => backend.verify());
 
-  it('shows the patient and only the essentials of the treatment (MEJ-08)', async () => {
+  it('shows the patient and asks only for the chief complaint and the referring physician (MEJ-13)', async () => {
     await open('/physio/patients/15/clinical-record/new');
 
     expect(element.querySelector('h1')?.textContent).toContain('Nuevo Historial Clínico');
@@ -106,8 +96,14 @@ describe('ClinicalRecordForm', () => {
     const sections = Array.from(element.querySelectorAll('app-form-section .title')).map((t) =>
       t.textContent?.trim(),
     );
-    expect(sections).toEqual(['1. Diagnóstico y motivo', '2. Dolor y plan inicial']);
-    expect(element.querySelector('.next')?.textContent).toContain('Al guardar se abre la valoración');
+    expect(sections).toEqual(['1. Motivo de consulta']);
+    expect(element.querySelector('.next')?.textContent).toContain('queda "En valoración"');
+    // MEJ-13: the diagnosis, the severity, the EVA and the sessions come from the assessment
+    expect(element.querySelector('app-icd10-picker')).toBeNull();
+    expect(element.querySelector('[formcontrolname="severity"]')).toBeNull();
+    expect(element.querySelector('[formcontrolname="initialPainScore"]')).toBeNull();
+    expect(element.querySelector('[formcontrolname="plannedSessions"]')).toBeNull();
+    expect(element.textContent).toContain('Médico remitente (opcional)');
     // The free text the structured assessment replaces is no longer asked
     expect(element.querySelector('[formcontrolname="currentIllness"]')).toBeNull();
     expect(element.querySelector('[formcontrolname="habits"]')).toBeNull();
@@ -116,32 +112,19 @@ describe('ClinicalRecordForm', () => {
     );
   });
 
-  it('validates in Spanish, including the EVA range and the planned sessions', async () => {
+  it('requires only the chief complaint', async () => {
     await open('/physio/patients/15/clinical-record/new');
-    fillTreatment();
-    form().controls.treatment.patchValue({
-      chiefComplaint: '',
-      initialPainScore: 11,
-      plannedSessions: 0,
-      diagnosis: null,
-    });
+    form().controls.treatment.setValue({ chiefComplaint: '', referringPhysician: '' });
     await submit();
 
-    expect(errors()).toEqual(
-      expect.arrayContaining([
-        'Ingrese el motivo de consulta.',
-        'La EVA debe ser un número entero de 0 a 10.',
-        'Las sesiones estimadas deben ser un número entero mayor a 0.',
-        'Seleccione un diagnóstico del catálogo CIE-10.',
-      ]),
-    );
+    expect(errors()).toEqual(['Ingrese el motivo de consulta.']);
     expect(element.querySelector('.error')?.textContent).toContain(
       'Revise los campos marcados antes de guardar.',
     );
     backend.expectNone('/api/patients/15/clinical-record');
   });
 
-  it('creates the record with its first treatment and opens its assessment (MEJ-08)', async () => {
+  it('creates the record with its first treatment in assessment and opens it (MEJ-13)', async () => {
     await open('/physio/patients/15/clinical-record/new');
     fillTreatment();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
@@ -152,12 +135,8 @@ describe('ClinicalRecordForm', () => {
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({
       treatment: {
-        diagnosisCode: 'M54.5',
         chiefComplaint: 'Dolor lumbar al levantar peso',
         referringPhysician: 'Dr. Carlos Andrade',
-        severity: 'MODERATE',
-        initialPainScore: 7,
-        plannedSessions: 12,
       },
     });
     request.flush({ id: 40, treatments: [{ id: 91 }] });
@@ -199,16 +178,19 @@ describe('ClinicalRecordForm', () => {
 
     const request = backend.expectOne('/api/clinical-records/40/treatments');
     expect(request.request.method).toBe('POST');
-    expect(request.request.body).toEqual(expect.objectContaining({ diagnosisCode: 'M54.5' }));
+    expect(request.request.body).toEqual({
+      chiefComplaint: 'Dolor lumbar al levantar peso',
+      referringPhysician: 'Dr. Carlos Andrade',
+    });
     expect(request.request.body).not.toHaveProperty('habits');
     request.flush(
-      { detail: 'El paciente ya tiene un tratamiento activo.' },
+      { detail: 'El paciente ya tiene un tratamiento activo o en valoración.' },
       { status: 422, statusText: 'Unprocessable Content' },
     );
     harness.detectChanges();
     await harness.fixture.whenStable();
     expect(element.querySelector('.error')?.textContent).toContain(
-      'El paciente ya tiene un tratamiento activo.',
+      'El paciente ya tiene un tratamiento activo o en valoración.',
     );
   });
 

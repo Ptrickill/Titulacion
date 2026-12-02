@@ -81,6 +81,25 @@
   min-width: 0;
 }
 
+// MEJ-13: what a treatment in assessment still needs, above the tabs
+.in-assessment {
+  display: flex;
+  gap: var(--re-space-2);
+  align-items: flex-start;
+  margin: var(--re-space-3) 0 0;
+  padding: var(--re-space-3);
+  color: var(--re-text);
+  background: var(--re-warning-bg);
+  border: 1px solid var(--re-warning-border);
+  border-radius: var(--re-radius-sm);
+  font-size: 14px;
+
+  mat-icon {
+    flex-shrink: 0;
+    color: var(--re-warning);
+  }
+}
+
 // MEJ-10: the reassessment due, above the tabs
 .reassessment {
   display: flex;

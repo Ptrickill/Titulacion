@@ -45,21 +45,33 @@
     <app-assessment-header [header]="s.assessment.header" [alerts]="alerts()!" />
   </div>
 
-  <!-- MEJ-10: the reassessment every N completed sessions -->
-  <div class="reassessment" [class.due]="s.assessment.reassessment.due" role="status">
-    <mat-icon aria-hidden="true">event_repeat</mat-icon>
-    <span>
-      @if (s.assessment.reassessment.due) {
-        <strong>Reevaluación pendiente:</strong>
-      }
-      {{ s.assessment.reassessment.sinceLastAssessment }} de {{ s.assessment.reassessment.every }}
-      sesiones realizadas desde la última valoración.
-    </span>
-    <a mat-stroked-button [routerLink]="reassessmentLink">
-      <mat-icon aria-hidden="true">compare_arrows</mat-icon>
-      {{ s.assessment.reassessment.due ? 'Reevaluar' : 'Reevaluación y comparación' }}
-    </a>
-  </div>
+  @if (s.assessment.header.status === 'IN_ASSESSMENT') {
+    <!-- MEJ-13: the treatment starts once the assessment gives it what it needs -->
+    <div class="in-assessment" role="status">
+      <mat-icon aria-hidden="true">pending_actions</mat-icon>
+      <span>
+        <strong>En valoración.</strong>
+        Para empezar el tratamiento falta {{ missingText(s.assessment.header.missingToStart) }}. Aún
+        no se registran sesiones.
+      </span>
+    </div>
+  } @else if (s.assessment.header.active) {
+    <!-- MEJ-10: the reassessment every N completed sessions -->
+    <div class="reassessment" [class.due]="s.assessment.reassessment.due" role="status">
+      <mat-icon aria-hidden="true">event_repeat</mat-icon>
+      <span>
+        @if (s.assessment.reassessment.due) {
+          <strong>Reevaluación pendiente:</strong>
+        }
+        {{ s.assessment.reassessment.sinceLastAssessment }} de {{ s.assessment.reassessment.every }}
+        sesiones realizadas desde la última valoración.
+      </span>
+      <a mat-stroked-button [routerLink]="reassessmentLink">
+        <mat-icon aria-hidden="true">compare_arrows</mat-icon>
+        {{ s.assessment.reassessment.due ? 'Reevaluar' : 'Reevaluación y comparación' }}
+      </a>
+    </div>
+  }
 
   @if (s.assessment.editBlocked; as reason) {
     <p class="blocked" role="status">
@@ -77,7 +89,9 @@
         </mat-panel-title>
         <mat-panel-description>{{ s.assessment.legacyNotes.length }} textos</mat-panel-description>
       </mat-expansion-panel-header>
-      <p class="legacy-note">Texto libre registrado antes de la valoración estructurada. Solo lectura.</p>
+      <p class="legacy-note">
+        Texto libre registrado antes de la valoración estructurada. Solo lectura.
+      </p>
       <dl class="legacy-list">
         @for (note of s.assessment.legacyNotes; track note.label) {
           <div>
@@ -156,10 +170,6 @@
       <app-plan-tab
         [treatmentId]="treatmentId"
         [catalog]="s.catalog"
-        [diagnosis]="{
-          code: s.assessment.header.diagnosisCode,
-          description: s.assessment.header.diagnosisDescription,
-        }"
         [value]="s.assessment.plan"
         [goals]="s.assessment.goals"
         [consents]="s.assessment.procedureConsents"

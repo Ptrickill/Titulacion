@@ -5,6 +5,7 @@ import { Page } from '../../../core/http/page';
 import {
   TREATMENT_STATUS_LABELS,
   TREATMENT_STATUS_TONES,
+  NO_DIAGNOSIS_LABEL,
 } from '../../../shared/clinical/treatment-labels';
 import { DataTable, DataTableColumn } from '../../../shared/ui/data-table/data-table';
 import { DataTableCell } from '../../../shared/ui/data-table/data-table-cell';
@@ -23,6 +24,8 @@ import { ReportTreatment } from './report-api';
   styleUrl: './report-treatment-list.scss',
 })
 export class ReportTreatmentList {
+  /** MEJ-13: a treatment abandoned during its assessment has no diagnosis. */
+  protected readonly noDiagnosis = NO_DIAGNOSIS_LABEL;
   readonly page = input.required<Page<ReportTreatment>>();
   readonly pageSize = input.required<number>();
   /** Label of the status filter, e.g. "Todos" or "Activo". */

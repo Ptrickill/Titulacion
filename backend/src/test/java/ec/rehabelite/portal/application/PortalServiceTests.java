@@ -277,7 +277,7 @@ class PortalServiceTests {
     }
 
     private static TreatmentSummary summary(Long id, Long patientId) {
-        return new TreatmentSummary(id, patientId, true, START, 7, 12, "M54.5", "Lumbago no especificado");
+        return new TreatmentSummary(id, patientId, true, START, 7, 12, "M54.5", "Lumbago no especificado", false);
     }
 
 }

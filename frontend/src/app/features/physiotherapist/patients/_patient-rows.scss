@@ -8,6 +8,9 @@
 
 .filters {
   display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
   padding: 14px;
   background: var(--re-card);
   border: 1px solid var(--re-gray-200);
@@ -16,7 +19,13 @@
 }
 
 .search {
-  flex: 1;
+  flex: 1 1 240px;
+}
+
+// MEJ-13: the name of the assigned specialist under the diagnosis
+.specialist {
+  color: var(--re-text-muted);
+  font-size: 12px;
 }
 
 .patient {

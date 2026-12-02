@@ -1,5 +1,6 @@
 package ec.rehabelite.appointments.application;
 
+import static java.util.stream.Collectors.toMap;
 import static java.util.stream.Collectors.toSet;
 
 import ec.rehabelite.appointments.AppointmentStatus;
@@ -28,6 +29,7 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,6 +55,7 @@ class DevSeedAppointmentsInitializer implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(DevSeedAppointmentsInitializer.class);
 
     private final AppointmentRepository repository;
+    private final AssignedSpecialistService assignedSpecialists;
     private final PhysiotherapistSchedules schedules;
     private final StaffDirectory staffDirectory;
     private final PatientDirectory patientDirectory;
@@ -62,11 +65,13 @@ class DevSeedAppointmentsInitializer implements ApplicationRunner {
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
-    DevSeedAppointmentsInitializer(AppointmentRepository repository, PhysiotherapistSchedules schedules,
+    DevSeedAppointmentsInitializer(AppointmentRepository repository, AssignedSpecialistService assignedSpecialists,
+            PhysiotherapistSchedules schedules,
             StaffDirectory staffDirectory, PatientDirectory patientDirectory, PatientConsents patientConsents,
             ClinicalRecordLookup clinicalRecordLookup, AppProperties properties,
             TransactionTemplate transactionTemplate, Clock clock) {
         this.repository = repository;
+        this.assignedSpecialists = assignedSpecialists;
         this.schedules = schedules;
         this.staffDirectory = staffDirectory;
         this.patientDirectory = patientDirectory;
@@ -133,6 +138,13 @@ class DevSeedAppointmentsInitializer implements ApplicationRunner {
             }
         }
         repository.saveAll(appointments);
+        // MEJ-13: each initial assessment assigns its physiotherapist, as a booking of the reception does
+        Map<Long, PhysiotherapistSchedule> byStaff = schedules.all().stream()
+                .collect(toMap(PhysiotherapistSchedule::staffId, schedule -> schedule));
+        appointments.stream()
+                .filter(appointment -> appointment.getType() == AppointmentType.INITIAL_ASSESSMENT)
+                .forEach(appointment -> assignedSpecialists.booked(appointment,
+                        byStaff.get(appointment.getStaffRecordId())));
         return appointments.size();
     }
 

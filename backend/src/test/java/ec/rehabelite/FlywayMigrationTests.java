@@ -52,10 +52,10 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void appliesV1ToV17() {
+    void appliesV1ToV18() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
                 .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17");
+                        "17", "18");
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -793,6 +793,85 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
                     session)).rootCause().hasMessageContaining("ck_therapy_sessions_tolerance");
             assertThatThrownBy(() -> other.update("UPDATE treatment_plans SET reassessment_every = 31"))
                     .rootCause().hasMessageContaining("ck_treatment_plans_reassessment_every");
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
+        }
+    }
+
+    /**
+     * MEJ-13: V18 on a database at V17. Nothing of the existing treatments changes; the assessment values accept nulls
+     * only out of ACTIVE and COMPLETED (ck_treatments_assessed), and a patient without an active treatment and with a
+     * scheduled or attended initial assessment since its last treatment gets its physiotherapist as the assigned
+     * specialist.
+     */
+    @Test
+    void v18AddsTheAssessmentStatusAndAssignsTheSpecialistsOfTheInitialAssessments() {
+        String database = "mej13_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE DATABASE " + database);
+        try {
+            String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+            DriverManagerDataSource dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                    POSTGRES.getPassword());
+            JdbcTemplate other = new JdbcTemplate(dataSource);
+            configure(dataSource).target("17").load().migrate();
+            Long physio = other.queryForObject("""
+                    INSERT INTO users (email, password_hash, full_name, role, email_verified_at)
+                    VALUES ('fisio@rehabelite.test', '$2a$10$hash', 'Fisio Uno', 'PHYSIOTHERAPIST', now())
+                    RETURNING id""", Long.class);
+            Long staff = other.queryForObject("""
+                    INSERT INTO staff_records (user_id, first_name, last_name, email)
+                    VALUES (?, 'Fisio', 'Uno', 'fisio@rehabelite.test') RETURNING id""", Long.class, physio);
+            String patientInsert = """
+                    INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex)
+                    VALUES (?, ?, 'Rosa', 'Ortiz', DATE '1968-04-12', 'FEMALE') RETURNING id""";
+            Long newPatient = other.queryForObject(patientInsert, Long.class, "1710034065", "1710034065");
+            Long treated = other.queryForObject(patientInsert, Long.class, "0912345675", "0912345675");
+            Long cancelledOnly = other.queryForObject(patientInsert, Long.class, "0926687856", "0926687856");
+            Long record = other.queryForObject("INSERT INTO clinical_records (patient_id) VALUES (?) RETURNING id",
+                    Long.class, treated);
+            Long treatment = other.queryForObject("""
+                    INSERT INTO treatments (clinical_record_id, diagnosis_code, chief_complaint, referring_physician,
+                                            severity, initial_pain_score, planned_sessions, status, start_date)
+                    VALUES (?, 'M54.5', 'enc:v1:c', 'Dr. Andrade', 'MODERATE', 6, 10, 'ACTIVE', DATE '2026-11-02')
+                    RETURNING id""", Long.class, record);
+            String appointment = """
+                    INSERT INTO appointments (patient_id, staff_record_id, appointment_date, start_time, end_time,
+                                              appointment_type, status)
+                    VALUES (?, ?, CAST(? AS date), CAST(? AS time), CAST(? AS time), 'INITIAL_ASSESSMENT', ?)
+                    RETURNING id""";
+            // 2026-11-30 is a Monday
+            Long assessment = other.queryForObject(appointment, Long.class, newPatient, staff, "2026-11-30", "08:00",
+                    "08:45", "SCHEDULED");
+            other.queryForObject(appointment, Long.class, treated, staff, "2026-11-30", "09:00", "09:45", "ATTENDED");
+            other.queryForObject(appointment, Long.class, cancelledOnly, staff, "2026-11-30", "10:00", "10:45",
+                    "CANCELLED");
+
+            configure(dataSource).load().migrate();
+
+            assertThat(other.queryForList("SELECT patient_id, staff_record_id, physiotherapist_id, appointment_id "
+                    + "FROM assigned_specialists")).singleElement().satisfies(row -> assertThat(row)
+                            .containsEntry("patient_id", newPatient).containsEntry("staff_record_id", staff)
+                            .containsEntry("physiotherapist_id", physio).containsEntry("appointment_id", assessment));
+            assertThat(other.queryForMap("""
+                    SELECT diagnosis_code, severity, initial_pain_score, planned_sessions, status FROM treatments
+                    WHERE id = ?""", treatment)).containsEntry("diagnosis_code", "M54.5")
+                    .containsEntry("severity", "MODERATE").containsEntry("initial_pain_score", 6)
+                    .containsEntry("planned_sessions", 10).containsEntry("status", "ACTIVE");
+            String unassessed = """
+                    INSERT INTO treatments (clinical_record_id, chief_complaint, status, start_date)
+                    VALUES (?, 'enc:v1:c', ?, DATE '2026-11-30')""";
+            other.update("UPDATE treatments SET status = 'COMPLETED' WHERE id = ?", treatment);
+            other.update(unassessed, record, "IN_ASSESSMENT");
+            other.update("DELETE FROM treatments WHERE status = 'IN_ASSESSMENT'");
+            other.update(unassessed, record, "ABANDONED");
+            assertThatThrownBy(() -> other.update(unassessed, record, "ACTIVE"))
+                    .rootCause().hasMessageContaining("ck_treatments_assessed");
+            assertThatThrownBy(() -> other.update(unassessed, record, "COMPLETED"))
+                    .rootCause().hasMessageContaining("ck_treatments_assessed");
+            other.update("""
+                    INSERT INTO treatment_status_changes (treatment_id, previous_status, new_status, reason, user_id,
+                                                          changed_at)
+                    VALUES (?, 'IN_ASSESSMENT', 'ACTIVE', 'enc:v1:r', ?, now())""", treatment, physio);
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
         }

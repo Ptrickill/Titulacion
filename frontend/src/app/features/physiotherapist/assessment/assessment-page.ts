@@ -25,6 +25,8 @@ import {
   Examination,
   FlagAnswer,
   Goal,
+  MISSING_TO_START_LABELS,
+  MissingToStart,
   Plan,
   ProcedureConsent,
 } from './assessment-api';
@@ -167,8 +169,10 @@ export class AssessmentPage {
     }));
   }
 
+  /** MEJ-13: the map sets the initial EVA, and may complete the assessment: read the page again. */
   protected onPainMap(initialPainMap: PainZone[]): void {
     this.update((a) => ({ ...a, initialPainMap }));
+    this.resource.reload();
   }
 
   protected onFlags(flags: FlagAnswer[]): void {
@@ -183,12 +187,31 @@ export class AssessmentPage {
     this.update((a) => ({ ...a, initialAssessment }));
   }
 
+  /** MEJ-13: the plan sets the diagnosis and the severity; completing the assessment reads the page again. */
   protected onPlan(plan: Plan): void {
+    const status = this.state()?.assessment.header.status;
     this.update((a) => ({
       ...a,
       plan,
-      header: { ...a.header, plannedSessions: plan.plannedSessions },
+      header: {
+        ...a.header,
+        plannedSessions: plan.plannedSessions,
+        diagnosisCode: plan.diagnosisCode,
+        diagnosisDescription: plan.diagnosisDescription ?? a.header.diagnosisDescription,
+        severity: plan.severity,
+      },
     }));
+    if (plan.treatmentStatus && plan.treatmentStatus !== status) {
+      this.resource.reload();
+    }
+  }
+
+  /** MEJ-13: "el diagnóstico CIE-10, la severidad y …", in the order of the assessment. */
+  protected missingText(missing: MissingToStart[]): string {
+    const labels = missing.map((part) => MISSING_TO_START_LABELS[part]);
+    return labels.length <= 1
+      ? (labels[0] ?? '')
+      : `${labels.slice(0, -1).join(', ')} y ${labels[labels.length - 1]}`;
   }
 
   protected onGoals(goals: Goal[]): void {
@@ -204,5 +227,4 @@ export class AssessmentPage {
       state ? { ...state, assessment: change(state.assessment) } : state,
     );
   }
-
 }

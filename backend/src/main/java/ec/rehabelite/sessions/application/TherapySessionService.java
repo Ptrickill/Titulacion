@@ -55,6 +55,8 @@ public class TherapySessionService {
     static final String TREATMENT_NOT_FOUND = "El tratamiento no existe.";
     static final String SESSION_NOT_FOUND = "La sesión no existe.";
     static final String TREATMENT_NOT_ACTIVE = "Solo se pueden registrar sesiones en un tratamiento activo.";
+    static final String TREATMENT_IN_ASSESSMENT = "Complete la valoración (diagnóstico, severidad, plan y mapa del "
+            + "dolor) antes de registrar sesiones.";
     static final String DATE_BEFORE_TREATMENT_START =
             "La fecha de la sesión no puede ser anterior al inicio del tratamiento.";
     static final String ONLY_THE_AUTHOR_CORRECTS = "Solo el fisioterapeuta que registró la sesión puede corregirla.";
@@ -165,6 +167,9 @@ public class TherapySessionService {
     public NamedSession register(Long treatmentId, TherapySessionData data, Long appointmentId) {
         TreatmentSummary treatment = treatmentQuery.lockForSessionRegistration(treatmentId)
                 .orElseThrow(() -> new ResourceNotFoundException(TREATMENT_NOT_FOUND));
+        if (treatment.inAssessment()) {
+            throw new BusinessRuleException(TREATMENT_IN_ASSESSMENT);
+        }
         if (!treatment.active()) {
             throw new BusinessRuleException(TREATMENT_NOT_ACTIVE);
         }

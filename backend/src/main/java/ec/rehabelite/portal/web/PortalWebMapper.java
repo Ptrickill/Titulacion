@@ -45,7 +45,8 @@ interface PortalWebMapper {
     default PortalTreatmentResponse toResponse(PortalTreatment listed) {
         PatientTreatment treatment = listed.treatment();
         return new PortalTreatmentResponse(treatment.id(),
-                new DiagnosisResponse(treatment.diagnosisCode(), treatment.diagnosisDescription()),
+                treatment.diagnosisCode() == null ? null
+                        : new DiagnosisResponse(treatment.diagnosisCode(), treatment.diagnosisDescription()),
                 treatment.status(), treatment.active(), treatment.startDate(), listed.responsibleName(),
                 treatment.plannedSessions(), listed.completedSessions());
     }

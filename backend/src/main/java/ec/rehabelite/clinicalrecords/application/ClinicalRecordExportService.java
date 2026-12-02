@@ -119,9 +119,12 @@ class ClinicalRecordExportService implements ClinicalRecordExportPort {
 
     private static TreatmentDocument treatment(Treatment t, List<ResponsibleAssignment> assignments,
             List<TreatmentStatusChange> changes, List<DocumentSection> assessment) {
-        return new TreatmentDocument(t.getId(), t.getDiagnosis().getCode(), t.getDiagnosis().getDescription(),
+        // MEJ-13: a treatment in assessment, or abandoned during it, may lack the diagnosis, severity, EVA and sessions
+        return new TreatmentDocument(t.getId(), t.getDiagnosis() == null ? null : t.getDiagnosis().getCode(),
+                t.getDiagnosis() == null ? null : t.getDiagnosis().getDescription(),
                 t.getChiefComplaint(), t.getCurrentIllness(), t.getReferringPhysician(), t.getComplementaryTests(),
-                t.getSeverity().name(), t.getPainType(), t.getPainLocation(), t.getInitialPainScore(),
+                t.getSeverity() == null ? null : t.getSeverity().name(), t.getPainType(), t.getPainLocation(),
+                t.getInitialPainScore() == null ? null : (int) t.getInitialPainScore(),
                 t.getPainFrequency(), t.getSessionFrequency(), t.getGoal(), t.getPlannedSessions(),
                 t.getStatus().name(), t.getStartDate(),
                 assignments.stream()

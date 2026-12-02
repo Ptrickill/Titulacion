@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import ec.rehabelite.AbstractIntegrationTest;
 import ec.rehabelite.TestClinicalText;
+import ec.rehabelite.TestClinicalRecords;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
@@ -72,6 +73,7 @@ class ClinicalRecordViewIntegrationTests extends AbstractIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, bearer(physioToken))
                         .contentType(MediaType.APPLICATION_JSON).content(recordBody(treatmentBody(6, 12, "M54.5"))))
                 .andExpect(status().isCreated());
+        TestClinicalRecords.assessAsBefore(jdbc, patientId, treatmentBody(6, 12, "M54.5"));
         recordId = jdbc.queryForObject("SELECT id FROM clinical_records WHERE patient_id = ?", Long.class, patientId);
         firstTreatmentId = jdbc.queryForObject("SELECT id FROM treatments WHERE clinical_record_id = ?", Long.class,
                 recordId);
@@ -91,6 +93,7 @@ class ClinicalRecordViewIntegrationTests extends AbstractIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, bearer(physioToken))
                         .contentType(MediaType.APPLICATION_JSON).content(treatmentBody(8, 10, "M75.1")))
                 .andExpect(status().isCreated());
+        TestClinicalRecords.assessAsBefore(jdbc, patientId, treatmentBody(8, 10, "M75.1"));
         Long activeId = jdbc.queryForObject(
                 "SELECT id FROM treatments WHERE clinical_record_id = ? AND status = 'ACTIVE'", Long.class, recordId);
         mockMvc.perform(put("/api/treatments/{id}/responsible", activeId)

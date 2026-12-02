@@ -21,6 +21,7 @@ import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.StaffDirectory;
 import ec.rehabelite.auth.StaffMember;
 import ec.rehabelite.clinicalrecords.ClinicalRecordLookup;
+import ec.rehabelite.clinicalrecords.OpenTreatment;
 import ec.rehabelite.patients.PatientConsents;
 import ec.rehabelite.patients.PatientDirectory;
 import ec.rehabelite.shared.config.AppProperties;
@@ -28,10 +29,12 @@ import ec.rehabelite.shared.domain.BusinessRuleException;
 import ec.rehabelite.shared.domain.ClinicCalendar;
 import ec.rehabelite.shared.domain.ConflictException;
 import ec.rehabelite.shared.domain.ForbiddenOperationException;
+import ec.rehabelite.shared.domain.InvalidRequestException;
 import ec.rehabelite.shared.domain.ResourceNotFoundException;
 import ec.rehabelite.staff.PhysiotherapistSchedule;
 import ec.rehabelite.staff.PhysiotherapistSchedules;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -40,6 +43,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -79,6 +83,9 @@ public class AppointmentService {
     static final String ONLY_RECEPTION_CANCELS = "Solo la recepción puede cancelar una cita.";
     static final String ONLY_PHYSIOTHERAPIST_ATTENDS = "La asistencia la registra el fisioterapeuta de la cita.";
     static final String NOT_OWN_APPOINTMENT = "Solo el fisioterapeuta de la cita puede registrar su asistencia.";
+    static final String PATIENT_NOT_FOUND = "El paciente no existe.";
+    static final String SERIES_DAYS = "Elija al menos un día de lunes a sábado.";
+    static final String SERIES_IN_THE_PAST = "La serie no puede empezar en una fecha que ya pasó.";
 
     /** The statuses the agendas show; cancelled appointments free their time and are not shown. */
     static final List<AppointmentStatus> VISIBLE = List.of(AppointmentStatus.SCHEDULED, AppointmentStatus.ATTENDED,
@@ -97,6 +104,7 @@ public class AppointmentService {
     private final AuditLogService auditLogService;
     private final ObjectProvider<AppointmentLifecycle> lifecycle;
     private final ObjectProvider<AppointmentSessionLinks> sessionLinks;
+    private final AssignedSpecialistService assignedSpecialists;
     private final AppProperties properties;
     private final Clock clock;
 
@@ -120,14 +128,46 @@ public class AppointmentService {
     }
 
     /**
-     * An appointment of "Mi agenda", with the patient's active treatment (MEJ-08: its assessment opens with one click),
-     * or null, and the therapy session registered from it (MEJ-10), or null.
+     * An appointment of "Mi agenda", with the patient's open treatment (MEJ-08: its assessment opens with one click;
+     * MEJ-13: active or in assessment), or null, and the therapy session registered from it (MEJ-10), or null.
      *
-     * @param canRegisterSession the patient has an active treatment, the appointment has no session yet and it is
-     *                           attended, or scheduled and already started
+     * @param treatmentInAssessment MEJ-13: the open treatment is still in assessment (no sessions yet)
+     * @param canRegisterSession    the patient has an active treatment, the appointment has no session yet and it is
+     *                              attended, or scheduled and already started
      */
     public record PhysioAppointment(Appointment appointment, String patientName, boolean hasClinicalRecord,
-            Long activeTreatmentId, boolean canRecordAttendance, Long sessionId, boolean canRegisterSession) {
+            Long activeTreatmentId, boolean treatmentInAssessment, boolean canRecordAttendance, Long sessionId,
+            boolean canRegisterSession) {
+    }
+
+    /** MEJ-13 (D94): where the suggested specialist of a booking comes from. */
+    public enum SpecialistSource {
+        /** The current responsible of the patient's open treatment (a follow-up). */
+        RESPONSIBLE,
+        /** The physiotherapist assigned by the initial assessment (an initial assessment). */
+        ASSIGNED
+    }
+
+    /** MEJ-13 (D94): the physiotherapist the guided booking preselects. */
+    public record SuggestedSpecialist(Long staffId, String fullName, SpecialistSource source) {
+    }
+
+    /** MEJ-13 (D94): the next free slots of a physiotherapist, from today to {@code to}. */
+    public record UpcomingFreeSlots(PhysiotherapistSchedule schedule, LocalDate from, LocalDate to, Duration duration,
+            List<AppointmentSlot> slots) {
+    }
+
+    /** MEJ-13 (D95): a series of follow-ups: the days of the week, the hour and how many appointments. */
+    public record SeriesCommand(Long patientId, Long staffId, Set<DayOfWeek> days, LocalTime start, int count,
+            LocalDate from) {
+    }
+
+    /** MEJ-13 (D95): an appointment of the series that could not be booked, with the reason of the rule it breaks. */
+    public record SeriesConflict(LocalDate date, LocalTime start, String reason) {
+    }
+
+    /** MEJ-13 (D95): the appointments booked and the ones that clash, to solve by hand. */
+    public record SeriesResult(List<AppointmentView> created, List<SeriesConflict> conflicts) {
     }
 
     /** "Mi agenda": the week of the authenticated physiotherapist. */
@@ -214,22 +254,24 @@ public class AppointmentService {
         Map<Long, String> patientNames = patientNames(appointments);
         Set<Long> withRecord = appointments.isEmpty() ? Set.of()
                 : clinicalRecordLookup.patientsWithRecord(patientIds(appointments));
-        Map<Long, Long> activeTreatments = withRecord.isEmpty() ? Map.of()
-                : clinicalRecordLookup.activeTreatments(withRecord);
+        Map<Long, OpenTreatment> openTreatments = withRecord.isEmpty() ? Map.of()
+                : clinicalRecordLookup.openTreatments(withRecord);
         AppointmentSessionLinks links = sessionLinks.getIfAvailable();
         Map<Long, Long> sessions = appointments.isEmpty() || links == null ? Map.of()
                 : links.sessionsOf(appointments.stream().map(Appointment::getId).toList());
         List<PhysioAppointment> rows = appointments.stream()
                 .map(appointment -> {
-                    Long treatmentId = activeTreatments.get(appointment.getPatientId());
+                    OpenTreatment open = openTreatments.get(appointment.getPatientId());
+                    Long treatmentId = open == null ? null : open.treatmentId();
+                    boolean inAssessment = open != null && open.inAssessment();
                     Long sessionId = sessions.get(appointment.getId());
                     boolean started = appointment.hasStarted(today, now);
                     boolean attendable = appointment.getStatus() == AppointmentStatus.ATTENDED
                             || appointment.isScheduled() && started;
                     return new PhysioAppointment(appointment, patientNames.get(appointment.getPatientId()),
-                            withRecord.contains(appointment.getPatientId()), treatmentId,
+                            withRecord.contains(appointment.getPatientId()), treatmentId, inAssessment,
                             appointment.isScheduled() && started, sessionId,
-                            treatmentId != null && sessionId == null && attendable);
+                            treatmentId != null && !inAssessment && sessionId == null && attendable);
                 })
                 .toList();
         return new PhysioAgenda(week, today, schedule, rows);
@@ -252,6 +294,8 @@ public class AppointmentService {
         Appointment appointment = saveChecked(Appointment.book(command.patientId(), slot, command.type(),
                 currentUser().id(), Instant.now(clock)));
         auditLogService.record(AuditAction.CREATE, ENTITY, appointment.getId());
+        // MEJ-13: an initial assessment assigns its physiotherapist as the patient's specialist
+        assignedSpecialists.booked(appointment, schedule);
         return view(appointment, schedule);
     }
 
@@ -285,6 +329,8 @@ public class AppointmentService {
         appointment.reschedule(slot, command.type(), currentUser().id(), Instant.now(clock));
         saveChecked(appointment);
         auditLogService.record(AuditAction.UPDATE, ENTITY, appointment.getId());
+        // MEJ-13: the assignment follows the initial assessment to its new physiotherapist
+        assignedSpecialists.rescheduled(appointment, schedule);
         if (!previous.equals(slot)) {
             RescheduledAppointment change = new RescheduledAppointment(appointment.getId(), previous.staffId(),
                     previous.date(), previous.start(), previous.end(), slot.staffId(), slot.date(), slot.start(),
@@ -338,9 +384,124 @@ public class AppointmentService {
         auditLogService.record(AuditAction.STATUS_CHANGE, ENTITY, appointment.getId());
         if (newStatus == AppointmentStatus.CANCELLED) {
             List<Long> cancelled = List.of(appointment.getId());
+            // MEJ-13: the assignment passes to the next initial assessment, or is removed
+            assignedSpecialists.cancelled(cancelled);
             lifecycle.orderedStream().forEach(extension -> extension.cancelled(cancelled));
         }
         return view(appointment, schedule);
+    }
+
+    /**
+     * The physiotherapist the guided booking preselects (MEJ-13, D94): for a follow-up, the current responsible of the
+     * patient's open treatment; for an initial assessment, the assigned one. Empty when there is none or it is not an
+     * active physiotherapist. Only a name: not audited.
+     *
+     * @throws ResourceNotFoundException if the patient does not exist
+     */
+    @Transactional(readOnly = true)
+    public Optional<SuggestedSpecialist> suggestedSpecialist(Long patientId, AppointmentType type) {
+        if (patientDirectory.find(patientId).isEmpty()) {
+            throw new ResourceNotFoundException(PATIENT_NOT_FOUND);
+        }
+        Optional<PhysiotherapistSchedule> schedule;
+        SpecialistSource source;
+        if (type == AppointmentType.FOLLOW_UP) {
+            source = SpecialistSource.RESPONSIBLE;
+            OpenTreatment open = clinicalRecordLookup.openTreatments(List.of(patientId)).get(patientId);
+            schedule = open == null || open.responsibleId() == null ? Optional.empty()
+                    : schedules.ofUser(open.responsibleId());
+        } else {
+            source = SpecialistSource.ASSIGNED;
+            schedule = assignedSpecialists.assignedStaffRecord(patientId).flatMap(schedules::find);
+        }
+        return schedule
+                .filter(found -> staffDirectory.findActivePhysiotherapist(found.userId()).isPresent())
+                .map(found -> new SuggestedSpecialist(found.staffId(), found.fullName(), source));
+    }
+
+    /**
+     * The next free slots of an active physiotherapist (MEJ-13, D94), from today (in Quito, from now) for the given
+     * number of days, with the same rules as the agenda. Not audited.
+     *
+     * @throws ResourceNotFoundException if the staff record is not a physiotherapist's
+     * @throws BusinessRuleException if the physiotherapist is not active
+     */
+    @Transactional(readOnly = true)
+    public UpcomingFreeSlots freeSlots(Long staffId, int days) {
+        PhysiotherapistSchedule schedule = schedules.find(staffId)
+                .orElseThrow(() -> new ResourceNotFoundException(STAFF_NOT_FOUND));
+        if (staffDirectory.findActivePhysiotherapist(schedule.userId()).isEmpty()) {
+            throw new BusinessRuleException(STAFF_INACTIVE);
+        }
+        LocalDate today = ClinicCalendar.today(clock);
+        LocalTime now = ClinicCalendar.timeNow(clock);
+        LocalDate to = today.plusDays(days - 1L);
+        List<Appointment> busy = repository.findOfStaffBetween(staffId, today, to, AppointmentRepository.BUSY);
+        Duration duration = duration();
+        List<AppointmentSlot> free = new ArrayList<>();
+        for (LocalDate day = today; !day.isAfter(to); day = day.plusDays(1)) {
+            LocalDate date = day;
+            List<AppointmentSlot> taken = busy.stream()
+                    .filter(appointment -> appointment.getAppointmentDate().equals(date))
+                    .map(Appointment::slot)
+                    .toList();
+            free.addAll(FreeSlots.of(staffId, date, schedule.slotsOn(date.getDayOfWeek()), duration, taken, today,
+                    now));
+        }
+        return new UpcomingFreeSlots(schedule, today, to, duration, free);
+    }
+
+    /**
+     * Books a series of follow-ups (MEJ-13, D95): one candidate per appointment asked for, on the chosen days of the
+     * week at the hour, from the first day. In one transaction, with the physiotherapist's staff record locked once,
+     * every candidate that passes the rules of a booking is booked; the ones that clash come back with their reason.
+     * Audited as CREATE Appointment for each booked one, in one INSERT.
+     *
+     * @throws InvalidRequestException if no day is chosen, a day is a Sunday or the series starts in the past
+     * @throws ResourceNotFoundException if the patient or the physiotherapist does not exist
+     * @throws BusinessRuleException if the patient may not receive care or the physiotherapist is not active
+     */
+    @Transactional
+    public SeriesResult bookSeries(SeriesCommand command) {
+        if (command.days().isEmpty() || command.days().contains(DayOfWeek.SUNDAY)) {
+            throw new InvalidRequestException(SERIES_DAYS);
+        }
+        LocalDate today = ClinicCalendar.today(clock);
+        LocalDate from = command.from() == null ? today : command.from();
+        if (from.isBefore(today)) {
+            throw new InvalidRequestException(SERIES_IN_THE_PAST);
+        }
+        patientConsents.lockCareAllowed(command.patientId());
+        PhysiotherapistSchedule schedule = lockActivePhysiotherapist(command.staffId());
+        List<LocalDate> dates = new ArrayList<>();
+        for (LocalDate day = from; dates.size() < command.count(); day = day.plusDays(1)) {
+            if (command.days().contains(day.getDayOfWeek())) {
+                dates.add(day);
+            }
+        }
+        Long userId = currentUser().id();
+        Instant now = Instant.now(clock);
+        List<AppointmentView> created = new ArrayList<>();
+        List<SeriesConflict> conflicts = new ArrayList<>();
+        for (LocalDate date : dates) {
+            Optional<String> problem = slotProblem(schedule, date, command.start(), command.patientId(), NONE);
+            if (problem.isPresent()) {
+                conflicts.add(new SeriesConflict(date, command.start(), problem.get()));
+                continue;
+            }
+            AppointmentSlot slot = new AppointmentSlot(schedule.staffId(), date, command.start(),
+                    command.start().plus(duration()));
+            Appointment appointment = saveChecked(Appointment.book(command.patientId(), slot,
+                    AppointmentType.FOLLOW_UP, userId, now));
+            created.add(view(appointment, schedule));
+        }
+        if (!created.isEmpty()) {
+            auditLogService.recordAll(AuditAction.CREATE, ENTITY,
+                    created.stream().map(view -> view.appointment().getId()).toList());
+        }
+        log.info("Appointment series booked staffId={} patientId={} created={} conflicts={}", schedule.staffId(),
+                command.patientId(), created.size(), conflicts.size());
+        return new SeriesResult(created, conflicts);
     }
 
     /**
@@ -359,21 +520,37 @@ public class AppointmentService {
     /** The slot of the appointment, once it passes every rule of the time (the patient's consent is checked apart). */
     private AppointmentSlot checkedSlot(PhysiotherapistSchedule schedule, LocalDate date, LocalTime start,
             Long patientId, Long excludedId) {
+        slotProblem(schedule, date, start, patientId, excludedId).ifPresent(problem -> {
+            if (SLOT_TAKEN.equals(problem)) {
+                throw new ConflictException(SLOT_TAKEN, Map.of());
+            }
+            throw new BusinessRuleException(problem);
+        });
+        return new AppointmentSlot(schedule.staffId(), date, start, start.plus(duration()));
+    }
+
+    /**
+     * The rule of the time the appointment breaks, as its message (MEJ-13: the series reports it instead of failing),
+     * or empty: not in the past, inside a slot of the schedule, and without overlapping another appointment of the
+     * physiotherapist or of the patient.
+     */
+    private Optional<String> slotProblem(PhysiotherapistSchedule schedule, LocalDate date, LocalTime start,
+            Long patientId, Long excludedId) {
         LocalDate today = ClinicCalendar.today(clock);
         if (date.isBefore(today) || date.equals(today) && start.isBefore(ClinicCalendar.timeNow(clock))) {
-            throw new BusinessRuleException(IN_THE_PAST);
+            return Optional.of(IN_THE_PAST);
         }
         LocalTime end = start.plus(duration());
         if (!end.isAfter(start) || !schedule.covers(date.getDayOfWeek(), start, end)) {
-            throw new BusinessRuleException(OUTSIDE_SCHEDULE);
+            return Optional.of(OUTSIDE_SCHEDULE);
         }
         if (repository.staffBusy(schedule.staffId(), date, start, end, excludedId, AppointmentRepository.BUSY)) {
-            throw new ConflictException(SLOT_TAKEN, Map.of());
+            return Optional.of(SLOT_TAKEN);
         }
         if (repository.patientBusy(patientId, date, start, end, excludedId, AppointmentRepository.BUSY)) {
-            throw new BusinessRuleException(PATIENT_BUSY);
+            return Optional.of(PATIENT_BUSY);
         }
-        return new AppointmentSlot(schedule.staffId(), date, start, end);
+        return Optional.empty();
     }
 
     /** Saves and flushes, so a violation of the EXCLUDE constraints of V12 becomes the answer of the rule it backs. */

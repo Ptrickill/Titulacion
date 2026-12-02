@@ -33,8 +33,11 @@ final class ClinicalRecordPdf {
     private static final Map<String, String> SEX = Map.of("MALE", "Masculino", "FEMALE", "Femenino");
     private static final Map<String, String> SEVERITY = Map.of("MILD", "Leve", "MODERATE", "Moderada",
             "SEVERE", "Grave");
-    private static final Map<String, String> TREATMENT_STATUS = Map.of("ACTIVE", "Activo", "COMPLETED", "Finalizado",
-            "ABANDONED", "Abandonado");
+    private static final Map<String, String> TREATMENT_STATUS = Map.of("IN_ASSESSMENT", "En valoración",
+            "ACTIVE", "Activo", "COMPLETED", "Finalizado", "ABANDONED", "Abandonado");
+    /** MEJ-13: a treatment in assessment, or abandoned during it, has no diagnosis. */
+    static final String NO_DIAGNOSIS = "Sin diagnóstico (valoración no completada)";
+    private static final String TO_BE_DEFINED = "Por definir";
     private static final Map<String, String> SESSION_STATUS = Map.of("COMPLETED", "Realizada", "RESCHEDULED",
             "Reprogramada", "NO_SHOW", "No asistió");
     private static final Map<String, String> PROGRESS = Map.of("STABLE", "Estable", "IMPROVING", "En mejoría",
@@ -90,16 +93,18 @@ final class ClinicalRecordPdf {
         pdf.heading("Tratamiento " + number + " · " + TREATMENT_STATUS.getOrDefault(t.status(), t.status())
                 + " · desde el " + t.startDate().format(DATE));
         pdf.table(FIELDS, present(List.of(
-                List.of("Diagnóstico CIE-10", t.diagnosisCode() + " · " + t.diagnosisDescription()),
+                List.of("Diagnóstico CIE-10", t.diagnosisCode() == null ? NO_DIAGNOSIS
+                        : t.diagnosisCode() + " · " + t.diagnosisDescription()),
                 List.of("Motivo de consulta", t.chiefComplaint()),
                 List.of("Enfermedad actual", text(t.currentIllness())),
-                List.of("Médico remitente", t.referringPhysician()),
+                List.of("Médico remitente", text(t.referringPhysician())),
                 List.of("Exámenes complementarios", text(t.complementaryTests())),
-                List.of("Gravedad", SEVERITY.getOrDefault(t.severity(), t.severity())),
+                List.of("Gravedad", t.severity() == null ? TO_BE_DEFINED
+                        : SEVERITY.getOrDefault(t.severity(), t.severity())),
                 List.of("Dolor", joined(t.painType(), t.painLocation(), t.painFrequency())),
-                List.of("EVA inicial", t.initialPainScore() + "/10"),
+                List.of("EVA inicial", t.initialPainScore() == null ? TO_BE_DEFINED : t.initialPainScore() + "/10"),
                 List.of("Objetivo", text(t.goal())),
-                List.of("Plan", t.plannedSessions() + " sesiones"
+                List.of("Plan", (t.plannedSessions() == null ? TO_BE_DEFINED : t.plannedSessions() + " sesiones")
                         + (t.sessionFrequency() == null ? "" : " · " + t.sessionFrequency())))), false);
         sections(pdf, t.assessment());
 

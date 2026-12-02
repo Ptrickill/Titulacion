@@ -1,3 +1,4 @@
+import { NO_DIAGNOSIS_LABEL, TO_BE_DEFINED_LABEL } from '../../../shared/clinical/treatment-labels';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
@@ -68,6 +69,8 @@ export class ClinicalRecordView {
   protected readonly statusTones = TREATMENT_STATUS_TONES;
   protected readonly initials = initialsOf;
   protected readonly painTone = painScoreTone;
+  protected readonly noDiagnosis = NO_DIAGNOSIS_LABEL;
+  protected readonly toBeDefined = TO_BE_DEFINED_LABEL;
 
   protected readonly record = signal<PatientClinicalRecord | null>(null);
   protected readonly loadError = signal<{ message: string; withoutRecord: boolean } | null>(null);

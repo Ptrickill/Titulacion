@@ -82,9 +82,9 @@ class TreatmentQueryService implements TreatmentQueryPort {
         return treatments.stream()
                 .sorted(ACTIVE_THEN_MOST_RECENT)
                 .map(treatment -> new PatientTreatment(treatment.getId(), patientId, treatment.getStatus().name(),
-                        treatment.isActive(), treatment.getStartDate(), treatment.getInitialPainScore(),
-                        treatment.getPlannedSessions(), treatment.getDiagnosis().getCode(),
-                        treatment.getDiagnosis().getDescription(), responsibleIds.get(treatment.getId())))
+                        treatment.isActive(), treatment.getStartDate(), painScoreOf(treatment),
+                        treatment.getPlannedSessions(), diagnosisCodeOf(treatment),
+                        diagnosisDescriptionOf(treatment), responsibleIds.get(treatment.getId())))
                 .toList();
     }
 
@@ -94,7 +94,10 @@ class TreatmentQueryService implements TreatmentQueryPort {
         Map<TreatmentStatus, Long> found = treatmentRepository.countByStatus(criteriaOf(filter));
         Map<String, Long> counts = new LinkedHashMap<>();
         for (TreatmentStatus status : TreatmentStatus.values()) {
-            counts.put(status.name(), found.getOrDefault(status, 0L));
+            // MEJ-13: a treatment in assessment is never counted
+            if (status != TreatmentStatus.IN_ASSESSMENT) {
+                counts.put(status.name(), found.getOrDefault(status, 0L));
+            }
         }
         return Collections.unmodifiableMap(counts);
     }
@@ -123,7 +126,7 @@ class TreatmentQueryService implements TreatmentQueryPort {
     @Override
     @Transactional(readOnly = true)
     public Map<Long, Long> activeLoadByResponsible() {
-        return treatmentRepository.countByCurrentResponsible(TreatmentStatus.ACTIVE).stream()
+        return treatmentRepository.countByCurrentResponsible(TreatmentStatus.OPEN).stream()
                 .collect(toMap(ResponsibleLoad::physiotherapistId, ResponsibleLoad::treatments));
     }
 
@@ -132,12 +135,12 @@ class TreatmentQueryService implements TreatmentQueryPort {
     public Page<ActiveTreatment> activeTreatments(Collection<Long> responsibleIds, Pageable pageable) {
         Pageable unsorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
         if (responsibleIds == null) {
-            return treatmentRepository.findWithCurrentResponsible(TreatmentStatus.ACTIVE, unsorted);
+            return treatmentRepository.findWithCurrentResponsible(TreatmentStatus.OPEN, unsorted);
         }
         if (responsibleIds.isEmpty()) {
             return Page.empty(unsorted);
         }
-        return treatmentRepository.findWithCurrentResponsibleIn(TreatmentStatus.ACTIVE, responsibleIds, unsorted);
+        return treatmentRepository.findWithCurrentResponsibleIn(TreatmentStatus.OPEN, responsibleIds, unsorted);
     }
 
     @Override
@@ -163,8 +166,9 @@ class TreatmentQueryService implements TreatmentQueryPort {
 
     private static PatientTreatment patientTreatmentOf(TreatmentListRow row) {
         return new PatientTreatment(row.id(), row.patientId(), row.status().name(),
-                row.status() == TreatmentStatus.ACTIVE, row.startDate(), row.initialPainScore(),
-                row.plannedSessions(), row.diagnosisCode(), row.diagnosisDescription(), row.responsibleId());
+                row.status() == TreatmentStatus.ACTIVE, row.startDate(),
+                row.initialPainScore() == null ? null : (int) row.initialPainScore(), row.plannedSessions(),
+                row.diagnosisCode(), row.diagnosisDescription(), row.responsibleId());
     }
 
     /** Null means every status. */
@@ -174,9 +178,23 @@ class TreatmentQueryService implements TreatmentQueryPort {
 
     private static TreatmentSummary summaryOf(Treatment treatment) {
         return new TreatmentSummary(treatment.getId(), treatment.getClinicalRecord().getPatientId(),
-                treatment.isActive(), treatment.getStartDate(), treatment.getInitialPainScore(),
-                treatment.getPlannedSessions(), treatment.getDiagnosis().getCode(),
-                treatment.getDiagnosis().getDescription());
+                treatment.isActive(), treatment.getStartDate(), painScoreOf(treatment),
+                treatment.getPlannedSessions(), diagnosisCodeOf(treatment), diagnosisDescriptionOf(treatment),
+                treatment.isInAssessment());
+    }
+
+    /** MEJ-13: null until the initial pain map is recorded. */
+    private static Integer painScoreOf(Treatment treatment) {
+        return treatment.getInitialPainScore() == null ? null : (int) treatment.getInitialPainScore();
+    }
+
+    /** MEJ-13: null until "Diagnóstico y plan" is saved. */
+    private static String diagnosisCodeOf(Treatment treatment) {
+        return treatment.getDiagnosis() == null ? null : treatment.getDiagnosis().getCode();
+    }
+
+    private static String diagnosisDescriptionOf(Treatment treatment) {
+        return treatment.getDiagnosis() == null ? null : treatment.getDiagnosis().getDescription();
     }
 
 }

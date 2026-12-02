@@ -58,6 +58,7 @@ public class SystemCancellationService {
     private final CurrentUserProvider currentUserProvider;
     private final AuditLogService auditLogService;
     private final ObjectProvider<AppointmentLifecycle> lifecycle;
+    private final AssignedSpecialistService assignedSpecialists;
     private final Clock clock;
 
     /** A deactivated physiotherapist: its appointments that have not started are cancelled. */
@@ -116,6 +117,8 @@ public class SystemCancellationService {
         appointments.forEach(appointment -> appointment.cancelBySystem(reason, userId, at));
         List<Long> ids = appointments.stream().map(Appointment::getId).toList();
         auditLogService.recordAll(AuditAction.STATUS_CHANGE, AppointmentService.ENTITY, ids);
+        // MEJ-13: an assignment that came from a cancelled initial assessment passes to the next one, or is removed
+        assignedSpecialists.cancelled(ids);
         lifecycle.orderedStream().forEach(extension -> extension.cancelled(ids));
         log.info("Appointments cancelled by the system count={} reason={} by={}", ids.size(), reason, userId);
     }

@@ -31,7 +31,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ClinicalRecord {
 
-    public static final String ACTIVE_TREATMENT_EXISTS = "El paciente ya tiene un tratamiento activo.";
+    public static final String ACTIVE_TREATMENT_EXISTS = "El paciente ya tiene un tratamiento activo o en valoración.";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -123,23 +123,23 @@ public class ClinicalRecord {
     }
 
     /**
-     * Opens a new ACTIVE treatment with the given physiotherapist as current responsible. A record has at most one
-     * active treatment; HU-08 closes them (completed or abandoned).
+     * Opens a new treatment IN_ASSESSMENT (MEJ-13) with the given physiotherapist as current responsible. A record has
+     * at most one open treatment (active or in assessment); HU-08 closes them (completed or abandoned).
      *
-     * @throws BusinessRuleException if a treatment is still active, or the assessment values are out of range
+     * @throws BusinessRuleException if a treatment is still open, or the chief complaint is blank
      */
-    public Treatment openTreatment(Icd10Diagnosis diagnosis, TreatmentData data, Long physiotherapistId,
-            LocalDate startDate, Instant now) {
-        if (hasActiveTreatment()) {
+    public Treatment openTreatment(TreatmentData data, Long physiotherapistId, LocalDate startDate, Instant now) {
+        if (hasOpenTreatment()) {
             throw new BusinessRuleException(ACTIVE_TREATMENT_EXISTS);
         }
-        Treatment treatment = Treatment.open(this, diagnosis, data, physiotherapistId, startDate, now);
+        Treatment treatment = Treatment.open(this, data, physiotherapistId, startDate, now);
         treatments.add(treatment);
         return treatment;
     }
 
-    public boolean hasActiveTreatment() {
-        return treatments.stream().anyMatch(Treatment::isActive);
+    /** MEJ-13: a treatment of the record is active or in assessment. */
+    public boolean hasOpenTreatment() {
+        return treatments.stream().anyMatch(Treatment::isOpen);
     }
 
 }

@@ -9,7 +9,12 @@ import { forkJoin } from 'rxjs';
 import { painScoreTone } from '../../../shared/clinical/treatment-labels';
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { StatusBadge } from '../../../shared/ui/status-badge';
-import { AssessmentApi, ClinicalCatalogApi, Goal } from '../assessment/assessment-api';
+import {
+  AssessmentApi,
+  ClinicalCatalogApi,
+  Goal,
+  MISSING_TO_START_LABELS,
+} from '../assessment/assessment-api';
 import { alertsOf, labelOf } from '../assessment/assessment-rules';
 
 /**
@@ -40,6 +45,8 @@ export class RecordSummary {
   protected readonly treatmentId = Number(this.params.get('treatmentId'));
   protected readonly base = `/physio/patients/${this.patientId}/treatments/${this.treatmentId}`;
   protected readonly painTone = painScoreTone;
+  /** MEJ-13: what a treatment in assessment still needs. */
+  protected readonly missingLabels = MISSING_TO_START_LABELS;
 
   protected readonly resource = rxResource({
     stream: () =>

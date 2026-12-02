@@ -29,6 +29,8 @@ function patient(
     age: 45,
     clinicalRecordId,
     currentTreatment,
+    pendingAssessment: false,
+    assignedSpecialistName: null,
   };
 }
 
@@ -250,5 +252,61 @@ describe('PhysioPatientList', () => {
     expect(element.querySelector('td.empty')?.textContent?.trim()).toBe(
       'Ningún paciente coincide con la búsqueda.',
     );
+  });
+
+  it('lists the patients assigned to the user by default, and every patient with "Todos" (MEJ-13)', async () => {
+    const first = listRequest();
+    expect(first.request.params.get('assignedToMe')).toBe('true');
+    first.flush(page([]));
+    await fixture.whenStable();
+    expect(element.querySelector('td.empty')?.textContent).toContain(
+      'Aún no tiene pacientes asignados.',
+    );
+
+    const toggles = Array.from(element.querySelectorAll<HTMLButtonElement>('.scope button'));
+    expect(toggles.map((toggle) => toggle.textContent?.trim())).toEqual([
+      'Asignados a mí',
+      'Todos',
+    ]);
+    toggles[1].click();
+    await fixture.whenStable();
+
+    const all = listRequest();
+    expect(all.request.params.has('assignedToMe')).toBe(false);
+    expect(all.request.params.get('page')).toBe('0');
+    all.flush(page([]));
+    await fixture.whenStable();
+  });
+
+  it('marks a patient pending its assessment and a treatment still in assessment (MEJ-13)', async () => {
+    listRequest().flush(
+      page([
+        {
+          ...patient(1, 'Rosa', 'Ortiz'),
+          pendingAssessment: true,
+          assignedSpecialistName: 'Lcda. Valeria Andrade',
+        },
+        patient(2, 'Luis', 'Moreira', 41, {
+          id: 11,
+          diagnosisCode: null,
+          diagnosisDescription: null,
+          severity: null,
+          plannedSessions: null,
+          status: 'IN_ASSESSMENT',
+        }),
+      ]),
+    );
+    await fixture.whenStable();
+
+    const [pending, inAssessment] = rows();
+    expect(pending.textContent).toContain('Pendiente de valoración');
+    expect(pending.textContent).toContain('Evaluación inicial agendada');
+    expect(pending.textContent).toContain('Especialista asignado: Lcda. Valeria Andrade');
+    expect(nameLinks()[0].getAttribute('href')).toBe('/physio/patients/1/clinical-record/new');
+    expect(inAssessment.textContent).toContain('En valoración');
+    expect(inAssessment.textContent).toContain('Diagnóstico por definir en la valoración');
+    // A treatment in assessment is the open one: no "Nuevo tratamiento"
+    const actions = await actionsOf((await menus())[1]);
+    expect(actions.map(([text]) => text)).not.toContain('Nuevo tratamiento');
   });
 });

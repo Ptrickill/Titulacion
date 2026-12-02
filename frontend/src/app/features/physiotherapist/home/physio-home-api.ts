@@ -8,8 +8,10 @@ export interface HomeTreatment {
   patientId: number;
   patientName: string;
   treatmentId: number;
-  diagnosisCode: string;
-  diagnosisDescription: string;
+  /** MEJ-13: null in a treatment in assessment (its red flags are listed too). */
+  diagnosisCode: string | null;
+  diagnosisDescription: string | null;
+  status: 'IN_ASSESSMENT' | 'ACTIVE';
 }
 
 /** GET /api/physio/home (MEJ-10): what is pending among the own active treatments. */

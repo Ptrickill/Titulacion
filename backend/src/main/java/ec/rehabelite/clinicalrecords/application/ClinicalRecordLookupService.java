@@ -1,9 +1,11 @@
 package ec.rehabelite.clinicalrecords.application;
 
 import ec.rehabelite.clinicalrecords.ClinicalRecordLookup;
+import ec.rehabelite.clinicalrecords.OpenTreatment;
 import ec.rehabelite.clinicalrecords.domain.ClinicalRecordRepository;
 import ec.rehabelite.clinicalrecords.domain.TreatmentRepository;
-import ec.rehabelite.clinicalrecords.domain.TreatmentRepository.ActiveTreatmentId;
+import ec.rehabelite.clinicalrecords.domain.TreatmentRepository.OpenTreatmentRow;
+import ec.rehabelite.clinicalrecords.domain.TreatmentStatus;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Map;
@@ -32,12 +34,14 @@ class ClinicalRecordLookupService implements ClinicalRecordLookup {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<Long, Long> activeTreatments(Collection<Long> patientIds) {
+    public Map<Long, OpenTreatment> openTreatments(Collection<Long> patientIds) {
         if (patientIds.isEmpty()) {
             return Map.of();
         }
-        return treatmentRepository.findActiveTreatmentIds(patientIds).stream()
-                .collect(Collectors.toMap(ActiveTreatmentId::getPatientId, ActiveTreatmentId::getTreatmentId));
+        return treatmentRepository.findOpenTreatments(patientIds).stream()
+                .collect(Collectors.toMap(OpenTreatmentRow::getPatientId, row -> new OpenTreatment(
+                        row.getTreatmentId(), row.getStatus() == TreatmentStatus.IN_ASSESSMENT,
+                        row.getResponsibleId())));
     }
 
 }

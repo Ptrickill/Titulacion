@@ -48,7 +48,9 @@ interface TherapySessionWebMapper {
         TimelineTreatmentResponse treatmentResponse = new TimelineTreatmentResponse(treatment.id(),
                 treatment.patientId(), treatment.active(), treatment.startDate(), treatment.initialPainScore(),
                 treatment.plannedSessions(), timeline.completedSessions(),
-                new DiagnosisResponse(treatment.diagnosisCode(), treatment.diagnosisDescription()));
+                treatment.diagnosisCode() == null ? null
+                        : new DiagnosisResponse(treatment.diagnosisCode(), treatment.diagnosisDescription()),
+                treatment.inAssessment());
         List<TherapySessionResponse> sessions = timeline.sessions().stream()
                 .map(session -> toResponse(session,
                         new StaffResponse(session.getResponsibleId(), timeline.nameOf(session.getResponsibleId())),

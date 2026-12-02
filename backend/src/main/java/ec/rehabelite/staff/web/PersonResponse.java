@@ -28,7 +28,10 @@ record PersonResponse(
         @Schema(description = "Último inicio de sesión (UTC); null sin cuenta o si nunca ingresó")
         Instant lastLoginAt,
         @Schema(description = "Paciente bloqueado por una solicitud de eliminación aceptada (MEJ-06)", example = "false")
-        boolean blocked) {
+        boolean blocked,
+        @Schema(description = "MEJ-13: especialista del paciente (el responsable de su tratamiento activo o en "
+                + "valoración o, si no hay, el asignado por la evaluación inicial); solo el nombre, null si no tiene o "
+                + "para el personal", example = "Lcda. Valeria Andrade", nullable = true) String specialistName) {
 
     static PersonResponse of(PersonEntry entry) {
         return new PersonResponse(entry.type(), entry.id(), entry.nationalId(), entry.firstName(), entry.lastName(),
@@ -36,7 +39,8 @@ record PersonResponse(
                 entry.account() == null ? "NONE" : entry.account().status().name(),
                 entry.account() == null ? null : entry.account().userId(),
                 entry.account() != null && entry.account().emailChangePending(), entry.needsCompletion(),
-                entry.account() == null ? null : entry.account().lastLoginAt(), entry.blocked());
+                entry.account() == null ? null : entry.account().lastLoginAt(), entry.blocked(),
+                entry.specialistName());
     }
 
     /** Never print personal data, e.g. in logs or debugger views. */

@@ -10,6 +10,7 @@ import { MatTabsModule } from '@angular/material/tabs';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import {
+  NO_DIAGNOSIS_LABEL,
   TREATMENT_STATUS_LABELS,
   TREATMENT_STATUS_TONES,
   TreatmentStatus,
@@ -99,7 +100,12 @@ export class PatientRecord {
       : [];
     return [...all, ...previousTreatments].map((treatment) => ({
       id: treatment.id,
-      label: `${treatment.diagnosis.code} ${treatment.diagnosis.description}`,
+      // MEJ-13: a treatment in assessment, or abandoned during it, has no diagnosis yet
+      label: treatment.diagnosis
+        ? `${treatment.diagnosis.code} ${treatment.diagnosis.description}`
+        : treatment.status === 'IN_ASSESSMENT'
+          ? 'En valoración · diagnóstico por definir'
+          : NO_DIAGNOSIS_LABEL,
       status: treatment.status,
       startDate: treatment.startDate,
     }));

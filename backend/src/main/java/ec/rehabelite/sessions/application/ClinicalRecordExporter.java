@@ -82,8 +82,8 @@ public class ClinicalRecordExporter {
 
     public record TreatmentExport(Long id, String diagnosisCode, String diagnosisDescription, String chiefComplaint,
             String currentIllness, String referringPhysician, String complementaryTests, String severity,
-            String painType, String painLocation, int initialPainScore, String painFrequency, String sessionFrequency,
-            String goal, int plannedSessions, String status, LocalDate startDate, List<ResponsibleExport> responsibles,
+            String painType, String painLocation, Integer initialPainScore, String painFrequency,
+            String sessionFrequency, String goal, Integer plannedSessions, String status, LocalDate startDate, List<ResponsibleExport> responsibles,
             List<StatusChangeExport> statusChanges, List<SessionExport> sessions, List<DocumentSection> assessment) {
     }
 

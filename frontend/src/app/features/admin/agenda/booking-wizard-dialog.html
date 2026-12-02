@@ -1,0 +1,177 @@
+<header class="header">
+  <div class="icon-tile" aria-hidden="true">
+    <mat-icon>{{ series ? 'date_range' : 'event_available' }}</mat-icon>
+  </div>
+  <div>
+    <h2 mat-dialog-title class="title">{{ series ? 'Agendar serie' : 'Agendar cita' }}</h2>
+    <p class="subtitle">
+      {{
+        series
+          ? 'Citas de seguimiento los mismos días de la semana, a la misma hora'
+          : 'Paciente, tipo, especialista y sus próximos espacios libres'
+      }}
+    </p>
+  </div>
+</header>
+
+@if (seriesResult(); as result) {
+  <mat-dialog-content>
+    <p class="result" role="status">
+      <mat-icon aria-hidden="true">event_available</mat-icon>
+      <span>
+        Se agendaron <strong>{{ result.created.length }}</strong>
+        {{ result.created.length === 1 ? 'cita' : 'citas' }}.
+        {{ result.conflicts.length }}
+        {{ result.conflicts.length === 1 ? 'choca' : 'chocan' }} y quedan por resolver a mano:
+      </span>
+    </p>
+    <ul class="conflicts" aria-label="Citas que chocan">
+      @for (conflict of result.conflicts; track conflict.date + conflict.start) {
+        <li>
+          <strong>{{ heading(conflict.date) }} · {{ conflict.start }}</strong>
+          <span>{{ conflict.reason }}</span>
+        </li>
+      }
+    </ul>
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button mat-flat-button type="button" (click)="finish()">Listo</button>
+  </mat-dialog-actions>
+} @else {
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <mat-dialog-content>
+      <p class="step"><span class="number">1</span> Paciente</p>
+      <mat-form-field appearance="fill" subscriptSizing="dynamic">
+        <mat-label>Paciente</mat-label>
+        <input
+          matInput
+          formControlName="patient"
+          [matAutocomplete]="patientList"
+          placeholder="Nombre o cédula"
+          autocomplete="off"
+        />
+        <mat-icon matIconSuffix aria-hidden="true">search</mat-icon>
+        <mat-autocomplete #patientList [displayWith]="displayPatient">
+          @for (patient of matches(); track patient.id) {
+            <mat-option [value]="patient">
+              <span class="option-name">{{ patient.lastName }} {{ patient.firstName }}</span>
+              <span class="option-meta">Cédula {{ patient.nationalId }}</span>
+            </mat-option>
+          }
+        </mat-autocomplete>
+        <mat-hint>Escriba al menos dos letras del nombre o el inicio de la cédula.</mat-hint>
+        @if (form.controls.patient.hasError('required')) {
+          <mat-error>Elija al paciente.</mat-error>
+        } @else if (form.controls.patient.hasError('patientNotChosen')) {
+          <mat-error>Elija al paciente de la lista.</mat-error>
+        }
+      </mat-form-field>
+
+      <p class="step"><span class="number">2</span> Tipo de cita</p>
+      @if (series) {
+        <p class="fixed">{{ typeLabels.FOLLOW_UP }}: una serie es siempre de seguimiento.</p>
+      } @else {
+        <mat-button-toggle-group
+          formControlName="type"
+          aria-label="Tipo de cita"
+          hideSingleSelectionIndicator
+        >
+          @for (type of types; track type) {
+            <mat-button-toggle [value]="type">{{ typeLabels[type] }}</mat-button-toggle>
+          }
+        </mat-button-toggle-group>
+      }
+
+      <p class="step"><span class="number">3</span> Especialista</p>
+      <mat-form-field appearance="fill" subscriptSizing="dynamic">
+        <mat-label>Fisioterapeuta</mat-label>
+        <mat-select formControlName="staffId">
+          @for (option of physiotherapists; track option.staffId) {
+            <mat-option [value]="option.staffId" [disabled]="!hasSchedule(option)">
+              {{ option.fullName }}{{ hasSchedule(option) ? '' : ' (sin horario cargado)' }}
+            </mat-option>
+          }
+        </mat-select>
+        @if (suggestion(); as hint) {
+          <mat-hint>{{ hint }}</mat-hint>
+        }
+        @if (form.controls.staffId.hasError('required')) {
+          <mat-error>Elija al fisioterapeuta.</mat-error>
+        }
+      </mat-form-field>
+
+      @if (series) {
+        <p class="step"><span class="number">4</span> Días, hora y número de citas</p>
+        <mat-chip-listbox multiple formControlName="days" aria-label="Días de la semana">
+          @for (day of weekDays; track day.value) {
+            <mat-chip-option [value]="day.value">{{ day.label }}</mat-chip-option>
+          }
+        </mat-chip-listbox>
+        @if (form.controls.days.touched && form.controls.days.hasError('required')) {
+          <p class="field-error" role="alert">Elija al menos un día.</p>
+        }
+        <div class="series-grid">
+          <mat-form-field appearance="fill" subscriptSizing="dynamic">
+            <mat-label>Hora</mat-label>
+            <input matInput type="time" step="900" formControlName="start" />
+          </mat-form-field>
+          <mat-form-field appearance="fill" subscriptSizing="dynamic">
+            <mat-label>Número de citas</mat-label>
+            <input matInput type="number" min="1" max="30" formControlName="count" />
+            @if (form.controls.count.invalid) {
+              <mat-error>De 1 a 30 citas.</mat-error>
+            }
+          </mat-form-field>
+          <app-date-field [control]="form.controls.from" label="Desde" [min]="data.today" />
+        </div>
+      } @else {
+        <p class="step"><span class="number">4</span> Próximos espacios libres (dos semanas)</p>
+        @if (form.controls.staffId.value === null) {
+          <p class="muted">Elija al fisioterapeuta para ver sus espacios libres.</p>
+        } @else if (loadingSlots()) {
+          <mat-progress-bar mode="indeterminate" aria-label="Cargando los espacios libres" />
+        } @else if (slotsError(); as message) {
+          <p class="field-error" role="alert">{{ message }}</p>
+        } @else if (freeDays().length === 0) {
+          <p class="muted">No tiene espacios libres en las próximas dos semanas.</p>
+        } @else {
+          <div class="days">
+            @for (day of freeDays(); track day.date) {
+              <div class="day">
+                <span class="day-heading">{{ day.heading }}</span>
+                <mat-chip-listbox
+                  formControlName="slot"
+                  [compareWith]="compareSlots"
+                  [attr.aria-label]="'Espacios libres del ' + day.heading"
+                >
+                  @for (slot of day.slots; track slot.start) {
+                    <mat-chip-option [value]="slot">{{ slot.start }}</mat-chip-option>
+                  }
+                </mat-chip-listbox>
+              </div>
+            }
+          </div>
+          @if (form.controls.slot.touched && form.controls.slot.hasError('required')) {
+            <p class="field-error" role="alert">Elija un espacio libre.</p>
+          }
+        }
+      }
+
+      @if (errorMessage(); as message) {
+        <p class="error" role="alert">
+          <mat-icon aria-hidden="true">error</mat-icon>
+          <span>{{ message }}</span>
+        </p>
+      }
+    </mat-dialog-content>
+
+    <mat-dialog-actions align="end">
+      <button mat-stroked-button type="button" mat-dialog-close [disabled]="submitting()">
+        Cancelar
+      </button>
+      <button mat-flat-button type="submit" [disabled]="submitting()">
+        {{ series ? 'Agendar serie' : 'Agendar cita' }}
+      </button>
+    </mat-dialog-actions>
+  </form>
+}

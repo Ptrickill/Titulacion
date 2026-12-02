@@ -18,23 +18,19 @@ import { FormSection } from '../../../shared/ui/form-section';
 import { PageHeader } from '../../../shared/ui/page-header';
 // GET /api/patients/{id} is shared by the administrator and the physiotherapist (personal data only)
 import { PatientApi } from '../../../shared/people/patient-api';
-import { CLINICAL_HISTORY_FIELDS, SEVERITIES, SEVERITY_LABELS } from './clinical-labels';
+import { CLINICAL_HISTORY_FIELDS } from './clinical-labels';
 import {
   ClinicalHistoryRequest,
   ClinicalRecord,
   ClinicalRecordApi,
   EXISTING_CLINICAL_RECORD_ID,
-  Icd10Diagnosis,
-  Severity,
   Treatment,
   TreatmentRequest,
 } from './clinical-record-api';
-import { Icd10Picker } from './icd10-picker';
 import { PatientSummaryCard, SummaryCardPatient } from './patient-summary-card';
 
 /** Same limit as the backend for the free-text columns. */
 const TEXT_MAX = 4000;
-const WHOLE_NUMBER = /^\d+$/;
 
 const SAVED_MESSAGES: Record<FormMode, string> = {
   record: 'Historial clínico creado. Complete la valoración.',
@@ -57,13 +53,14 @@ type FormMode = 'record' | 'treatment' | 'edit';
  * - `/physio/patients/:patientId/clinical-record/:recordId/treatments/new` opens a new treatment on an existing
  *   record.
  *
- * Since MEJ-08 both ask only for the essentials (chief complaint, ICD-10, severity, referring physician, initial EVA
- * and estimated sessions) and then open the structured assessment of the treatment, where the rest is recorded.
+ * Since MEJ-13 (the clinical order: first the assessment, then the diagnosis and the plan) both ask only for the chief
+ * complaint and, optionally, the referring physician; the treatment starts "En valoración" and the form opens its
+ * structured assessment, where the ICD-10 diagnosis, the severity, the plan and the pain map (the initial EVA) are
+ * recorded.
  * - `/physio/patients/:patientId/clinical-record/edit` edits the habits and medical history only, preloaded from the
  *   record (HU-09); the treatments are not touched.
  *
- * The ICD-10 diagnosis must be chosen from the catalog, the initial EVA is 0–10 and the planned sessions are above 0;
- * the authenticated physiotherapist becomes the current responsible of the treatment. After saving a record or a
+ * The authenticated physiotherapist becomes the current responsible of the treatment. After saving a record or a
  * treatment the form opens its assessment; after editing the history, the clinical record view.
  */
 @Component({
@@ -77,11 +74,9 @@ type FormMode = 'record' | 'treatment' | 'edit';
     MatIconModule,
     MatInputModule,
     MatProgressSpinnerModule,
-    MatSelectModule,
     PageHeader,
     FormSection,
     EmptyState,
-    Icd10Picker,
     PatientSummaryCard,
   ],
   templateUrl: './clinical-record-form.html',
@@ -112,8 +107,6 @@ export class ClinicalRecordForm {
   protected readonly backLink = this.isEdit ? this.recordView : '/physio/patients';
 
   protected readonly textMax = TEXT_MAX;
-  protected readonly severities = SEVERITIES;
-  protected readonly severityLabels = SEVERITY_LABELS;
   protected readonly historyFields = CLINICAL_HISTORY_FIELDS;
   protected readonly submitLabels: Record<FormMode, string> = {
     record: 'Guardar historial',
@@ -136,22 +129,8 @@ export class ClinicalRecordForm {
     }),
     treatment: this.fb.group({
       chiefComplaint: ['', [Validators.required, Validators.maxLength(200)]],
-      diagnosis: [null as Icd10Diagnosis | null, Validators.required],
-      referringPhysician: ['', [Validators.required, Validators.maxLength(150)]],
-      severity: [null as Severity | null, Validators.required],
-      initialPainScore: [
-        null as number | null,
-        [
-          Validators.required,
-          Validators.min(0),
-          Validators.max(10),
-          Validators.pattern(WHOLE_NUMBER),
-        ],
-      ],
-      plannedSessions: [
-        null as number | null,
-        [Validators.required, Validators.min(1), Validators.pattern(WHOLE_NUMBER)],
-      ],
+      // MEJ-13: optional
+      referringPhysician: ['', Validators.maxLength(150)],
     }),
   });
   protected readonly treatment = this.form.controls.treatment;
@@ -262,12 +241,8 @@ export class ClinicalRecordForm {
   private treatmentRequest(): TreatmentRequest {
     const value = this.treatment.getRawValue();
     return {
-      diagnosisCode: value.diagnosis!.code,
       chiefComplaint: value.chiefComplaint.trim(),
-      referringPhysician: value.referringPhysician.trim(),
-      severity: value.severity!,
-      initialPainScore: Number(value.initialPainScore),
-      plannedSessions: Number(value.plannedSessions),
+      referringPhysician: value.referringPhysician.trim() || null,
     };
   }
 

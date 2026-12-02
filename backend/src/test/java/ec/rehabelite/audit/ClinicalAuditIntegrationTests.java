@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import ec.rehabelite.AbstractIntegrationTest;
+import ec.rehabelite.TestClinicalRecords;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestSessions;
 import ec.rehabelite.TestTreatments;
@@ -149,12 +150,39 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"flags\":[{\"flag\":\"FEVER\",\"positive\":false}]}"))
                 .andExpect(status().isOk());
         perform(writer, put("/api/treatments/{id}/plan", data.treatmentId()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"plannedSessions\":10,\"interventions\":[\"TENS\"]}")).andExpect(status().isOk());
+                .content("{\"diagnosisCode\":\"M54.5\",\"severity\":\"MODERATE\",\"plannedSessions\":10,"
+                        + "\"interventions\":[\"TENS\"]}")).andExpect(status().isOk());
         assertThat(entriesOf(writer)).extracting(entry -> entry.get("action") + " " + entry.get("entity_type"))
                 .containsExactlyInAnyOrder("CREATE ClinicalBackground", "CREATE Anamnesis", "CREATE TreatmentPlan");
         // Catalogs are reference values: not audited
         perform(writer, get("/api/clinical-catalogs")).andExpect(status().isOk());
         assertThat(entriesOf(writer)).hasSize(3);
+    }
+
+    /**
+     * MEJ-13: in a treatment in assessment, the pain map sets the initial EVA (UPDATE Treatment), "Diagnóstico y plan"
+     * the diagnosis, the severity and the sessions (UPDATE Treatment), and completing it is a STATUS_CHANGE.
+     */
+    @Test
+    void completingTheAssessmentIsAuditedAsUpdatesAndAStatusChangeOfTheTreatment() throws Exception {
+        Long patientId = TestPatients.insert(jdbc, "Juan Carlos", "Pérez Gómez");
+        perform(physio, post("/api/patients/{id}/clinical-record", patientId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"treatment\":{\"chiefComplaint\":\"Dolor lumbar\"}}")).andExpect(status().isCreated());
+        Long treatmentId = jdbc.queryForObject("""
+                SELECT t.id FROM treatments t JOIN clinical_records r ON r.id = t.clinical_record_id
+                WHERE r.patient_id = ?""", Long.class, patientId);
+        User writer = createUser(Role.PHYSIOTHERAPIST);
+
+        perform(writer, put("/api/treatments/{id}/initial-assessment/pain-map", treatmentId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"zones\":[{\"zone\":\"LUMBAR_SPINE\",\"intensity\":6}]}")).andExpect(status().isOk());
+        perform(writer, put("/api/treatments/{id}/plan", treatmentId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"diagnosisCode\":\"M54.5\",\"severity\":\"MODERATE\",\"plannedSessions\":10}"))
+                .andExpect(status().isOk());
+
+        assertThat(entriesOf(writer)).extracting(entry -> entry.get("action") + " " + entry.get("entity_type"))
+                .containsExactlyInAnyOrder("CREATE Assessment", "UPDATE Treatment", "UPDATE Treatment",
+                        "CREATE TreatmentPlan", "STATUS_CHANGE Treatment");
     }
 
     /** MEJ-09: the pain map is part of the assessment; reading the body chart is a READ of the treatment. */
@@ -252,7 +280,7 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(status().isCreated());
 
         Long opened = jdbc.queryForObject(
-                "SELECT id FROM treatments WHERE clinical_record_id = ? AND status = 'ACTIVE'", Long.class,
+                "SELECT id FROM treatments WHERE clinical_record_id = ? AND status = 'IN_ASSESSMENT'", Long.class,
                 data.recordId());
         assertSingleEntry(other, "CREATE", "Treatment", opened);
     }
@@ -676,6 +704,7 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(historyBody("No fuma").replace("}", ",\"treatment\":" + treatmentBody() + "}")))
                 .andExpect(status().isCreated());
+        TestClinicalRecords.assessAsBefore(jdbc, patientId, treatmentBody());
         Long recordId = jdbc.queryForObject("SELECT id FROM clinical_records WHERE patient_id = ?", Long.class,
                 patientId);
         Long treatmentId = jdbc.queryForObject("SELECT id FROM treatments WHERE clinical_record_id = ?", Long.class,

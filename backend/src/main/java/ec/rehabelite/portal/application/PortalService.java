@@ -224,12 +224,13 @@ public class PortalService {
 
     /**
      * The treatment, only if it belongs to the authenticated patient. A treatment of another patient and one that
-     * does not exist get the same answer, so the API never tells a patient which treatment ids exist.
+     * does not exist get the same answer, so the API never tells a patient which treatment ids exist. A treatment
+     * still in assessment gets it too (MEJ-13): the portal shows a treatment once it is diagnosed.
      */
     private TreatmentSummary ownTreatment(Long treatmentId) {
         PatientCard patient = linkedPatient();
         return treatmentQuery.find(treatmentId)
-                .filter(found -> found.patientId().equals(patient.id()))
+                .filter(found -> found.patientId().equals(patient.id()) && !found.inAssessment())
                 .orElseThrow(() -> {
                     log.info("Portal treatment denied treatmentId={} patientId={}", treatmentId, patient.id());
                     return new ForbiddenOperationException(TREATMENT_NOT_ACCESSIBLE);
