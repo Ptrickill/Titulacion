@@ -1,5 +1,5 @@
 <app-data-table
-  [columns]="columns"
+  [columns]="columns()"
   [rows]="rows()"
   [totalItems]="total()"
   [pageSize]="pageSize()"
@@ -38,6 +38,13 @@
     <div class="phone">{{ person.phone ?? '—' }}</div>
     @let email = emailParts(person.email);
     <div class="email">{{ email[0] }}<wbr />{{ email[1] }}</div>
+  </ng-template>
+  <ng-template appDataTableCell="specialistName" [appDataTableCellOf]="rows()" let-person>
+    @if (person.specialistName) {
+      <div class="specialist">{{ person.specialistName }}</div>
+    } @else {
+      <div class="specialist none">Sin asignar</div>
+    }
   </ng-template>
   <ng-template appDataTableCell="accountStatus" [appDataTableCellOf]="rows()" let-person>
     <app-status-badge

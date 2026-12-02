@@ -103,6 +103,7 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
         // Clinical record, session, correction and status change
         perform(physio, post("/api/patients/{id}/clinical-record", patientId).contentType(MediaType.APPLICATION_JSON)
                 .content(TestClinicalRecords.record(HABITS))).andExpect(status().isCreated());
+        TestClinicalRecords.assessAsBefore(jdbc, patientId, TestClinicalRecords.TREATMENT);
         Long treatmentId = jdbc.queryForObject("""
                 SELECT t.id FROM treatments t JOIN clinical_records r ON r.id = t.clinical_record_id
                 WHERE r.patient_id = ?""", Long.class, patientId);

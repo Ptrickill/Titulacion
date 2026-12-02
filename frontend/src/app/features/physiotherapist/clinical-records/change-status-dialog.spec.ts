@@ -10,6 +10,7 @@ import { TreatmentStatus } from './clinical-record-api';
 import { fakeHistory } from './treatment-testing';
 
 const ALLOWED_FROM: Record<TreatmentStatus, TreatmentStatus[]> = {
+  IN_ASSESSMENT: ['ABANDONED'],
   ACTIVE: ['COMPLETED', 'ABANDONED'],
   ABANDONED: ['ACTIVE'],
   COMPLETED: [],

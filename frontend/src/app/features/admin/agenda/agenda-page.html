@@ -1,7 +1,28 @@
 <app-page-header
   title="Agenda"
   subtitle="Citas de los pacientes con los fisioterapeutas, de lunes a sábado"
-/>
+>
+  <button
+    actions
+    mat-stroked-button
+    type="button"
+    [disabled]="!agenda.hasValue()"
+    (click)="openWizard(true)"
+  >
+    <mat-icon aria-hidden="true">date_range</mat-icon>
+    Agendar serie
+  </button>
+  <button
+    actions
+    mat-flat-button
+    type="button"
+    [disabled]="!agenda.hasValue()"
+    (click)="openWizard(false)"
+  >
+    <mat-icon aria-hidden="true">event_available</mat-icon>
+    Agendar cita
+  </button>
+</app-page-header>
 
 <section class="toolbar" aria-label="Semana y fisioterapeuta">
   @if (agenda.hasValue()) {
@@ -37,7 +58,15 @@
   </div>
 </section>
 
-@if (agenda.hasValue()) {
+@if (scheduleNotice(); as notice) {
+  <!-- MEJ-13 (D96): nobody to book with -->
+  <div class="no-schedule" role="status">
+    <mat-icon aria-hidden="true">event_busy</mat-icon>
+    <span>{{ notice }}</span>
+  </div>
+}
+
+@if (agenda.hasValue() && !scheduleNotice()) {
   <p class="hint">
     <mat-icon aria-hidden="true">touch_app</mat-icon>
     <span
@@ -141,7 +170,10 @@
               @for (item of day.items; track item.kind + item.start + $index) {
                 <li>
                   @if (item.kind === 'appointment') {
-                    <article class="appointment" [class.closed]="item.appointment.status !== 'SCHEDULED'">
+                    <article
+                      class="appointment"
+                      [class.closed]="item.appointment.status !== 'SCHEDULED'"
+                    >
                       <div class="appointment-head">
                         <span class="time"
                           >{{ item.appointment.start
@@ -153,12 +185,18 @@
                             type="button"
                             class="menu-button"
                             [matMenuTriggerFor]="actions"
-                            [attr.aria-label]="'Acciones de la cita de ' + item.appointment.patientName"
+                            [attr.aria-label]="
+                              'Acciones de la cita de ' + item.appointment.patientName
+                            "
                           >
                             <mat-icon>more_vert</mat-icon>
                           </button>
                           <mat-menu #actions="matMenu" xPosition="before">
-                            <button mat-menu-item type="button" (click)="startRescheduling(item.appointment)">
+                            <button
+                              mat-menu-item
+                              type="button"
+                              (click)="startRescheduling(item.appointment)"
+                            >
                               <mat-icon>event_repeat</mat-icon>
                               <span>Reprogramar</span>
                             </button>
@@ -193,7 +231,9 @@
                             mat-icon-button
                             type="button"
                             class="menu-button"
-                            [attr.aria-label]="'Reagendar la cita de ' + item.appointment.patientName"
+                            [attr.aria-label]="
+                              'Reagendar la cita de ' + item.appointment.patientName
+                            "
                             (click)="startRebooking(item.appointment)"
                           >
                             <mat-icon>event_repeat</mat-icon>

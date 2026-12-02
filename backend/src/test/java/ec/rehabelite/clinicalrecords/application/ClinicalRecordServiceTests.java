@@ -12,12 +12,12 @@ import static org.mockito.Mockito.when;
 import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
 import ec.rehabelite.auth.CurrentUserProvider;
+import ec.rehabelite.clinicalrecords.TreatmentOpened;
+import ec.rehabelite.clinicalrecords.domain.AssessedTreatments;
 import ec.rehabelite.clinicalrecords.domain.ClinicalHistoryData;
 import ec.rehabelite.clinicalrecords.domain.ClinicalRecord;
 import ec.rehabelite.clinicalrecords.domain.ClinicalRecordRepository;
 import ec.rehabelite.clinicalrecords.domain.Icd10Diagnosis;
-import ec.rehabelite.clinicalrecords.domain.Icd10DiagnosisRepository;
-import ec.rehabelite.clinicalrecords.domain.Severity;
 import ec.rehabelite.clinicalrecords.domain.Treatment;
 import ec.rehabelite.clinicalrecords.domain.TreatmentData;
 import ec.rehabelite.clinicalrecords.domain.TreatmentRepository;
@@ -38,6 +38,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.BeanUtils;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class ClinicalRecordServiceTests {
@@ -49,15 +50,16 @@ class ClinicalRecordServiceTests {
 
     private final ClinicalRecordRepository recordRepository = mock(ClinicalRecordRepository.class);
     private final TreatmentRepository treatmentRepository = mock(TreatmentRepository.class);
-    private final Icd10DiagnosisRepository diagnosisRepository = mock(Icd10DiagnosisRepository.class);
     private final PatientDirectory patientDirectory = mock(PatientDirectory.class);
     private final CurrentUserProvider currentUserProvider = mock(CurrentUserProvider.class);
     private final AuditLogService auditLogService = mock(AuditLogService.class);
 
     private final PatientConsents patientConsents = mock(PatientConsents.class);
 
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+
     private final ClinicalRecordService service = new ClinicalRecordService(recordRepository, treatmentRepository,
-            diagnosisRepository, patientDirectory, patientConsents, currentUserProvider, auditLogService,
+            patientDirectory, patientConsents, currentUserProvider, auditLogService, events,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     private final AtomicLong ids = new AtomicLong(100);
@@ -68,7 +70,6 @@ class ClinicalRecordServiceTests {
         when(patientDirectory.find(PATIENT_ID)).thenReturn(Optional.of(new PatientCard(PATIENT_ID, "1710034065",
                 "1710034065", "Juan Carlos", "Pérez Gómez", LocalDate.of(1996, 3, 15))));
         when(recordRepository.findByPatientId(any())).thenReturn(Optional.empty());
-        when(diagnosisRepository.findById("M54.5")).thenReturn(Optional.of(diagnosis()));
         // Simulates the identity columns: the record and its cascaded treatments get ids on save
         when(recordRepository.save(any(ClinicalRecord.class))).thenAnswer(invocation -> assignIds(invocation.getArgument(0)));
         when(treatmentRepository.save(any(Treatment.class))).thenAnswer(invocation -> {
@@ -79,14 +80,16 @@ class ClinicalRecordServiceTests {
     }
 
     @Test
-    void createsTheRecordWithAnActiveTreatmentAndAuditsBoth() {
-        ClinicalRecord record = service.create(PATIENT_ID, history(), " m54.5 ", treatment());
+    void createsTheRecordWithATreatmentInAssessmentAndAuditsBoth() {
+        ClinicalRecord record = service.create(PATIENT_ID, history(), treatment());
 
         Treatment treatment = record.getTreatments().getFirst();
         assertThat(record.getPatientId()).isEqualTo(PATIENT_ID);
         assertThat(record.getCreatedBy()).isEqualTo(PHYSIO_ID);
-        assertThat(treatment.getStatus()).isEqualTo(TreatmentStatus.ACTIVE);
-        assertThat(treatment.getDiagnosis().getCode()).isEqualTo("M54.5");
+        assertThat(treatment.getStatus()).isEqualTo(TreatmentStatus.IN_ASSESSMENT);
+        assertThat(treatment.getDiagnosis()).isNull();
+        assertThat(treatment.getReferringPhysician()).isEqualTo("Dr. Andrade");
+        verify(events).publishEvent(new TreatmentOpened(PATIENT_ID, treatment.getId(), PHYSIO_ID));
         assertThat(treatment.getStartDate()).isEqualTo(LocalDate.of(2026, 10, 30));
         assertThat(treatment.currentResponsible()).hasValueSatisfying(
                 assignment -> assertThat(assignment.getPhysiotherapistId()).isEqualTo(PHYSIO_ID));
@@ -100,7 +103,7 @@ class ClinicalRecordServiceTests {
         ReflectionTestUtils.setField(existing, "id", 40L);
         when(recordRepository.findByPatientId(PATIENT_ID)).thenReturn(Optional.of(existing));
 
-        assertThatThrownBy(() -> service.create(PATIENT_ID, history(), "M54.5", treatment()))
+        assertThatThrownBy(() -> service.create(PATIENT_ID, history(), treatment()))
                 .isInstanceOfSatisfying(ConflictException.class, ex -> {
                     assertThat(ex).hasMessage(ClinicalRecordService.CLINICAL_RECORD_EXISTS);
                     assertThat(ex.getProperties())
@@ -114,20 +117,9 @@ class ClinicalRecordServiceTests {
     void anUnknownPatientIsNotFound() {
         when(patientDirectory.find(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.create(99L, history(), "M54.5", treatment()))
+        assertThatThrownBy(() -> service.create(99L, history(), treatment()))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage(ClinicalRecordService.PATIENT_NOT_FOUND);
-        verifyNoInteractions(auditLogService);
-    }
-
-    @Test
-    void aDiagnosisOutsideTheCatalogIsRejected() {
-        when(diagnosisRepository.findById("Z99.9")).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.create(PATIENT_ID, history(), "Z99.9", treatment()))
-                .isInstanceOf(BusinessRuleException.class)
-                .hasMessage(ClinicalRecordService.DIAGNOSIS_NOT_FOUND);
-        verify(recordRepository, never()).save(any());
         verifyNoInteractions(auditLogService);
     }
 
@@ -135,13 +127,15 @@ class ClinicalRecordServiceTests {
     void opensANewTreatmentOnAnExistingRecordOnceThePreviousOneIsClosed() {
         ClinicalRecord record = ClinicalRecord.create(PATIENT_ID, history(), PHYSIO_ID, NOW);
         assignIds(record);
-        Treatment previous = record.openTreatment(diagnosis(), treatment(), PHYSIO_ID, LocalDate.of(2026, 1, 5), NOW);
+        Treatment previous = AssessedTreatments.open(record, diagnosis(), 7, 12, PHYSIO_ID, LocalDate.of(2026, 1, 5),
+                NOW);
         ReflectionTestUtils.setField(previous, "status", TreatmentStatus.COMPLETED);
         when(recordRepository.findById(record.getId())).thenReturn(Optional.of(record));
 
-        Treatment opened = service.openTreatment(record.getId(), "M54.5", treatment());
+        Treatment opened = service.openTreatment(record.getId(), treatment());
 
-        assertThat(opened.isActive()).isTrue();
+        assertThat(opened.isInAssessment()).isTrue();
+        verify(events).publishEvent(new TreatmentOpened(PATIENT_ID, opened.getId(), PHYSIO_ID));
         assertThat(record.getTreatments()).hasSize(2);
         verify(auditLogService).record(AuditAction.CREATE, ClinicalRecordService.TREATMENT_ENTITY, opened.getId());
     }
@@ -150,7 +144,7 @@ class ClinicalRecordServiceTests {
     void openingATreatmentOnAnUnknownRecordIsNotFound() {
         when(recordRepository.findById(404L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.openTreatment(404L, "M54.5", treatment()))
+        assertThatThrownBy(() -> service.openTreatment(404L, treatment()))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage(ClinicalRecordService.CLINICAL_RECORD_NOT_FOUND);
         verifyNoInteractions(auditLogService);
@@ -209,8 +203,7 @@ class ClinicalRecordServiceTests {
     }
 
     private static TreatmentData treatment() {
-        return new TreatmentData("Dolor lumbar", "Tres semanas", "Dr. Andrade", "Radiografía", Severity.MODERATE,
-                "Punzante", "Lumbar", 7, "Intermitente", "3 por semana", "Reducir el dolor", 12);
+        return new TreatmentData("Dolor lumbar", "Dr. Andrade");
     }
 
     private static Icd10Diagnosis diagnosis() {

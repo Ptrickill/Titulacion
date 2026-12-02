@@ -8,6 +8,10 @@ import ec.rehabelite.appointments.application.AppointmentService.Agenda;
 import ec.rehabelite.appointments.application.AppointmentService.AppointmentView;
 import ec.rehabelite.appointments.application.AppointmentService.PhysioAgenda;
 import ec.rehabelite.appointments.application.AppointmentService.PhysioAppointment;
+import ec.rehabelite.appointments.application.AppointmentService.SeriesResult;
+import ec.rehabelite.appointments.application.AppointmentService.SpecialistSource;
+import ec.rehabelite.appointments.application.AppointmentService.SuggestedSpecialist;
+import ec.rehabelite.appointments.application.AppointmentService.UpcomingFreeSlots;
 import ec.rehabelite.appointments.domain.Appointment;
 import ec.rehabelite.appointments.domain.AppointmentSlot;
 import ec.rehabelite.shared.config.AppProperties;
@@ -46,6 +50,51 @@ final class AppointmentResponses {
                     appointment.getStaffRecordId(), view.physiotherapistName(), appointment.getAppointmentDate(),
                     appointment.getStartTime(), appointment.getEndTime(), appointment.getType(),
                     appointment.getStatus(), appointment.getCancellationReason());
+        }
+
+    }
+
+    @Schema(description = "MEJ-13: fisioterapeuta que el asistente preselecciona")
+    record SuggestedSpecialistResponse(
+            @Schema(description = "Registro del personal del fisioterapeuta") Long staffId,
+            String fullName,
+            @Schema(description = "RESPONSIBLE: responsable del tratamiento activo o en valoración (seguimiento); "
+                    + "ASSIGNED: especialista asignado (evaluación inicial)") SpecialistSource source) {
+
+        static SuggestedSpecialistResponse of(SuggestedSpecialist suggested) {
+            return new SuggestedSpecialistResponse(suggested.staffId(), suggested.fullName(), suggested.source());
+        }
+
+    }
+
+    @Schema(description = "MEJ-13: los próximos espacios libres de un fisioterapeuta")
+    record UpcomingFreeSlotsResponse(Long staffId, String fullName, LocalDate from, LocalDate to,
+            int durationMinutes, List<FreeSlotResponse> slots) {
+
+        static UpcomingFreeSlotsResponse of(UpcomingFreeSlots free) {
+            return new UpcomingFreeSlotsResponse(free.schedule().staffId(), free.schedule().fullName(), free.from(),
+                    free.to(), (int) free.duration().toMinutes(),
+                    free.slots().stream().map(FreeSlotResponse::of).toList());
+        }
+
+    }
+
+    @Schema(description = "MEJ-13: cita de la serie que no se pudo agendar, con el motivo")
+    record SeriesConflictResponse(
+            @Schema(example = "2026-12-09") LocalDate date,
+            @JsonFormat(pattern = "HH:mm") @Schema(type = "string", example = "08:00") LocalTime start,
+            @Schema(example = "Ese espacio acaba de ser tomado. Elija otro.") String reason) {
+    }
+
+    @Schema(description = "MEJ-13: citas agendadas de la serie y las que chocan, para resolverlas a mano")
+    record SeriesResponse(List<AppointmentResponse> created, List<SeriesConflictResponse> conflicts) {
+
+        static SeriesResponse of(SeriesResult result) {
+            return new SeriesResponse(result.created().stream().map(AppointmentResponse::of).toList(),
+                    result.conflicts().stream()
+                            .map(conflict -> new SeriesConflictResponse(conflict.date(), conflict.start(),
+                                    conflict.reason()))
+                            .toList());
         }
 
     }
@@ -122,8 +171,11 @@ final class AppointmentResponses {
             AppointmentType type,
             AppointmentStatus status,
             @Schema(description = "El paciente ya tiene historial clínico") boolean hasClinicalRecord,
-            @Schema(description = "Tratamiento activo del paciente, para abrir su valoración (MEJ-08)", nullable = true)
+            @Schema(description = "Tratamiento activo o en valoración (MEJ-13) del paciente, para abrir su valoración "
+                    + "(MEJ-08)", nullable = true)
             Long activeTreatmentId,
+            @Schema(description = "MEJ-13: ese tratamiento está en valoración (aún sin sesiones)")
+            boolean treatmentInAssessment,
             @Schema(description = "Agendada y ya empezó: se puede marcar como atendida o no asistida")
             boolean canRecordAttendance,
             @Schema(description = "MEJ-10: sesión registrada desde la cita", nullable = true) Long sessionId,
@@ -135,7 +187,8 @@ final class AppointmentResponses {
             return new PhysioAppointmentResponse(appointment.getId(), appointment.getPatientId(), row.patientName(),
                     appointment.getAppointmentDate(), appointment.getStartTime(), appointment.getEndTime(),
                     appointment.getType(), appointment.getStatus(), row.hasClinicalRecord(),
-                    row.activeTreatmentId(), row.canRecordAttendance(), row.sessionId(), row.canRegisterSession());
+                    row.activeTreatmentId(), row.treatmentInAssessment(), row.canRecordAttendance(), row.sessionId(),
+                    row.canRegisterSession());
         }
 
     }

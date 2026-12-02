@@ -8,10 +8,14 @@ import ec.rehabelite.clinicalrecords.PainZone;
 import ec.rehabelite.clinicalrecords.TreatmentSessionFacts;
 import ec.rehabelite.clinicalrecords.domain.ClinicalRecord;
 import ec.rehabelite.clinicalrecords.domain.ClinicalRecordRepository;
+import ec.rehabelite.clinicalrecords.domain.Icd10Diagnosis;
+import ec.rehabelite.clinicalrecords.domain.Icd10DiagnosisRepository;
 import ec.rehabelite.clinicalrecords.domain.ResponsibleAssignment;
 import ec.rehabelite.clinicalrecords.domain.ResponsibleAssignmentRepository;
+import ec.rehabelite.clinicalrecords.domain.Severity;
 import ec.rehabelite.clinicalrecords.domain.Treatment;
 import ec.rehabelite.clinicalrecords.domain.TreatmentRepository;
+import ec.rehabelite.clinicalrecords.domain.TreatmentStatusChangeRepository;
 import ec.rehabelite.clinicalrecords.domain.assessment.AnamnesisData;
 import ec.rehabelite.clinicalrecords.domain.assessment.AnamnesisData.FlagAnswer;
 import ec.rehabelite.clinicalrecords.domain.assessment.Assessment;
@@ -51,6 +55,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -62,10 +67,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The structured physiotherapy assessment of a treatment (MEJ-08): the whole page in one read (audited as READ
- * Treatment) and the save of each tab. Only a physiotherapist reaches it (the role rules). Saving needs an ACTIVE
- * treatment and a patient that may receive care (MEJ-06); the same data changes and audits nothing, a real change is
- * audited as CREATE or UPDATE of its part. The number of statements of the read does not depend on how much was
- * recorded.
+ * Treatment) and the save of each tab. Only a physiotherapist reaches it (the role rules). Saving needs an open
+ * treatment (ACTIVE or, since MEJ-13, IN_ASSESSMENT) and a patient that may receive care (MEJ-06); the same data
+ * changes and audits nothing, a real change is audited as CREATE or UPDATE of its part. The number of statements of
+ * the read does not depend on how much was recorded.
+ * <p>
+ * MEJ-13: "Diagnóstico y plan" sets the ICD-10 diagnosis and the severity of the treatment, the initial pain map sets
+ * its initial EVA, and once it has both with the planned sessions, a treatment IN_ASSESSMENT becomes ACTIVE (D85).
  */
 @Service
 @RequiredArgsConstructor
@@ -79,7 +87,8 @@ public class AssessmentService {
     static final String PROCEDURE_CONSENT_ENTITY = "ProcedureConsent";
     static final String TREATMENT_NOT_FOUND = "El tratamiento no existe.";
     static final String GOAL_NOT_FOUND = "El objetivo no existe en este tratamiento.";
-    static final String NOT_ACTIVE = "Solo se edita la valoración de un tratamiento activo.";
+    static final String NOT_ACTIVE = "Solo se edita la valoración de un tratamiento activo o en valoración.";
+    static final String REASSESSMENT_NEEDS_ACTIVE = "Solo se reevalúa un tratamiento activo.";
     static final String FUTURE_DATE = "La fecha no puede ser posterior a hoy.";
     static final String CONSENT_EXISTS = "Ya se registró el consentimiento de esa intervención en este tratamiento.";
     static final String EMPTY_REASSESSMENT = "Registre al menos una medición o una escala en la reevaluación.";
@@ -87,6 +96,8 @@ public class AssessmentService {
     private static final Logger log = LoggerFactory.getLogger(AssessmentService.class);
 
     private final TreatmentRepository treatmentRepository;
+    private final TreatmentStatusChangeRepository statusChangeRepository;
+    private final Icd10DiagnosisRepository diagnosisRepository;
     private final ClinicalRecordRepository recordRepository;
     private final ResponsibleAssignmentRepository assignmentRepository;
     private final ClinicalBackgroundRepository backgroundRepository;
@@ -108,7 +119,7 @@ public class AssessmentService {
      * Everything the assessment page shows, read inside the transaction (the parts not recorded yet are null).
      *
      * @param responsibleId    the current responsible physiotherapist, or null
-     * @param currentPainScore the EVA of the last completed session, or the initial one
+     * @param currentPainScore the EVA of the last completed session, or the initial one; null without either
      * @param initialPainMap   the zones of the pain map of the initial assessment (MEJ-09), empty when nothing hurts,
      *                         or null when it was not recorded
      * @param userNames        names of the responsible and of whoever recorded a procedure consent, by user id
@@ -117,7 +128,7 @@ public class AssessmentService {
      * @param reassessment     MEJ-10: when the next reassessment is due
      */
     public record AssessmentPage(Treatment treatment, ClinicalRecord record, PatientCard patient, LocalDate today,
-            Long responsibleId, int currentPainScore, BackgroundData background, AnamnesisData anamnesis,
+            Long responsibleId, Integer currentPainScore, BackgroundData background, AnamnesisData anamnesis,
             List<FlagAnswer> flags, ExaminationData initialAssessment, List<PainZone> initialPainMap, PlanData plan,
             List<TreatmentGoal> goals,
             List<ProcedureConsent> procedureConsents, Map<Long, String> userNames, String editBlocked,
@@ -144,8 +155,7 @@ public class AssessmentService {
                 .findFirst()
                 .map(ResponsibleAssignment::getPhysiotherapistId)
                 .orElse(null);
-        int currentPainScore = sessionFacts.latestCompletedPainScore(treatmentId)
-                .orElse((int) treatment.getInitialPainScore());
+        Integer currentPainScore = currentPainScore(treatment);
         List<ProcedureConsent> consents = procedureConsentRepository.findByTreatmentIdOrderByIdAsc(treatmentId);
         Set<Long> userIds = new HashSet<>();
         if (responsibleId != null) {
@@ -280,23 +290,32 @@ public class AssessmentService {
      */
     @Transactional
     public List<PainZone> saveInitialPainMap(Long treatmentId, List<PainZone> zones) {
-        editableTreatment(treatmentId);
+        Treatment treatment = editableTreatment(treatmentId);
         Long userId = currentUserId();
         Instant now = clock.instant();
         Optional<Assessment> existing = assessmentRepository.findByTreatmentIdAndKind(treatmentId,
                 AssessmentKind.INITIAL);
+        List<PainZone> saved;
         if (existing.isEmpty()) {
             Assessment created = assessmentRepository.save(Assessment.startWithPainMap(treatmentId,
                     AssessmentKind.INITIAL, ClinicCalendar.today(clock), zones, completedSessions(treatmentId),
                     userId, now));
             audit(AuditAction.CREATE, ASSESSMENT_ENTITY, created.getId());
-            return created.painMap().orElseThrow();
+            saved = created.painMap().orElseThrow();
+        } else {
+            Assessment assessment = existing.get();
+            if (assessment.updatePainMap(zones, userId, now)) {
+                audit(AuditAction.UPDATE, ASSESSMENT_ENTITY, assessment.getId());
+            }
+            saved = assessment.painMap().orElseThrow();
         }
-        Assessment assessment = existing.get();
-        if (assessment.updatePainMap(zones, userId, now)) {
-            audit(AuditAction.UPDATE, ASSESSMENT_ENTITY, assessment.getId());
+        // MEJ-13 (D84): the initial EVA is the highest intensity of the map, 0 when nothing hurts
+        int initialPainScore = saved.stream().mapToInt(PainZone::intensity).max().orElse(0);
+        if (treatment.changeInitialPainScore(initialPainScore, userId, now)) {
+            audit(AuditAction.UPDATE, ClinicalRecordService.TREATMENT_ENTITY, treatmentId);
         }
-        return assessment.painMap().orElseThrow();
+        completeAssessmentIfReady(treatment, userId, now);
+        return saved;
     }
 
     /**
@@ -307,7 +326,7 @@ public class AssessmentService {
      * @param progress    how far each goal is, by goal id
      */
     public record AssessmentComparison(Treatment treatment, List<Assessment> assessments, List<TreatmentGoal> goals,
-            Map<Long, GoalProgress> progress, int currentPainScore, ReassessmentStatus reassessment) {
+            Map<Long, GoalProgress> progress, Integer currentPainScore, ReassessmentStatus reassessment) {
     }
 
     /**
@@ -321,7 +340,9 @@ public class AssessmentService {
      */
     @Transactional
     public AssessmentComparison reassess(Long treatmentId, ExaminationData data, Collection<Long> achievedGoalIds) {
-        editableTreatment(treatmentId);
+        if (!editableTreatment(treatmentId).isActive()) {
+            throw new BusinessRuleException(REASSESSMENT_NEEDS_ACTIVE);
+        }
         if (data.rom().isEmpty() && data.strength().isEmpty() && data.scales().isEmpty()) {
             throw new InvalidRequestException(EMPTY_REASSESSMENT);
         }
@@ -368,8 +389,7 @@ public class AssessmentService {
         Long treatmentId = treatment.getId();
         List<Assessment> assessments = assessmentRepository.findByTreatmentIdOrderByAssessedOnAscIdAsc(treatmentId);
         List<ExaminationData> examinations = assessments.stream().map(Assessment::data).toList();
-        int currentPainScore = sessionFacts.latestCompletedPainScore(treatmentId)
-                .orElse((int) treatment.getInitialPainScore());
+        Integer currentPainScore = currentPainScore(treatment);
         List<TreatmentGoal> goals = goalRepository.findByTreatmentIdOrderByIdAsc(treatmentId);
         Map<Long, GoalProgress> progress = new LinkedHashMap<>();
         goals.forEach(goal -> progress.put(goal.getId(), GoalProgress.of(goal, examinations, currentPainScore)));
@@ -392,29 +412,66 @@ public class AssessmentService {
         return (int) sessionFacts.completedSessions(treatmentId);
     }
 
+    /** The EVA of the last completed session, or the initial one; null without either (MEJ-13). */
+    private Integer currentPainScore(Treatment treatment) {
+        return sessionFacts.latestCompletedPainScore(treatment.getId()).map(Integer::valueOf)
+                .orElse(treatment.getInitialPainScore() == null ? null : (int) treatment.getInitialPainScore());
+    }
+
     /**
-     * Saves the plan of the treatment and its estimated number of sessions. Audited as CREATE or UPDATE TreatmentPlan,
-     * and UPDATE Treatment when the sessions change.
+     * MEJ-13 (D85): a treatment IN_ASSESSMENT with its diagnosis, severity, initial EVA and planned sessions becomes
+     * ACTIVE; the change is kept as history and audited as STATUS_CHANGE Treatment.
+     */
+    private void completeAssessmentIfReady(Treatment treatment, Long userId, Instant now) {
+        treatment.completeAssessmentIfReady(userId, now).ifPresent(change -> {
+            statusChangeRepository.save(change);
+            auditLogService.record(AuditAction.STATUS_CHANGE, ClinicalRecordService.TREATMENT_ENTITY,
+                    treatment.getId());
+            log.info("Assessment completed treatmentId={} statusChangeId={} changedBy={}", treatment.getId(),
+                    change.getId(), userId);
+        });
+    }
+
+    /** The plan as saved, with the treatment it belongs to (its diagnosis, severity, sessions and status). */
+    public record SavedPlan(Treatment treatment, PlanData plan) {
+    }
+
+    /**
+     * Saves "Diagnóstico y plan": the ICD-10 diagnosis and the severity of the treatment (MEJ-13), its estimated number
+     * of sessions and the plan. Audited as CREATE or UPDATE TreatmentPlan, and UPDATE Treatment when the diagnosis,
+     * the severity or the sessions change. A treatment IN_ASSESSMENT may become ACTIVE (D85).
+     *
+     * @throws BusinessRuleException if the diagnosis is not in the catalog
      */
     @Transactional
-    public PlanData savePlan(Long treatmentId, int plannedSessions, PlanData data) {
+    public SavedPlan savePlan(Long treatmentId, String diagnosisCode, Severity severity, int plannedSessions,
+            PlanData data) {
         Treatment treatment = editableTreatment(treatmentId);
+        String code = diagnosisCode == null ? "" : diagnosisCode.strip().toUpperCase(Locale.ROOT);
+        Icd10Diagnosis diagnosis = diagnosisRepository.findById(code)
+                .orElseThrow(() -> new BusinessRuleException(ClinicalRecordService.DIAGNOSIS_NOT_FOUND));
         Long userId = currentUserId();
         Instant now = clock.instant();
-        if (treatment.changePlannedSessions(plannedSessions, userId, now)) {
+        boolean diagnosisChanged = treatment.changeDiagnosis(diagnosis, severity, userId, now);
+        boolean sessionsChanged = treatment.changePlannedSessions(plannedSessions, userId, now);
+        if (diagnosisChanged || sessionsChanged) {
             audit(AuditAction.UPDATE, ClinicalRecordService.TREATMENT_ENTITY, treatmentId);
         }
         Optional<TreatmentPlan> existing = planRepository.findByTreatmentId(treatmentId);
+        PlanData saved;
         if (existing.isEmpty()) {
             TreatmentPlan created = planRepository.save(TreatmentPlan.create(treatmentId, data, userId, now));
             audit(AuditAction.CREATE, PLAN_ENTITY, created.getId());
-            return created.data();
+            saved = created.data();
+        } else {
+            TreatmentPlan plan = existing.get();
+            if (plan.update(data, userId, now)) {
+                audit(AuditAction.UPDATE, PLAN_ENTITY, plan.getId());
+            }
+            saved = plan.data();
         }
-        TreatmentPlan plan = existing.get();
-        if (plan.update(data, userId, now)) {
-            audit(AuditAction.UPDATE, PLAN_ENTITY, plan.getId());
-        }
-        return plan.data();
+        completeAssessmentIfReady(treatment, userId, now);
+        return new SavedPlan(treatment, saved);
     }
 
     /** Adds a SMART goal to the treatment, audited as CREATE TreatmentGoal. */
@@ -470,12 +527,12 @@ public class AssessmentService {
      * The treatment locked for the change, if it may be edited.
      *
      * @throws ResourceNotFoundException if it does not exist
-     * @throws BusinessRuleException if it is not active or the patient may not receive care
+     * @throws BusinessRuleException if it is not open (active or in assessment) or the patient may not receive care
      */
     private Treatment editableTreatment(Long treatmentId) {
         Treatment treatment = treatmentRepository.findForUpdate(treatmentId)
                 .orElseThrow(() -> new ResourceNotFoundException(TREATMENT_NOT_FOUND));
-        if (!treatment.isActive()) {
+        if (!treatment.isOpen()) {
             throw new BusinessRuleException(NOT_ACTIVE);
         }
         patientConsents.checkCareAllowed(treatment.getClinicalRecord().getPatientId());
@@ -483,7 +540,7 @@ public class AssessmentService {
     }
 
     private String editBlocked(Treatment treatment, Long patientId) {
-        if (!treatment.isActive()) {
+        if (!treatment.isOpen()) {
             return NOT_ACTIVE;
         }
         return patientConsents.careDenial(patientId).orElse(null);

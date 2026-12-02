@@ -72,7 +72,8 @@ public class PhysioHomeService {
     public PhysioHome home() {
         Long userId = currentUserProvider.currentUserId()
                 .orElseThrow(() -> new IllegalStateException("Inicio needs an authenticated user"));
-        List<Treatment> treatments = treatmentRepository.findOfCurrentResponsible(TreatmentStatus.ACTIVE, userId);
+        // MEJ-13: the red flags also of the treatments in assessment; the reassessments only of the active ones
+        List<Treatment> treatments = treatmentRepository.findOfCurrentResponsible(TreatmentStatus.OPEN, userId);
         if (treatments.isEmpty()) {
             return new PhysioHome(List.of(), List.of());
         }
@@ -92,6 +93,7 @@ public class PhysioHomeService {
         Comparator<HomeTreatment> byName = Comparator.comparing(HomeTreatment::patientName,
                 Comparator.nullsLast(collator::compare));
         List<DueReassessment> due = treatments.stream()
+                .filter(Treatment::isActive)
                 .map(treatment -> {
                     Assessment last = lastAssessments.get(treatment.getId());
                     ReassessmentStatus status = ReassessmentStatus.of(true, plans.get(treatment.getId()),

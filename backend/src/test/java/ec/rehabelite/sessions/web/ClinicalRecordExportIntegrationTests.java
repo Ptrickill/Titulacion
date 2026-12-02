@@ -64,6 +64,7 @@ class ClinicalRecordExportIntegrationTests extends AbstractIntegrationTest {
         patientId = TestPatients.insert(jdbc, "Rosa Elena", "Ortiz Vega");
         perform(physio, post("/api/patients/{id}/clinical-record", patientId).contentType(MediaType.APPLICATION_JSON)
                 .content(TestClinicalRecords.record("No fuma"))).andExpect(status().isCreated());
+        TestClinicalRecords.assessAsBefore(jdbc, patientId, TestClinicalRecords.TREATMENT);
         recordId = jdbc.queryForObject("SELECT id FROM clinical_records WHERE patient_id = ?", Long.class, patientId);
         // The treatment started a month ago, so a session of yesterday is inside it
         jdbc.update("UPDATE treatments SET start_date = start_date - 30 WHERE clinical_record_id = ?", recordId);

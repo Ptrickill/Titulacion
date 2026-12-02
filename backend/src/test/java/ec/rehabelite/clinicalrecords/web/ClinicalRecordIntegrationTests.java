@@ -1,6 +1,7 @@
 package ec.rehabelite.clinicalrecords.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -59,19 +60,21 @@ class ClinicalRecordIntegrationTests extends AbstractIntegrationTest {
         patientId = TestPatients.insert(jdbc, "Juan Carlos", "Pérez Gómez");
     }
 
+    /** MEJ-13: only the chief complaint and the referring physician (optional); the treatment starts in assessment. */
     @Test
-    void createsTheRecordWithAnActiveTreatmentAndTheAuthorAsCurrentResponsible() throws Exception {
-        String location = create(physioToken, patientId, recordBody(treatmentBody(7, 12, "m54.5")))
+    void createsTheRecordWithATreatmentInAssessmentAndTheAuthorAsCurrentResponsible() throws Exception {
+        String location = create(physioToken, patientId, recordBody(MINIMAL_TREATMENT))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.patientId").value(patientId))
                 .andExpect(jsonPath("$.habits").value("No fuma; café diario"))
                 .andExpect(jsonPath("$.treatments.length()").value(1))
-                .andExpect(jsonPath("$.treatments[0].status").value("ACTIVE"))
-                .andExpect(jsonPath("$.treatments[0].diagnosis.code").value("M54.5"))
-                .andExpect(jsonPath("$.treatments[0].diagnosis.description").value("Lumbago no especificado"))
-                .andExpect(jsonPath("$.treatments[0].initialPainScore").value(7))
-                .andExpect(jsonPath("$.treatments[0].plannedSessions").value(12))
-                .andExpect(jsonPath("$.treatments[0].severity").value("MODERATE"))
+                .andExpect(jsonPath("$.treatments[0].status").value("IN_ASSESSMENT"))
+                .andExpect(jsonPath("$.treatments[0].chiefComplaint").value("Dolor lumbar al levantar peso"))
+                .andExpect(jsonPath("$.treatments[0].referringPhysician").value(nullValue()))
+                .andExpect(jsonPath("$.treatments[0].diagnosis").value(nullValue()))
+                .andExpect(jsonPath("$.treatments[0].initialPainScore").value(nullValue()))
+                .andExpect(jsonPath("$.treatments[0].plannedSessions").value(nullValue()))
+                .andExpect(jsonPath("$.treatments[0].severity").value(nullValue()))
                 .andExpect(jsonPath("$.treatments[0].startDate").value(ClinicCalendar.today(Clock.systemUTC()).toString()))
                 .andExpect(jsonPath("$.treatments[0].responsiblePhysiotherapistId").value(physio.getId()))
                 .andReturn().getResponse().getHeader(HttpHeaders.LOCATION);
@@ -79,7 +82,8 @@ class ClinicalRecordIntegrationTests extends AbstractIntegrationTest {
         Long recordId = jdbc.queryForObject("SELECT id FROM clinical_records WHERE patient_id = ?", Long.class,
                 patientId);
         Long treatmentId = jdbc.queryForObject(
-                "SELECT id FROM treatments WHERE clinical_record_id = ? AND status = 'ACTIVE'", Long.class, recordId);
+                "SELECT id FROM treatments WHERE clinical_record_id = ? AND status = 'IN_ASSESSMENT'", Long.class,
+                recordId);
         assertThat(location).isEqualTo("/api/clinical-records/" + recordId);
         assertThat(jdbc.queryForList("""
                 SELECT physiotherapist_id FROM responsible_assignments WHERE treatment_id = ? AND valid_to IS NULL""",
@@ -90,11 +94,11 @@ class ClinicalRecordIntegrationTests extends AbstractIntegrationTest {
 
     @Test
     void aSecondRecordForThePatientIs409() throws Exception {
-        create(physioToken, patientId, recordBody(treatmentBody(5, 10, "M54.5"))).andExpect(status().isCreated());
+        create(physioToken, patientId, recordBody(MINIMAL_TREATMENT)).andExpect(status().isCreated());
         Long recordId = jdbc.queryForObject("SELECT id FROM clinical_records WHERE patient_id = ?", Long.class,
                 patientId);
 
-        create(tokenOf(createUser(Role.PHYSIOTHERAPIST)), patientId, recordBody(treatmentBody(5, 10, "M54.5")))
+        create(tokenOf(createUser(Role.PHYSIOTHERAPIST)), patientId, recordBody(MINIMAL_TREATMENT))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("El paciente ya tiene un historial clínico."))
                 .andExpect(jsonPath("$.existingClinicalRecordId").value(recordId));
@@ -103,30 +107,25 @@ class ClinicalRecordIntegrationTests extends AbstractIntegrationTest {
                 patientId)).isEqualTo(1);
     }
 
+    /** MEJ-13: the chief complaint is required and short; the referring physician is optional and short. */
     @Test
-    void painScoreOutsideZeroToTenIsRejected() throws Exception {
-        for (int painScore : new int[] {-1, 11}) {
-            create(physioToken, patientId, recordBody(treatmentBody(painScore, 10, "M54.5")))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.errors[0].field").value("treatment.initialPainScore"));
-        }
-        assertThat(recordCount()).isZero();
-    }
-
-    @Test
-    void zeroPlannedSessionsAreRejected() throws Exception {
-        create(physioToken, patientId, recordBody(treatmentBody(5, 0, "M54.5")))
+    void theChiefComplaintIsRequiredAndTheReferringPhysicianOptional() throws Exception {
+        create(physioToken, patientId, recordBody("{\"chiefComplaint\":\"  \"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("treatment.plannedSessions"));
+                .andExpect(jsonPath("$.errors[0].field").value("treatment.chiefComplaint"));
+        create(physioToken, patientId, recordBody("{\"chiefComplaint\":\"%s\"}".formatted("a".repeat(201))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("treatment.chiefComplaint"));
+        create(physioToken, patientId, recordBody(
+                "{\"chiefComplaint\":\"Dolor\",\"referringPhysician\":\"%s\"}".formatted("b".repeat(151))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("treatment.referringPhysician"));
         assertThat(recordCount()).isZero();
-    }
 
-    @Test
-    void aDiagnosisOutsideTheCatalogIsRejected() throws Exception {
-        create(physioToken, patientId, recordBody(treatmentBody(5, 10, "Z99.9")))
-                .andExpect(status().isUnprocessableContent())
-                .andExpect(jsonPath("$.detail").value("El diagnóstico CIE-10 no existe en el catálogo."));
-        assertThat(recordCount()).isZero();
+        create(physioToken, patientId, recordBody(
+                "{\"chiefComplaint\":\"Dolor de hombro\",\"referringPhysician\":\"Dra. Ana Viteri\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.treatments[0].referringPhysician").value("Dra. Ana Viteri"));
     }
 
     @Test
@@ -136,7 +135,7 @@ class ClinicalRecordIntegrationTests extends AbstractIntegrationTest {
         create(physioToken, patientId, "{}")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.length()").value(1));
-        create(physioToken, 999_999_999L, recordBody(treatmentBody(5, 10, "M54.5")))
+        create(physioToken, 999_999_999L, recordBody(MINIMAL_TREATMENT))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("El paciente no existe."));
         assertThat(recordCount()).isZero();
@@ -146,46 +145,48 @@ class ClinicalRecordIntegrationTests extends AbstractIntegrationTest {
     void onlyPhysiotherapistsCreateClinicalRecords() throws Exception {
         for (Role role : List.of(Role.ADMINISTRATOR, Role.OPERATIONS_DIRECTOR, Role.PATIENT)) {
             User user = createUser(role);
-            create(tokenOf(user), patientId, recordBody(treatmentBody(5, 10, "M54.5")))
+            create(tokenOf(user), patientId, recordBody(MINIMAL_TREATMENT))
                     .andExpect(status().isForbidden());
             assertThat(jdbc.queryForList("""
                     SELECT entity_type || ':' || entity_id FROM audit_logs WHERE user_id = ? AND action = 'ACCESS_DENIED'""",
                     String.class, user.getId())).containsExactly("patients:" + patientId);
         }
         mockMvc.perform(post("/api/patients/{id}/clinical-record", patientId)
-                        .contentType(MediaType.APPLICATION_JSON).content(recordBody(treatmentBody(5, 10, "M54.5"))))
+                        .contentType(MediaType.APPLICATION_JSON).content(recordBody(MINIMAL_TREATMENT)))
                 .andExpect(status().isUnauthorized());
         assertThat(recordCount()).isZero();
     }
 
     @Test
-    void opensANewTreatmentOnlyWhenNoneIsActive() throws Exception {
-        create(physioToken, patientId, recordBody(treatmentBody(5, 10, "M54.5"))).andExpect(status().isCreated());
+    void opensANewTreatmentOnlyWhenNoneIsOpen() throws Exception {
+        create(physioToken, patientId, recordBody(MINIMAL_TREATMENT)).andExpect(status().isCreated());
         Long recordId = jdbc.queryForObject("SELECT id FROM clinical_records WHERE patient_id = ?", Long.class,
                 patientId);
         User otherPhysio = createUser(Role.PHYSIOTHERAPIST);
 
-        openTreatment(tokenOf(otherPhysio), recordId, treatmentBody(4, 8, "M75.1"))
+        // MEJ-13: the treatment in assessment is the open one
+        openTreatment(tokenOf(otherPhysio), recordId, MINIMAL_TREATMENT)
                 .andExpect(status().isUnprocessableContent())
-                .andExpect(jsonPath("$.detail").value("El paciente ya tiene un tratamiento activo."));
+                .andExpect(jsonPath("$.detail").value("El paciente ya tiene un tratamiento activo o en valoración."));
 
         // HU-08 will close treatments through the API; here the first one is closed directly
-        jdbc.update("UPDATE treatments SET status = 'COMPLETED' WHERE clinical_record_id = ?", recordId);
-        openTreatment(tokenOf(otherPhysio), recordId, treatmentBody(4, 8, "M75.1"))
+        jdbc.update("UPDATE treatments SET status = 'ABANDONED' WHERE clinical_record_id = ?", recordId);
+        openTreatment(tokenOf(otherPhysio), recordId, MINIMAL_TREATMENT)
                 .andExpect(status().isCreated())
                 .andExpect(header().string(HttpHeaders.LOCATION, startsWith("/api/treatments/")))
                 .andExpect(jsonPath("$.clinicalRecordId").value(recordId))
-                .andExpect(jsonPath("$.status").value("ACTIVE"))
-                .andExpect(jsonPath("$.diagnosis.code").value("M75.1"))
+                .andExpect(jsonPath("$.status").value("IN_ASSESSMENT"))
+                .andExpect(jsonPath("$.diagnosis").value(nullValue()))
                 .andExpect(jsonPath("$.responsiblePhysiotherapistId").value(otherPhysio.getId()));
 
         Long newTreatmentId = jdbc.queryForObject(
-                "SELECT id FROM treatments WHERE clinical_record_id = ? AND status = 'ACTIVE'", Long.class, recordId);
+                "SELECT id FROM treatments WHERE clinical_record_id = ? AND status = 'IN_ASSESSMENT'", Long.class,
+                recordId);
         assertThat(audit("Treatment", newTreatmentId)).containsExactly(otherPhysio.getId());
-        openTreatment(physioToken, 999_999_999L, treatmentBody(4, 8, "M75.1"))
+        openTreatment(physioToken, 999_999_999L, MINIMAL_TREATMENT)
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("El historial clínico no existe."));
-        openTreatment(tokenOf(createUser(Role.ADMINISTRATOR)), recordId, treatmentBody(4, 8, "M75.1"))
+        openTreatment(tokenOf(createUser(Role.ADMINISTRATOR)), recordId, MINIMAL_TREATMENT)
                 .andExpect(status().isForbidden());
     }
 
@@ -202,6 +203,9 @@ class ClinicalRecordIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/icd10-diagnoses'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/physio/patients'].get").exists());
     }
+
+    /** MEJ-13: what "Nuevo historial" sends. */
+    static final String MINIMAL_TREATMENT = "{\"chiefComplaint\":\"Dolor lumbar al levantar peso\"}";
 
     static String recordBody(String treatment) {
         return """

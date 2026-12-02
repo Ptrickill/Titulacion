@@ -27,8 +27,9 @@ public interface ClinicalRecordRepository extends JpaRepository<ClinicalRecord, 
     List<Long> findPatientIdsWithRecord(@Param("patientIds") Collection<Long> patientIds);
 
     /**
-     * One row per patient that has a clinical record, with its current treatment: the active one, otherwise the
-     * most recent (by start date, then id). One query for a whole page of patients.
+     * One row per patient that has a clinical record, with its current treatment: the open one (active or, since
+     * MEJ-13, in assessment), otherwise the most recent (by start date, then id). One query for a whole page of
+     * patients. A treatment in assessment has no diagnosis, severity nor sessions yet.
      */
     @Query(nativeQuery = true, value = """
             SELECT DISTINCT ON (cr.patient_id)
@@ -44,7 +45,7 @@ public interface ClinicalRecordRepository extends JpaRepository<ClinicalRecord, 
             LEFT JOIN treatments t ON t.clinical_record_id = cr.id
             LEFT JOIN icd10_diagnoses d ON d.code = t.diagnosis_code
             WHERE cr.patient_id IN (:patientIds)
-            ORDER BY cr.patient_id, (t.status = 'ACTIVE') DESC NULLS LAST, t.start_date DESC NULLS LAST,
+            ORDER BY cr.patient_id, (t.status IN ('ACTIVE', 'IN_ASSESSMENT')) DESC NULLS LAST, t.start_date DESC NULLS LAST,
                      t.id DESC NULLS LAST""")
     List<CurrentTreatmentView> findCurrentTreatments(@Param("patientIds") Collection<Long> patientIds);
 

@@ -24,14 +24,17 @@ class PhysioHomeController {
 
     private final PhysioHomeService homeService;
 
-    @Schema(description = "Tratamiento activo del fisioterapeuta en \"Inicio\"")
-    record HomeTreatmentResponse(Long patientId, String patientName, Long treatmentId, String diagnosisCode,
-            String diagnosisDescription) {
+    @Schema(description = "Tratamiento activo o en valoración del fisioterapeuta en \"Inicio\"")
+    record HomeTreatmentResponse(Long patientId, String patientName, Long treatmentId,
+            @Schema(nullable = true, description = "MEJ-13: null en un tratamiento en valoración") String diagnosisCode,
+            @Schema(nullable = true) String diagnosisDescription,
+            @Schema(allowableValues = {"IN_ASSESSMENT", "ACTIVE"}) String status) {
 
         static HomeTreatmentResponse of(HomeTreatment home) {
             Treatment treatment = home.treatment();
             return new HomeTreatmentResponse(treatment.getClinicalRecord().getPatientId(), home.patientName(),
-                    treatment.getId(), treatment.getDiagnosis().getCode(), treatment.getDiagnosis().getDescription());
+                    treatment.getId(), AssessmentWebMapper.diagnosisCode(treatment),
+                    AssessmentWebMapper.diagnosisDescription(treatment), treatment.getStatus().name());
         }
     }
 
@@ -63,8 +66,9 @@ class PhysioHomeController {
 
     @GetMapping(path = "/api/physio/home", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Inicio del fisioterapeuta",
-            description = "MEJ-10: entre los tratamientos activos de los que el fisioterapeuta autenticado es el "
-                    + "responsable vigente, las reevaluaciones pendientes y los pacientes con banderas rojas en Sí, "
+            description = "MEJ-10: entre los tratamientos de los que el fisioterapeuta autenticado es el responsable "
+                    + "vigente, las reevaluaciones pendientes (de los activos) y los pacientes con banderas rojas en "
+                    + "Sí (también de los que están en valoración, MEJ-13), "
                     + "por apellidos. Las citas del día salen de \"Mi agenda\". Cada tratamiento listado queda "
                     + "auditado como READ Treatment.")
     @ApiResponse(responseCode = "200", description = "Pendientes del día")

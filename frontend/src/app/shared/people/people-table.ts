@@ -49,6 +49,8 @@ export class PeopleTable {
   readonly caption = input.required<string>();
   readonly itemLabel = input.required<string>();
   readonly emptyMessage = input.required<string>();
+  /** MEJ-13: the reception's registry shows the "Especialista" of each patient. */
+  readonly showSpecialist = input(false);
   /** Person whose data the page is fetching to open the edit form: its button shows a spinner. */
   readonly openingKey = input<string | null>(null);
 
@@ -68,13 +70,16 @@ export class PeopleTable {
   protected readonly accountBadges = ACCOUNT_STATUS_BADGES;
   protected readonly link = personLink;
   protected readonly formatLastAccess = formatLastAccess;
-  protected readonly columns: DataTableColumn<PersonSummary>[] = [
+  protected readonly columns = computed<DataTableColumn<PersonSummary>[]>(() => [
     // The role goes under the name: the contact column needs the width for long emails
     { key: 'lastName', header: 'Persona y rol' },
     { key: 'phone', header: 'Contacto' },
+    ...(this.showSpecialist()
+      ? [{ key: 'specialistName', header: 'Especialista' } as DataTableColumn<PersonSummary>]
+      : []),
     { key: 'accountStatus', header: 'Cuenta' },
     { key: 'id', header: 'Acciones', align: 'end' },
-  ];
+  ]);
 
   /** The logged-in user cannot deactivate the own account. */
   protected isOwnAccount(person: PersonSummary): boolean {

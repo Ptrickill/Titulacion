@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import ec.rehabelite.AbstractIntegrationTest;
+import ec.rehabelite.TestClinicalRecords;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestSessions;
 import ec.rehabelite.auth.Role;
@@ -88,6 +89,7 @@ class BodyChartIntegrationTests extends AbstractIntegrationTest {
         jdbc.update("UPDATE patients SET portal_user_id = ? WHERE id = ?", patientAccount.getId(), patientId);
         perform(physio, post("/api/patients/{id}/clinical-record", patientId).contentType(MediaType.APPLICATION_JSON)
                 .content(RECORD)).andExpect(status().isCreated());
+        TestClinicalRecords.assessAsBefore(jdbc, patientId, RECORD);
         treatmentId = jdbc.queryForObject("""
                 SELECT t.id FROM treatments t JOIN clinical_records r ON r.id = t.clinical_record_id
                 WHERE r.patient_id = ?""", Long.class, patientId);
@@ -164,7 +166,7 @@ class BodyChartIntegrationTests extends AbstractIntegrationTest {
         jdbc.update("UPDATE treatments SET status = 'COMPLETED' WHERE id = ?", treatmentId);
         putInitialMap("[" + LUMBAR + "]")
                 .andExpect(status().isUnprocessableContent())
-                .andExpect(jsonPath("$.detail").value("Solo se edita la valoración de un tratamiento activo."));
+                .andExpect(jsonPath("$.detail").value("Solo se edita la valoración de un tratamiento activo o en valoración."));
     }
 
     // ----- the pain map of a session -----

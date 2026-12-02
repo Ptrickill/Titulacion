@@ -1,7 +1,12 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormControl, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  FormControl,
+  NonNullableFormBuilder,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatDialog } from '@angular/material/dialog';
@@ -15,18 +20,17 @@ import { filter, finalize, startWith, switchMap } from 'rxjs';
 import { problemDetailMessage } from '../../../core/http/problem-detail';
 import { DateField } from '../../../shared/forms/date-field';
 import { StatusBadge } from '../../../shared/ui/status-badge';
-import {
-  AssessmentApi,
-  ClinicalCatalog,
-  Goal,
-  Plan,
-  ProcedureConsent,
-} from './assessment-api';
+import { SEVERITIES, SEVERITY_LABELS } from '../clinical-records/clinical-labels';
+import { Icd10Diagnosis, Severity } from '../clinical-records/clinical-record-api';
+import { Icd10Picker } from '../clinical-records/icd10-picker';
+import { AssessmentApi, ClinicalCatalog, Goal, Plan, ProcedureConsent } from './assessment-api';
 import { labelOf, todayIso } from './assessment-rules';
 import { openGoalDialog } from './goal-dialog';
 
 /**
- * Tab "Diagnóstico y plan" of the assessment (MEJ-08): the ICD-10 diagnosis (as recorded), the ICF diagnosis as chips
+ * Tab "Diagnóstico y plan" of the assessment (MEJ-08): the ICD-10 diagnosis and the severity (MEJ-13: chosen here, after
+ * assessing the patient; with them, the plan and the pain map a treatment in assessment becomes active), the ICF
+ * diagnosis as chips
  * by component with a short note, the plan (estimated sessions, sessions per week and the interventions of the
  * catalog), the clinical consent of an invasive intervention (dry needling: day and who recorded it, not a LOPDP
  * consent) and the SMART goals.
@@ -45,6 +49,7 @@ import { openGoalDialog } from './goal-dialog';
     MatSliderModule,
     DateField,
     StatusBadge,
+    Icd10Picker,
   ],
   templateUrl: './plan-tab.html',
   styleUrl: './assessment-tab.scss',
@@ -89,10 +94,9 @@ import { openGoalDialog } from './goal-dialog';
     }
     .diagnosis {
       margin: 0 0 var(--re-space-3);
-      font-size: 14px;
     }
-    .code {
-      font-weight: 700;
+    .diagnosis .full {
+      grid-column: 1 / -1;
     }
   `,
 })
@@ -104,7 +108,6 @@ export class PlanTab {
 
   readonly treatmentId = input.required<number>();
   readonly catalog = input.required<ClinicalCatalog>();
-  readonly diagnosis = input.required<{ code: string; description: string }>();
   readonly value = input.required<Plan>();
   readonly goals = input.required<Goal[]>();
   readonly consents = input.required<ProcedureConsent[]>();
@@ -115,7 +118,13 @@ export class PlanTab {
   readonly goalsChanged = output<Goal[]>();
   readonly consentsChanged = output<ProcedureConsent[]>();
 
+  protected readonly severities = SEVERITIES;
+  protected readonly severityLabels = SEVERITY_LABELS;
+
   protected readonly form = this.fb.group({
+    // MEJ-13: the ICD-10 diagnosis of the catalog and the severity
+    diagnosis: new FormControl<Icd10Diagnosis | null>(null, Validators.required),
+    severity: new FormControl<Severity | null>(null, Validators.required),
     plannedSessions: new FormControl<number | null>(null, [
       Validators.required,
       Validators.min(1),
@@ -198,11 +207,17 @@ export class PlanTab {
   protected save(): void {
     this.form.markAllAsTouched();
     if (this.form.invalid) {
-      this.error.set('Indique las sesiones estimadas (de 1 a 200).');
+      this.error.set(
+        this.form.controls.diagnosis.invalid || this.form.controls.severity.invalid
+          ? 'Elija el diagnóstico CIE-10 y la severidad.'
+          : 'Indique las sesiones estimadas (de 1 a 200).',
+      );
       return;
     }
     const value = this.form.getRawValue();
     const plan: Plan = {
+      diagnosisCode: value.diagnosis!.code,
+      severity: value.severity,
       plannedSessions: value.plannedSessions!,
       frequencyPerWeek: value.frequencyPerWeek,
       reassessmentEvery: value.reassessmentEvery,
@@ -274,6 +289,11 @@ export class PlanTab {
 
   private reset(plan: Plan): void {
     this.form.reset({
+      diagnosis:
+        plan.diagnosisCode === null
+          ? null
+          : { code: plan.diagnosisCode, description: plan.diagnosisDescription ?? '' },
+      severity: plan.severity,
       plannedSessions: plan.plannedSessions,
       frequencyPerWeek: plan.frequencyPerWeek ?? 2,
       reassessmentEvery: plan.reassessmentEvery ?? null,

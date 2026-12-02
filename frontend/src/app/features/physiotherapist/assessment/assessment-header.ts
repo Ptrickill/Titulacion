@@ -24,9 +24,13 @@ import { AssessmentAlerts, AssessmentHeader as Header } from './assessment-api';
         <span class="meta">{{ header().age }} años · Cédula {{ header().nationalId }}</span>
       </div>
       <div class="treatment">
-        <span class="diagnosis"
-          ><strong>{{ header().diagnosisCode }}</strong> {{ header().diagnosisDescription }}</span
-        >
+        @if (header().diagnosisCode) {
+          <span class="diagnosis"
+            ><strong>{{ header().diagnosisCode }}</strong> {{ header().diagnosisDescription }}</span
+          >
+        } @else {
+          <span class="diagnosis pending">Diagnóstico por definir</span>
+        }
         <span class="meta">
           {{ statusLabel() }} · desde el {{ header().startDate | date: 'dd/MM/yyyy' }}
           @if (header().responsibleName) {
@@ -34,12 +38,18 @@ import { AssessmentAlerts, AssessmentHeader as Header } from './assessment-api';
           }
         </span>
       </div>
-      <div class="pain" [attr.aria-label]="'EVA actual ' + header().currentPainScore + ' de 10'">
+      @let pain = header().currentPainScore;
+      <div class="pain">
         <span class="pain-label">EVA actual</span>
-        <app-status-badge
-          [label]="header().currentPainScore + '/10'"
-          [tone]="painTone(header().currentPainScore)"
-        />
+        @if (pain !== null) {
+          <app-status-badge
+            [label]="pain + '/10'"
+            [tone]="painTone(pain)"
+            [attr.aria-label]="'EVA actual ' + pain + ' de 10'"
+          />
+        } @else {
+          <app-status-badge label="Por definir" tone="neutral" />
+        }
       </div>
     </div>
     @if (hasAlerts()) {
@@ -106,6 +116,10 @@ import { AssessmentAlerts, AssessmentHeader as Header } from './assessment-api';
       color: var(--re-text);
       font-size: 14px;
       overflow-wrap: anywhere;
+    }
+    .pending {
+      color: var(--re-text-muted);
+      font-style: italic;
     }
     .meta {
       color: var(--re-text-muted);

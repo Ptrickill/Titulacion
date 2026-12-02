@@ -33,6 +33,7 @@ import { EmptyState } from '../../../shared/ui/empty-state';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { StatusBadge } from '../../../shared/ui/status-badge';
 import { FreePhysiotherapist, openAppointmentDialog } from './appointment-dialog';
+import { openBookingWizard } from './booking-wizard-dialog';
 
 /** A free time of a day: one start with the physiotherapists free then. */
 export interface FreeTime {
@@ -133,6 +134,53 @@ export class AgendaPage {
 
   protected readonly showsAll = computed(() => this.staffFilter() === '');
 
+  /**
+   * MEJ-13 (D96): nobody to book with. Without any schedule among the active physiotherapists, the general notice;
+   * with one physiotherapist chosen that has none, the notice with its name.
+   */
+  protected readonly scheduleNotice = computed<string | null>(() => {
+    const agenda = this.loaded();
+    if (!agenda) {
+      return null;
+    }
+    const where = 'La dirección operativa lo registra en Gestión de Personal.';
+    if (this.staffFilter() === '') {
+      return agenda.physiotherapists.every((physiotherapist) => physiotherapist.slots.length === 0)
+        ? `Ningún fisioterapeuta tiene horario cargado. ${where}`
+        : null;
+    }
+    const chosen = agenda.physiotherapists[0];
+    return chosen && chosen.slots.length === 0
+      ? `${chosen.fullName} no tiene horario cargado. ${where}`
+      : null;
+  });
+
+  /** MEJ-13 (D94, D95): "Agendar cita" and "Agendar serie", with the active physiotherapists of the agenda. */
+  protected openWizard(series: boolean): void {
+    const agenda = this.loaded();
+    if (!agenda) {
+      return;
+    }
+    openBookingWizard(this.dialog, {
+      physiotherapists: this.physiotherapists(),
+      series,
+      today: agenda.today,
+    }).subscribe((result) => {
+      if (!result) {
+        return;
+      }
+      this.errorMessage.set(null);
+      this.message.set(
+        result.date && result.start
+          ? `Cita agendada para el ${dayHeading(result.date).toLowerCase()} a las ${result.start}.`
+          : result.created === 1
+            ? 'Se agendó 1 cita de la serie.'
+            : `Se agendaron ${result.created} citas de la serie.`,
+      );
+      this.agenda.reload();
+    });
+  }
+
   protected selectPhysiotherapist(value: number | ''): void {
     this.staffFilter.set(value);
   }
@@ -194,9 +242,10 @@ export class AgendaPage {
       date: free.date,
       start: free.start,
       end: free.end,
-      physiotherapists: free.staffIds.map(
-        (staffId): FreePhysiotherapist => ({ staffId, fullName: this.nameOf(staffId) }),
-      ),
+      physiotherapists: free.staffIds.map((staffId): FreePhysiotherapist => ({
+        staffId,
+        fullName: this.nameOf(staffId),
+      })),
       appointment: moving ?? undefined,
       rebook: rebook ?? undefined,
     }).subscribe((saved) => {
@@ -281,8 +330,14 @@ export function daysOf(agenda: Agenda): AgendaDay[] {
   return weekDates(agenda.weekStart).map((date) => {
     const items: AgendaItem[] = agenda.appointments
       .filter((appointment) => appointment.date === date)
-      .map((appointment) => ({ kind: 'appointment' as const, start: appointment.start, appointment }));
-    for (const appointment of agenda.systemCancelled.filter((candidate) => candidate.date === date)) {
+      .map((appointment) => ({
+        kind: 'appointment' as const,
+        start: appointment.start,
+        appointment,
+      }));
+    for (const appointment of agenda.systemCancelled.filter(
+      (candidate) => candidate.date === date,
+    )) {
       items.push({ kind: 'cancelled', start: appointment.start, appointment });
     }
     const free = new Map<string, FreeTime>();

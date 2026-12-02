@@ -12,6 +12,7 @@ import {
 } from '../../../shared/appointments/appointment-testing';
 import { AgendaPage, daysOf } from './agenda-page';
 import { AppointmentDialogData } from './appointment-dialog';
+import { BookingWizardData } from './booking-wizard-dialog';
 
 describe('AgendaPage (MEJ-07)', () => {
   let fixture: ComponentFixture<AgendaPage>;
@@ -19,7 +20,8 @@ describe('AgendaPage (MEJ-07)', () => {
   let backend: HttpTestingController;
   const dialog = { open: vi.fn() };
 
-  const clean = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
+  const clean = (node: Element | null | undefined) =>
+    node?.textContent?.replace(/\s+/g, ' ').trim();
   const days = () => Array.from(element.querySelectorAll<HTMLElement>('.day'));
   const button = (text: string) =>
     Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
@@ -59,7 +61,9 @@ describe('AgendaPage (MEJ-07)', () => {
     await open();
 
     expect(element.querySelector('h1')?.textContent).toContain('Agenda');
-    expect(clean(element.querySelector('app-week-navigator .range'))).toContain('30/11 – 05/12/2026');
+    expect(clean(element.querySelector('app-week-navigator .range'))).toContain(
+      '30/11 – 05/12/2026',
+    );
     expect(days().map((day) => clean(day.querySelector('.long')))).toEqual([
       'Lunes 30/11',
       'Martes 01/12',
@@ -96,11 +100,21 @@ describe('AgendaPage (MEJ-07)', () => {
     expect(fixture.componentInstance['physiotherapists']().length).toBe(2);
 
     element.querySelector<HTMLButtonElement>('[aria-label="Semana siguiente"]')!.click();
-    await answer(fakeAgenda({ weekStart: '2026-12-07', weekEnd: '2026-12-12', appointments: [], freeSlots: [] }), {
-      weekStart: '2026-12-07',
-      staffId: '4',
-    });
-    expect(clean(element.querySelector('app-week-navigator .range'))).toContain('07/12 – 12/12/2026');
+    await answer(
+      fakeAgenda({
+        weekStart: '2026-12-07',
+        weekEnd: '2026-12-12',
+        appointments: [],
+        freeSlots: [],
+      }),
+      {
+        weekStart: '2026-12-07',
+        staffId: '4',
+      },
+    );
+    expect(clean(element.querySelector('app-week-navigator .range'))).toContain(
+      '07/12 – 12/12/2026',
+    );
 
     button('Esta semana').click();
     TestBed.tick();
@@ -115,7 +129,11 @@ describe('AgendaPage (MEJ-07)', () => {
     const saved = fakeAppointment(9, { staffId: 5, start: '08:45', end: '09:30' });
     dialog.open.mockReturnValue({ afterClosed: () => of(saved) });
 
-    element.querySelector<HTMLButtonElement>('[aria-label="Agendar el lunes 30/11 a las 08:45 (2 fisioterapeutas libres)"]')!.click();
+    element
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Agendar el lunes 30/11 a las 08:45 (2 fisioterapeutas libres)"]',
+      )!
+      .click();
 
     const data = dialog.open.mock.calls[0][1].data as AppointmentDialogData;
     expect(data).toEqual({
@@ -136,7 +154,11 @@ describe('AgendaPage (MEJ-07)', () => {
 
   it('reschedules an appointment into the free time chosen next', async () => {
     await open();
-    element.querySelector<HTMLButtonElement>('[aria-label="Acciones de la cita de Rosa Elena Ortiz Vega"]')!.click();
+    element
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Acciones de la cita de Rosa Elena Ortiz Vega"]',
+      )!
+      .click();
     await fixture.whenStable();
     button('Reprogramar').click();
     await fixture.whenStable();
@@ -147,7 +169,9 @@ describe('AgendaPage (MEJ-07)', () => {
     dialog.open.mockReturnValue({
       afterClosed: () => of(fakeAppointment(1, { start: '09:30', end: '10:15' })),
     });
-    element.querySelector<HTMLButtonElement>('[aria-label^="Mover la cita al lunes 30/11 a las 09:30"]')!.click();
+    element
+      .querySelector<HTMLButtonElement>('[aria-label^="Mover la cita al lunes 30/11 a las 09:30"]')!
+      .click();
 
     const data = dialog.open.mock.calls[0][1].data as AppointmentDialogData;
     expect(data.appointment?.id).toBe(1);
@@ -160,7 +184,11 @@ describe('AgendaPage (MEJ-07)', () => {
   it('cancels an appointment after the confirmation', async () => {
     await open();
     dialog.open.mockReturnValue({ afterClosed: () => of(true) });
-    element.querySelector<HTMLButtonElement>('[aria-label="Acciones de la cita de Rosa Elena Ortiz Vega"]')!.click();
+    element
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Acciones de la cita de Rosa Elena Ortiz Vega"]',
+      )!
+      .click();
     await fixture.whenStable();
     button('Cancelar cita').click();
 
@@ -237,8 +265,12 @@ describe('AgendaPage (MEJ-07)', () => {
     expect(cancelled[0]).toContain('Fisioterapeuta desactivado');
     expect(cancelled[1]).toContain('Consentimiento revocado');
     // Only the appointment of a deactivated physiotherapist can be booked again
-    expect(element.querySelector('[aria-label="Reagendar la cita de Marta Lucía Pozo Rey"]')).toBeNull();
-    element.querySelector<HTMLButtonElement>('[aria-label="Reagendar la cita de Luis Andrés Mena Paz"]')!.click();
+    expect(
+      element.querySelector('[aria-label="Reagendar la cita de Marta Lucía Pozo Rey"]'),
+    ).toBeNull();
+    element
+      .querySelector<HTMLButtonElement>('[aria-label="Reagendar la cita de Luis Andrés Mena Paz"]')!
+      .click();
     await fixture.whenStable();
     expect(element.querySelector('.rescheduling')?.textContent).toContain(
       'Elija el nuevo espacio para reagendar la cita de Luis Andrés Mena Paz',
@@ -247,7 +279,11 @@ describe('AgendaPage (MEJ-07)', () => {
     dialog.open.mockReturnValue({
       afterClosed: () => of(fakeAppointment(20, { start: '08:45', end: '09:30' })),
     });
-    element.querySelector<HTMLButtonElement>('[aria-label^="Reagendar la cita el lunes 30/11 a las 08:45"]')!.click();
+    element
+      .querySelector<HTMLButtonElement>(
+        '[aria-label^="Reagendar la cita el lunes 30/11 a las 08:45"]',
+      )!
+      .click();
     const data = dialog.open.mock.calls[0][1].data as AppointmentDialogData;
     expect(data.rebook?.id).toBe(7);
     expect(data.appointment).toBeUndefined();
@@ -292,5 +328,59 @@ describe('AgendaPage (MEJ-07)', () => {
       'cancelled:08:00',
       'free:08:00',
     ]);
+  });
+
+  it('opens "Agendar cita" and "Agendar serie" from the header with the physiotherapists of the week (MEJ-13)', async () => {
+    await open();
+    dialog.open.mockReturnValue({
+      afterClosed: () => of({ created: 1, date: WEEK_START, start: '09:30' }),
+    });
+
+    button('Agendar cita').click();
+
+    let data = dialog.open.mock.calls[0][1].data as BookingWizardData;
+    expect(data.series).toBe(false);
+    expect(data.today).toBe('2026-11-28');
+    expect(data.physiotherapists.map((option) => option.staffId)).toEqual([4, 5]);
+    await answer();
+    expect(element.querySelector('.message')?.textContent).toContain(
+      'Cita agendada para el lunes 30/11 a las 09:30.',
+    );
+
+    dialog.open.mockReturnValue({ afterClosed: () => of({ created: 6 }) });
+    button('Agendar serie').click();
+    data = dialog.open.mock.calls[1][1].data as BookingWizardData;
+    expect(data.series).toBe(true);
+    await answer();
+    expect(element.querySelector('.message')?.textContent).toContain(
+      'Se agendaron 6 citas de la serie.',
+    );
+  });
+
+  it('warns when no physiotherapist has a schedule, or the chosen one has none (MEJ-13)', async () => {
+    const withoutSchedules = fakeAgenda({
+      physiotherapists: fakeAgenda().physiotherapists.map((option) => ({ ...option, slots: [] })),
+      freeSlots: [],
+    });
+    await open(withoutSchedules);
+
+    expect(clean(element.querySelector('.no-schedule span'))).toBe(
+      'Ningún fisioterapeuta tiene horario cargado. La dirección operativa lo registra en Gestión de Personal.',
+    );
+
+    fixture.componentInstance['selectPhysiotherapist'](5);
+    await answer(
+      fakeAgenda({
+        physiotherapists: [{ staffId: 5, fullName: 'Mateo Cevallos Lara', slots: [] }],
+        freeSlots: [],
+      }),
+    );
+    expect(clean(element.querySelector('.no-schedule'))).toContain(
+      'Mateo Cevallos Lara no tiene horario cargado. La dirección operativa lo registra en Gestión de Personal.',
+    );
+
+    fixture.componentInstance['selectPhysiotherapist']('');
+    await answer();
+    expect(element.querySelector('.no-schedule')).toBeNull();
   });
 });

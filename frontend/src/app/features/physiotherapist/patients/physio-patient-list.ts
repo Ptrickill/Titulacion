@@ -3,6 +3,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -20,6 +21,7 @@ import {
   TREATMENT_STATUS_LABELS,
   TREATMENT_STATUS_TONES,
 } from '../clinical-records/clinical-labels';
+import { NO_DIAGNOSIS_LABEL } from '../../../shared/clinical/treatment-labels';
 import { PhysioPatient } from '../clinical-records/clinical-record-api';
 import { PhysioPatientSearch } from './physio-patient-search';
 
@@ -30,8 +32,12 @@ const PAGE_SIZE = 10;
  * their current treatment, searched by name or national ID and paginated in the server. The name opens the patient
  * record of the current treatment (MEJ-10), or the creation of the clinical record.
  *
+ * MEJ-13: "Asignados a mí" (the default) lists only the patients whose open treatment the physiotherapist is the
+ * responsible of, or who are assigned to it by an initial assessment ("Pendiente de valoración"); "Todos" lists every
+ * patient, as HU-07.
+ *
  * The actions of a row do not fit next to the other columns, so they live in a menu (SCRUM-51): patients without a
- * clinical record offer "Crear historial"; records without an active treatment offer "Nuevo tratamiento"; every
+ * clinical record offer "Crear historial"; records without an open treatment offer "Nuevo tratamiento"; every
  * patient with a treatment links to its plan and to its timeline (HU-11). The name of the patient is the one-click
  * way to the main action: the record, or its creation.
  */
@@ -43,6 +49,7 @@ const PAGE_SIZE = 10;
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatButtonToggleModule,
     MatMenuModule,
     MatProgressBarModule,
     MatTooltipModule,
@@ -56,7 +63,9 @@ const PAGE_SIZE = 10;
   styleUrl: './physio-patient-list.scss',
 })
 export class PhysioPatientList {
-  protected readonly patients = new PhysioPatientSearch(PAGE_SIZE);
+  /** MEJ-13 (D92): "Asignados a mí" by default. */
+  protected readonly patients = new PhysioPatientSearch(PAGE_SIZE, true);
+  protected readonly noDiagnosis = NO_DIAGNOSIS_LABEL;
 
   protected readonly pageSize = PAGE_SIZE;
   protected readonly formatAge = formatAge;

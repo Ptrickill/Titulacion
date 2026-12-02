@@ -38,10 +38,29 @@ class PatientSearchImpl implements PatientSearch {
     }
 
     @Override
+    public Page<Patient> searchAmong(String query, Collection<Long> patientIds, Pageable pageable) {
+        if (patientIds.isEmpty()) {
+            return Page.empty(pageable);
+        }
+        List<Object> parameters = new ArrayList<>();
+        String where = whereClause(sanitize(query), false, null, patientIds, parameters);
+        Query select = entityManager.createNativeQuery("SELECT p.* FROM patients p" + where + ORDER_BY,
+                Patient.class);
+        bind(select, parameters);
+        select.setFirstResult((int) pageable.getOffset());
+        select.setMaxResults(pageable.getPageSize());
+        @SuppressWarnings("unchecked")
+        List<Patient> content = select.getResultList();
+        Query count = entityManager.createNativeQuery("SELECT count(*) FROM patients p" + where);
+        bind(count, parameters);
+        return new PageImpl<>(content, pageable, ((Number) count.getSingleResult()).longValue());
+    }
+
+    @Override
     public List<Patient> searchSlice(String query, boolean withoutPortalAccount, Collection<Long> portalUserIds,
             long offset, int limit) {
         List<Object> parameters = new ArrayList<>();
-        String where = whereClause(sanitize(query), withoutPortalAccount, portalUserIds, parameters);
+        String where = whereClause(sanitize(query), withoutPortalAccount, portalUserIds, null, parameters);
         Query select = entityManager.createNativeQuery(
                 "SELECT p.* FROM patients p" + where + ORDER_BY, Patient.class);
         bind(select, parameters);
@@ -55,16 +74,20 @@ class PatientSearchImpl implements PatientSearch {
     @Override
     public long countSearch(String query, boolean withoutPortalAccount, Collection<Long> portalUserIds) {
         List<Object> parameters = new ArrayList<>();
-        String where = whereClause(sanitize(query), withoutPortalAccount, portalUserIds, parameters);
+        String where = whereClause(sanitize(query), withoutPortalAccount, portalUserIds, null, parameters);
         Query count = entityManager.createNativeQuery("SELECT count(*) FROM patients p" + where);
         bind(count, parameters);
         return ((Number) count.getSingleResult()).longValue();
     }
 
-    /** Only the criteria sent become conditions; the account ids go as one array parameter. */
+    /** Only the criteria sent become conditions; the account and patient ids go as one array parameter each. */
     private static String whereClause(String query, boolean withoutPortalAccount, Collection<Long> portalUserIds,
-            List<Object> parameters) {
+            Collection<Long> patientIds, List<Object> parameters) {
         List<String> conditions = new ArrayList<>();
+        if (patientIds != null) {
+            parameters.add(patientIds.toArray(Long[]::new));
+            conditions.add("p.id = ANY (CAST(?" + parameters.size() + " AS bigint[]))");
+        }
         if (withoutPortalAccount) {
             conditions.add("p.portal_user_id IS NULL");
         } else if (portalUserIds != null) {

@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import ec.rehabelite.AbstractIntegrationTest;
+import ec.rehabelite.TestClinicalRecords;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestSessions;
 import ec.rehabelite.TestStaff;
@@ -96,6 +97,7 @@ class StructuredAssessmentIntegrationTests extends AbstractIntegrationTest {
         patientId = TestPatients.insert(jdbc, "Rosa", "Valoración " + UUID.randomUUID().toString().substring(0, 6));
         perform(physio, post("/api/patients/{id}/clinical-record", patientId).contentType(MediaType.APPLICATION_JSON)
                 .content(MINIMAL_RECORD)).andExpect(status().isCreated());
+        TestClinicalRecords.assessAsBefore(jdbc, patientId, MINIMAL_RECORD);
         treatmentId = jdbc.queryForObject("""
                 SELECT t.id FROM treatments t JOIN clinical_records r ON r.id = t.clinical_record_id
                 WHERE r.patient_id = ?""", Long.class, patientId);
@@ -311,8 +313,8 @@ class StructuredAssessmentIntegrationTests extends AbstractIntegrationTest {
     void thePlanGoalsAndProcedureConsentsAreSavedAndAudited() throws Exception {
         perform(physio, put("/api/treatments/{id}/plan", treatmentId).contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"plannedSessions":15,"frequencyPerWeek":3,"icfItems":["d450","b280"],
-                         "icfNote":"Nota CIF sintética","interventions":["TENS","DRY_NEEDLING","TENS"]}"""))
+                        {"diagnosisCode":"M54.5","severity":"MODERATE","plannedSessions":15,"frequencyPerWeek":3,
+                         "icfItems":["d450","b280"],"icfNote":"Nota CIF sintética","interventions":["TENS","DRY_NEEDLING","TENS"]}"""))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.plannedSessions").value(15))
                 .andExpect(jsonPath("$.icfItems").value(contains("b280", "d450")))
@@ -321,7 +323,7 @@ class StructuredAssessmentIntegrationTests extends AbstractIntegrationTest {
                 treatmentId)).isEqualTo(15);
         assertThat(audits("UPDATE", "Treatment", treatmentId)).isEqualTo(1);
         perform(physio, put("/api/treatments/{id}/plan", treatmentId).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"plannedSessions\":15,\"icfItems\":[\"x999\"]}"))
+                .content("{\"diagnosisCode\":\"M54.5\",\"severity\":\"MODERATE\",\"plannedSessions\":15,\"icfItems\":[\"x999\"]}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("Un código CIF no está en el catálogo."));
 
@@ -376,11 +378,11 @@ class StructuredAssessmentIntegrationTests extends AbstractIntegrationTest {
     void anInactiveTreatmentOrAPatientWithoutConsentIsReadOnly() throws Exception {
         jdbc.update("UPDATE treatments SET status = 'COMPLETED' WHERE id = ?", treatmentId);
         perform(physio, get("/api/treatments/{id}/assessment", treatmentId))
-                .andExpect(jsonPath("$.editBlocked").value("Solo se edita la valoración de un tratamiento activo."));
+                .andExpect(jsonPath("$.editBlocked").value("Solo se edita la valoración de un tratamiento activo o en valoración."));
         perform(physio, put("/api/treatments/{id}/flags", treatmentId).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"flags\":[]}"))
                 .andExpect(status().isUnprocessableContent())
-                .andExpect(jsonPath("$.detail").value("Solo se edita la valoración de un tratamiento activo."));
+                .andExpect(jsonPath("$.detail").value("Solo se edita la valoración de un tratamiento activo o en valoración."));
 
         jdbc.update("UPDATE treatments SET status = 'ACTIVE' WHERE id = ?", treatmentId);
         jdbc.update("UPDATE patient_consents SET revoked_at = now(), revocation_channel = 'PHYSICAL_SIGNATURE' "
@@ -483,7 +485,7 @@ class StructuredAssessmentIntegrationTests extends AbstractIntegrationTest {
                  "scales":[{"scale":"NDI","scoredOn":"%s","score":12}]}""".formatted(today, today))
                 .andExpect(status().isOk());
         perform(physio, put("/api/treatments/{id}/plan", treatmentId).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"plannedSessions\":12,\"icfItems\":[\"b280\"],\"interventions\":[\"TENS\"]}"))
+                .content("{\"diagnosisCode\":\"M54.5\",\"severity\":\"MODERATE\",\"plannedSessions\":12,\"icfItems\":[\"b280\"],\"interventions\":[\"TENS\"]}"))
                 .andExpect(status().isOk());
         for (int i = 0; i < 3; i++) {
             perform(physio, post("/api/treatments/{id}/goals", treatmentId).contentType(MediaType.APPLICATION_JSON)

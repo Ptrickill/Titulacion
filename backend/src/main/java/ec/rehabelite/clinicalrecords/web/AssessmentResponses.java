@@ -68,7 +68,8 @@ final class AssessmentResponses {
     record ComparisonResponse(
             Long treatmentId,
             boolean active,
-            @Schema(description = "EVA de la última sesión realizada o, sin sesiones, la inicial") int currentPainScore,
+            @Schema(description = "EVA de la última sesión realizada o, sin sesiones, la inicial; null sin ninguna",
+                    nullable = true) Integer currentPainScore,
             ReassessmentResponse reassessment,
             @Schema(description = "En orden cronológico, la inicial primero") List<AssessmentPointResponse> assessments,
             List<GoalProgressResponse> goals) {
@@ -83,18 +84,24 @@ final class AssessmentResponses {
             int age,
             Long treatmentId,
             Long clinicalRecordId,
-            String status,
+            @Schema(allowableValues = {"IN_ASSESSMENT", "ACTIVE", "COMPLETED", "ABANDONED"}) String status,
             boolean active,
             LocalDate startDate,
+            @Schema(nullable = true, description = "MEJ-13: null hasta guardar \"Diagnóstico y plan\"")
             String diagnosisCode,
-            String diagnosisDescription,
-            String severity,
+            @Schema(nullable = true) String diagnosisDescription,
+            @Schema(nullable = true) String severity,
             String chiefComplaint,
-            int initialPainScore,
-            @Schema(description = "EVA de la última sesión realizada o, sin sesiones, la inicial") int currentPainScore,
-            int plannedSessions,
+            @Schema(nullable = true, description = "MEJ-13: la mayor intensidad del mapa del dolor inicial (0 sin "
+                    + "dolor); null hasta registrarlo") Integer initialPainScore,
+            @Schema(description = "EVA de la última sesión realizada o, sin sesiones, la inicial; null sin ninguna",
+                    nullable = true) Integer currentPainScore,
+            @Schema(nullable = true) Integer plannedSessions,
             @Schema(nullable = true) String responsibleName,
-            AlertsResponse alerts) {
+            AlertsResponse alerts,
+            @Schema(description = "MEJ-13: lo que falta para empezar el tratamiento en valoración (DIAGNOSIS, "
+                    + "SEVERITY, PLAN, PAIN_MAP); vacía en los demás estados")
+            List<String> missingToStart) {
     }
 
     @Schema(description = "Alergias, banderas rojas positivas y contraindicaciones en Sí")
@@ -201,10 +208,16 @@ final class AssessmentResponses {
     record BandResponse(String label, String tone) {
     }
 
-    record PlanResponse(int plannedSessions, Integer frequencyPerWeek, List<String> icfItems, String icfNote,
-            List<String> interventions,
+    record PlanResponse(
+            @Schema(nullable = true, description = "MEJ-13: el diagnóstico CIE-10 del tratamiento") String diagnosisCode,
+            @Schema(nullable = true) String diagnosisDescription,
+            @Schema(nullable = true, description = "MEJ-13: la severidad del tratamiento") String severity,
+            @Schema(nullable = true) Integer plannedSessions, Integer frequencyPerWeek, List<String> icfItems,
+            String icfNote, List<String> interventions,
             @Schema(nullable = true, description = "MEJ-10: reevaluar cada N sesiones; null usa el de la clínica")
-            Integer reassessmentEvery) {
+            Integer reassessmentEvery,
+            @Schema(description = "MEJ-13: el estado del tratamiento después de guardar (pasa a ACTIVE al completar "
+                    + "la valoración)") String treatmentStatus) {
     }
 
     record GoalResponse(Long id, String term, String template, String description, String metric,

@@ -294,3 +294,22 @@
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   }
 }
+
+// MEJ-13 (D96): no physiotherapist (or not the chosen one) has a schedule
+.no-schedule {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  color: var(--re-text);
+  font-size: 13px;
+  background: var(--re-warning-bg);
+  border: 1px solid var(--re-warning-border);
+  border-radius: var(--re-radius-sm);
+
+  mat-icon {
+    flex-shrink: 0;
+    color: var(--re-warning);
+  }
+}

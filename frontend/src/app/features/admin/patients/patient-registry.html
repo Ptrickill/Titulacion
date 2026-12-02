@@ -87,6 +87,7 @@
     [pageIndex]="search().page"
     (pageIndexChange)="goToPage($event)"
     caption="Pacientes registrados"
+    [showSpecialist]="true"
     itemLabel="pacientes"
     [emptyMessage]="
       search().query || search().accountStatus

@@ -27,7 +27,13 @@
 >
   <ng-template appDataTableCell="patientName" [appDataTableCellOf]="page().content" let-t>
     <div class="patient wrap">{{ t.patientName }}</div>
-    <div class="meta wrap">{{ t.diagnosis.code }} · {{ t.diagnosis.description }}</div>
+    <div class="meta wrap">
+      @if (t.diagnosis; as diagnosis) {
+        {{ diagnosis.code }} · {{ diagnosis.description }}
+      } @else {
+        {{ noDiagnosis }}
+      }
+    </div>
     <div class="meta responsible wrap">
       <mat-icon aria-hidden="true">person</mat-icon>
       <span>{{ t.responsibleName ?? 'Sin responsable' }}</span>

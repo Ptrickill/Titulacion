@@ -4,7 +4,12 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Assessment } from '../assessment/assessment-api';
-import { fakeAssessment, fakeCatalog, fakeGoal } from '../assessment/assessment-testing';
+import {
+  fakeAssessment,
+  fakeAssessmentInProgress,
+  fakeCatalog,
+  fakeGoal,
+} from '../assessment/assessment-testing';
 import { RecordSummary } from './record-summary';
 
 describe('RecordSummary (MEJ-10)', () => {
@@ -50,9 +55,20 @@ describe('RecordSummary (MEJ-10)', () => {
     const assessment = fakeAssessment();
     await open({
       ...assessment,
-      header: { ...assessment.header, initialPainScore: 7, currentPainScore: 4, plannedSessions: 12 },
+      header: {
+        ...assessment.header,
+        initialPainScore: 7,
+        currentPainScore: 4,
+        plannedSessions: 12,
+      },
       flags: [{ flag: 'SADDLE_ANESTHESIA', positive: true }],
-      reassessment: { every: 6, completedSessions: 7, sinceLastAssessment: 7, lastAssessedOn: null, due: true },
+      reassessment: {
+        every: 6,
+        completedSessions: 7,
+        sinceLastAssessment: 7,
+        lastAssessedOn: null,
+        due: true,
+      },
       goals: [
         fakeGoal({ template: 'REDUCE_PAIN', description: null, targetValue: 3 }),
         fakeGoal({ id: 2, status: 'ACHIEVED' }),
@@ -86,5 +102,25 @@ describe('RecordSummary (MEJ-10)', () => {
     expect(element.textContent).toContain('Sin alertas registradas en la valoración.');
     expect(element.textContent).toContain('Aún no hay objetivos');
     expect(link('Ver comparación')).toBeDefined();
+  });
+
+  it('shows what a treatment in assessment needs instead of the reassessment (MEJ-13)', async () => {
+    await open(fakeAssessmentInProgress());
+
+    expect(text('#in-assessment-title')).toContain('En valoración');
+    expect(
+      Array.from(element.querySelectorAll('.missing li')).map((li) => li.textContent?.trim()),
+    ).toEqual([
+      'el diagnóstico CIE-10',
+      'la severidad',
+      'el plan con las sesiones estimadas',
+      'el mapa del dolor inicial (da la EVA inicial)',
+    ]);
+    expect(link('Completar la valoración')?.getAttribute('href')).toBe(
+      '/physio/patients/15/treatments/30/assessment',
+    );
+    expect(element.querySelector('#reassessment-title')).toBeNull();
+    expect(text('#pain-title + .pain')).toContain('Por definir');
+    expect(element.textContent).toContain('Sesiones estimadas por definir');
   });
 });

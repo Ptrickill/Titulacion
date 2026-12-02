@@ -70,7 +70,6 @@ export class MyAgenda {
     inject(ActivatedRoute).snapshot.queryParamMap.get('tab') === 'schedule' ? 1 : 0,
   );
 
-
   /** The Monday shown; null for the current clinic week. */
   protected readonly weekStart = signal<string | null>(null);
   protected readonly agenda = rxResource({
@@ -150,6 +149,16 @@ export class MyAgenda {
     return (
       appointment.type === 'INITIAL_ASSESSMENT' &&
       !appointment.hasClinicalRecord &&
+      appointment.status !== 'NO_SHOW'
+    );
+  }
+
+  /** MEJ-13: an initial assessment of a patient with a record but no open treatment opens a new one. */
+  protected offersNewTreatment(appointment: PhysioAppointment): boolean {
+    return (
+      appointment.type === 'INITIAL_ASSESSMENT' &&
+      appointment.hasClinicalRecord &&
+      appointment.activeTreatmentId === null &&
       appointment.status !== 'NO_SHOW'
     );
   }

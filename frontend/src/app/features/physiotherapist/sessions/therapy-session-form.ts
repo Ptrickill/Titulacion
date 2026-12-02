@@ -234,7 +234,7 @@ export class TherapySessionForm {
     const patient = this.patient();
     const treatment = this.treatment();
     return patient && treatment
-      ? `${patient.firstName} ${patient.lastName} (${patient.nationalId}) - ${treatment.diagnosis.description}`
+      ? `${patient.firstName} ${patient.lastName} (${patient.nationalId}) - ${treatment.diagnosis?.description ?? 'diagnóstico por definir'}`
       : '';
   });
   protected readonly sequenceLabel = computed(() => {
@@ -350,7 +350,9 @@ export class TherapySessionForm {
           { duration: 5000 },
         );
         // A session from an appointment goes back to the agenda, where the appointment is now attended
-        void this.router.navigateByUrl(this.appointmentId !== null ? '/physio/agenda' : this.sessionList);
+        void this.router.navigateByUrl(
+          this.appointmentId !== null ? '/physio/agenda' : this.sessionList,
+        );
       },
       error: (error: unknown) => {
         this.submitting.set(false);
@@ -426,9 +428,12 @@ export class TherapySessionForm {
     }
     const catalog = this.catalog();
     const badMeasurement =
-      catalog !== null && this.measurementRows().some((row) => measurementProblem(row, catalog) !== null);
+      catalog !== null &&
+      this.measurementRows().some((row) => measurementProblem(row, catalog) !== null);
     const badDuration = interventions.some((i) => i.durationMinutes < 1 || i.durationMinutes > 120);
-    return badMeasurement || badDuration || exercisesOf(this.exerciseRows()) === null ? INCOMPLETE_ROWS : null;
+    return badMeasurement || badDuration || exercisesOf(this.exerciseRows()) === null
+      ? INCOMPLETE_ROWS
+      : null;
   }
 
   private nextNumber(): Observable<number> {

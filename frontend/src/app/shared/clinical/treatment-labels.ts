@@ -1,15 +1,17 @@
 import { BadgeTone } from '../ui/status-badge';
 
-/** Values of `treatments.status`. */
-export type TreatmentStatus = 'ACTIVE' | 'COMPLETED' | 'ABANDONED';
+/** Values of `treatments.status`; IN_ASSESSMENT since MEJ-13. */
+export type TreatmentStatus = 'IN_ASSESSMENT' | 'ACTIVE' | 'COMPLETED' | 'ABANDONED';
 
 export const TREATMENT_STATUS_LABELS: Record<TreatmentStatus, string> = {
+  IN_ASSESSMENT: 'En valoración',
   ACTIVE: 'Activo',
   COMPLETED: 'Finalizado',
   ABANDONED: 'Abandonado',
 };
 
 export const TREATMENT_STATUS_TONES: Record<TreatmentStatus, BadgeTone> = {
+  IN_ASSESSMENT: 'warning',
   ACTIVE: 'success',
   COMPLETED: 'info',
   ABANDONED: 'neutral',
@@ -22,3 +24,12 @@ export function painScoreTone(painScore: number): BadgeTone {
   }
   return painScore >= 4 ? 'warning' : 'success';
 }
+
+/**
+ * MEJ-13: what the reports, the portal and the record show where a treatment has no diagnosis (abandoned during its
+ * assessment, or still in it).
+ */
+export const NO_DIAGNOSIS_LABEL = 'Sin diagnóstico (valoración no completada)';
+
+/** MEJ-13: a value the assessment has not set yet. */
+export const TO_BE_DEFINED_LABEL = 'Por definir';

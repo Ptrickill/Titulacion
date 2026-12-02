@@ -14,15 +14,14 @@ import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
 import ec.rehabelite.auth.StaffDirectory;
 import ec.rehabelite.clinicalrecords.application.ClinicalRecordViewService.ClinicalRecordView;
+import ec.rehabelite.clinicalrecords.domain.AssessedTreatments;
 import ec.rehabelite.clinicalrecords.domain.ClinicalHistoryData;
 import ec.rehabelite.clinicalrecords.domain.ClinicalRecord;
 import ec.rehabelite.clinicalrecords.domain.ClinicalRecordRepository;
 import ec.rehabelite.clinicalrecords.domain.Icd10Diagnosis;
 import ec.rehabelite.clinicalrecords.domain.ResponsibleAssignment;
 import ec.rehabelite.clinicalrecords.domain.ResponsibleAssignmentRepository;
-import ec.rehabelite.clinicalrecords.domain.Severity;
 import ec.rehabelite.clinicalrecords.domain.Treatment;
-import ec.rehabelite.clinicalrecords.domain.TreatmentData;
 import ec.rehabelite.clinicalrecords.domain.TreatmentStatus;
 import ec.rehabelite.patients.PatientDirectory;
 import ec.rehabelite.patients.PatientProfile;
@@ -121,7 +120,7 @@ class ClinicalRecordViewServiceTests {
 
     /** Opens a treatment on the record and, if a status is given, closes it so the next one can be opened. */
     private Treatment open(LocalDate startDate, Long physiotherapistId, TreatmentStatus closedAs) {
-        Treatment treatment = record.openTreatment(diagnosis(), treatment(), physiotherapistId, startDate, NOW);
+        Treatment treatment = AssessedTreatments.open(record, diagnosis(), 7, 12, physiotherapistId, startDate, NOW);
         ReflectionTestUtils.setField(treatment, "id", ids.incrementAndGet());
         if (closedAs != null) {
             ReflectionTestUtils.setField(treatment, "status", closedAs);
@@ -146,10 +145,6 @@ class ClinicalRecordViewServiceTests {
         return new ClinicalHistoryData("No fuma", "Camina", "Ninguna", "Ninguna", "Ninguno", "Ninguno", "Ninguno");
     }
 
-    private static TreatmentData treatment() {
-        return new TreatmentData("Dolor lumbar", "Tres semanas", "Dr. Andrade", "Radiografía", Severity.MODERATE,
-                "Punzante", "Lumbar", 7, "Intermitente", "3 por semana", "Reducir el dolor", 12);
-    }
 
     private static Icd10Diagnosis diagnosis() {
         Icd10Diagnosis diagnosis = BeanUtils.instantiateClass(Icd10Diagnosis.class);

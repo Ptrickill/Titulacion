@@ -71,7 +71,12 @@ export function fakeCatalog(): ClinicalCatalog {
       { code: 'OTHER_AGGRAVATING', label: 'Otro', group: 'AGGRAVATING', other: true },
       { code: 'REST', label: 'Reposo', group: 'RELIEVING', other: false },
       { code: 'OTHER_RELIEVING', label: 'Otro', group: 'RELIEVING', other: true },
-      { code: 'WAKES_AT_NIGHT', label: 'Despierta por la noche', group: 'DAILY_PATTERN', other: false },
+      {
+        code: 'WAKES_AT_NIGHT',
+        label: 'Despierta por la noche',
+        group: 'DAILY_PATTERN',
+        other: false,
+      },
     ],
     flags: [
       { code: 'FEVER', label: 'Fiebre', group: 'RED' },
@@ -93,9 +98,21 @@ export function fakeCatalog(): ClinicalCatalog {
       { code: 'TENDERNESS', label: 'Dolor a la palpación', group: 'PALPATION' },
     ],
     movements: [
-      { code: 'SHOULDER_FLEXION', label: 'Flexión', region: 'SHOULDER', normalDegrees: 180, sided: true },
+      {
+        code: 'SHOULDER_FLEXION',
+        label: 'Flexión',
+        region: 'SHOULDER',
+        normalDegrees: 180,
+        sided: true,
+      },
       { code: 'KNEE_EXTENSION', label: 'Extensión', region: 'KNEE', normalDegrees: 0, sided: true },
-      { code: 'TRUNK_FLEXION', label: 'Flexión', region: 'THORACOLUMBAR', normalDegrees: 80, sided: false },
+      {
+        code: 'TRUNK_FLEXION',
+        label: 'Flexión',
+        region: 'THORACOLUMBAR',
+        normalDegrees: 80,
+        sided: false,
+      },
     ],
     romThresholds: { normalFrom: 90, mildFrom: 70, moderateFrom: 50 },
     muscleGroups: [
@@ -104,7 +121,12 @@ export function fakeCatalog(): ClinicalCatalog {
     ],
     specialTests: [
       { code: 'NEER', label: 'Neer', region: 'SHOULDER', sided: true },
-      { code: 'LASEGUE', label: 'Lasègue (elevación de la pierna recta)', region: 'THORACOLUMBAR', sided: true },
+      {
+        code: 'LASEGUE',
+        label: 'Lasègue (elevación de la pierna recta)',
+        region: 'THORACOLUMBAR',
+        sided: true,
+      },
     ],
     testResults: [
       { code: 'POSITIVE', label: '+' },
@@ -149,7 +171,12 @@ export function fakeCatalog(): ClinicalCatalog {
     ],
     interventions: [
       { code: 'MANUAL_THERAPY', label: 'Terapia manual', equipmentType: null, invasive: false },
-      { code: 'TENS', label: 'TENS / electroterapia', equipmentType: 'ELECTROTHERAPY', invasive: false },
+      {
+        code: 'TENS',
+        label: 'TENS / electroterapia',
+        equipmentType: 'ELECTROTHERAPY',
+        invasive: false,
+      },
       { code: 'DRY_NEEDLING', label: 'Punción seca', equipmentType: null, invasive: true },
     ],
     goalTerms: [
@@ -219,6 +246,35 @@ export function fakePainZone(overrides: Partial<PainZone> = {}): PainZone {
   };
 }
 
+/**
+ * MEJ-13: the assessment of a treatment still in assessment: no diagnosis, severity, EVA nor plan yet.
+ */
+export function fakeAssessmentInProgress(): Assessment {
+  const assessment = fakeAssessment();
+  return {
+    ...assessment,
+    header: {
+      ...assessment.header,
+      status: 'IN_ASSESSMENT',
+      active: false,
+      diagnosisCode: null,
+      diagnosisDescription: null,
+      severity: null,
+      initialPainScore: null,
+      currentPainScore: null,
+      plannedSessions: null,
+      missingToStart: ['DIAGNOSIS', 'SEVERITY', 'PLAN', 'PAIN_MAP'],
+    },
+    plan: {
+      ...assessment.plan,
+      diagnosisCode: null,
+      diagnosisDescription: null,
+      severity: null,
+      plannedSessions: null,
+    },
+  };
+}
+
 /** The assessment of an active treatment (id 30) of the patient 15, still empty. */
 export function fakeAssessment(overrides: Partial<Assessment> = {}): Assessment {
   return {
@@ -248,6 +304,7 @@ export function fakeAssessment(overrides: Partial<Assessment> = {}): Assessment 
         contraindications: [],
         medicalReferralSuggested: false,
       },
+      missingToStart: [],
     },
     editBlocked: null,
     background: null,
@@ -266,6 +323,9 @@ export function fakeAssessment(overrides: Partial<Assessment> = {}): Assessment 
     initialAssessment: null,
     initialPainMap: null,
     plan: {
+      diagnosisCode: 'M54.5',
+      diagnosisDescription: 'Lumbago no especificado',
+      severity: 'MODERATE',
       plannedSessions: 12,
       frequencyPerWeek: null,
       icfItems: [],
@@ -315,7 +375,14 @@ export function fakeExamination(
     findings: [],
     postureNote: null,
     palpationNote: null,
-    rom: [{ movement: 'SHOULDER_FLEXION', side: 'RIGHT', activeDegrees: shoulder, passiveDegrees: null }],
+    rom: [
+      {
+        movement: 'SHOULDER_FLEXION',
+        side: 'RIGHT',
+        activeDegrees: shoulder,
+        passiveDegrees: null,
+      },
+    ],
     strength: [{ muscleGroup: 'KNEE_EXTENSORS', side: 'LEFT', grade: knee }],
     specialTests: [],
     scales: [{ scale: 'OSWESTRY', scoredOn: assessedOn, score: oswestry }],
@@ -323,12 +390,20 @@ export function fakeExamination(
 }
 
 /** MEJ-10: the initial assessment and one reassessment, with two goals in progress and one achieved. */
-export function fakeComparison(overrides: Partial<AssessmentComparison> = {}): AssessmentComparison {
+export function fakeComparison(
+  overrides: Partial<AssessmentComparison> = {},
+): AssessmentComparison {
   return {
     treatmentId: 30,
     active: true,
     currentPainScore: 4,
-    reassessment: { every: 6, completedSessions: 7, sinceLastAssessment: 7, lastAssessedOn: '2026-10-20', due: true },
+    reassessment: {
+      every: 6,
+      completedSessions: 7,
+      sinceLastAssessment: 7,
+      lastAssessedOn: '2026-10-20',
+      due: true,
+    },
     assessments: [
       {
         id: 1,
@@ -348,12 +423,22 @@ export function fakeComparison(overrides: Partial<AssessmentComparison> = {}): A
     goals: [
       { goal: fakeGoal(), currentValue: 150, reached: false },
       {
-        goal: fakeGoal({ id: 2, metric: 'SCALE_SCORE', metricReference: 'OSWESTRY', targetValue: 20 }),
+        goal: fakeGoal({
+          id: 2,
+          metric: 'SCALE_SCORE',
+          metricReference: 'OSWESTRY',
+          targetValue: 20,
+        }),
         currentValue: 24,
         reached: false,
       },
       {
-        goal: fakeGoal({ id: 3, template: 'REDUCE_PAIN', metric: 'PAIN_SCORE', status: 'ACHIEVED' }),
+        goal: fakeGoal({
+          id: 3,
+          template: 'REDUCE_PAIN',
+          metric: 'PAIN_SCORE',
+          status: 'ACHIEVED',
+        }),
         currentValue: 4,
         reached: true,
       },

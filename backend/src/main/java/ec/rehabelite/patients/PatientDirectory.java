@@ -31,6 +31,12 @@ public interface PatientDirectory {
     Page<PatientCard> search(String query, Pageable pageable);
 
     /**
+     * The same search and order, only among the patients with the ids (MEJ-13: "Asignados a mí" of "Mis Pacientes");
+     * an empty collection gives an empty page without a statement. Two statements: the page and the total.
+     */
+    Page<PatientCard> searchAmong(String query, Collection<Long> patientIds, Pageable pageable);
+
+    /**
      * The full name ("first names last names") of each existing patient among the ids, and nothing else of their
      * personal data (HU-14: data minimization). One statement; none for an empty collection.
      */

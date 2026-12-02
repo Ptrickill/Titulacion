@@ -52,7 +52,8 @@ final class ReportResponses {
     record ReportTreatmentResponse(
             Long id,
             @Schema(description = "Nombres y apellidos del paciente") String patientName,
-            DiagnosisResponse diagnosis,
+            @Schema(nullable = true, description = "MEJ-13: null en un tratamiento abandonado durante su valoración "
+                    + "(\"Sin diagnóstico (valoración no completada)\")") DiagnosisResponse diagnosis,
             @Schema(description = "Fisioterapeuta responsable vigente; null si no tiene") String responsibleName,
             @Schema(allowableValues = {"ACTIVE", "COMPLETED", "ABANDONED"}) String status,
             LocalDate startDate) {

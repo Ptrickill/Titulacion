@@ -66,7 +66,8 @@ export interface ReportSummary {
 export interface ReportTreatment {
   id: number;
   patientName: string;
-  diagnosis: { code: string; description: string };
+  /** Null in a treatment abandoned during its assessment (MEJ-13): "Sin diagnóstico (valoración no completada)". */
+  diagnosis: { code: string; description: string } | null;
   /** Null if the treatment has no current responsible. */
   responsibleName: string | null;
   status: TreatmentStatus;

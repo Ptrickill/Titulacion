@@ -15,7 +15,8 @@ describe('MyAgenda (MEJ-07)', () => {
   let element: HTMLElement;
   let backend: HttpTestingController;
 
-  const clean = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
+  const clean = (node: Element | null | undefined) =>
+    node?.textContent?.replace(/\s+/g, ' ').trim();
   const button = (text: string) =>
     Array.from(element.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
       b.textContent?.includes(text),
@@ -25,7 +26,10 @@ describe('MyAgenda (MEJ-07)', () => {
     TestBed.tick();
     const request = backend.expectOne((req) => req.url === '/api/physio/appointments');
     if (error) {
-      request.flush({ detail: 'Su cuenta no tiene un registro del personal.' }, { status: error, statusText: 'Error' });
+      request.flush(
+        { detail: 'Su cuenta no tiene un registro del personal.' },
+        { status: error, statusText: 'Error' },
+      );
     } else {
       request.flush(agenda);
     }
@@ -72,7 +76,9 @@ describe('MyAgenda (MEJ-07)', () => {
   });
 
   it('records the attendance of a started appointment', async () => {
-    await open(fakePhysioAgenda({ appointments: [fakePhysioAppointment(1, { canRecordAttendance: true })] }));
+    await open(
+      fakePhysioAgenda({ appointments: [fakePhysioAppointment(1, { canRecordAttendance: true })] }),
+    );
 
     button('Atendida')!.click();
     const request = backend.expectOne('/api/appointments/1/status');
@@ -91,7 +97,9 @@ describe('MyAgenda (MEJ-07)', () => {
   });
 
   it('marks a no-show and shows the message of the API when it fails', async () => {
-    await open(fakePhysioAgenda({ appointments: [fakePhysioAppointment(1, { canRecordAttendance: true })] }));
+    await open(
+      fakePhysioAgenda({ appointments: [fakePhysioAppointment(1, { canRecordAttendance: true })] }),
+    );
 
     button('No asistió')!.click();
     backend
@@ -111,8 +119,17 @@ describe('MyAgenda (MEJ-07)', () => {
     await open(
       fakePhysioAgenda({
         appointments: [
-          fakePhysioAppointment(1, { type: 'INITIAL_ASSESSMENT', hasClinicalRecord: false, patientId: 77 }),
-          fakePhysioAppointment(2, { start: '09:00', end: '09:45', patientId: 78, activeTreatmentId: 31 }),
+          fakePhysioAppointment(1, {
+            type: 'INITIAL_ASSESSMENT',
+            hasClinicalRecord: false,
+            patientId: 77,
+          }),
+          fakePhysioAppointment(2, {
+            start: '09:00',
+            end: '09:45',
+            patientId: 78,
+            activeTreatmentId: 31,
+          }),
           fakePhysioAppointment(3, { start: '10:00', end: '10:45', patientId: 79 }),
         ],
       }),
@@ -122,7 +139,10 @@ describe('MyAgenda (MEJ-07)', () => {
       clean(a),
       a.getAttribute('href'),
     ]);
-    expect(links).toContainEqual(['note_add Crear historial', '/physio/patients/77/clinical-record/new']);
+    expect(links).toContainEqual([
+      'note_add Crear historial',
+      '/physio/patients/77/clinical-record/new',
+    ]);
     // MEJ-10: a patient with an active treatment opens its record; without one, its clinical record
     expect(links).toContainEqual(['Expediente', '/physio/patients/78/treatments/31']);
     // MEJ-08: the assessment of the active treatment opens with one click
@@ -130,16 +150,58 @@ describe('MyAgenda (MEJ-07)', () => {
       'assignment Valoración',
       '/physio/patients/78/treatments/31/assessment',
     ]);
-    expect(links.filter(([, href]) => href?.startsWith('/physio/patients/79/treatments'))).toEqual([]);
+    expect(links.filter(([, href]) => href?.startsWith('/physio/patients/79/treatments'))).toEqual(
+      [],
+    );
     // Not started yet: no attendance buttons
     expect(button('Atendida')).toBeUndefined();
+  });
+
+  it('completes the assessment of a treatment in it, and opens a new treatment for a returning patient (MEJ-13)', async () => {
+    await open(
+      fakePhysioAgenda({
+        appointments: [
+          fakePhysioAppointment(1, {
+            type: 'INITIAL_ASSESSMENT',
+            patientId: 77,
+            activeTreatmentId: 31,
+            treatmentInAssessment: true,
+          }),
+          fakePhysioAppointment(2, {
+            start: '09:00',
+            end: '09:45',
+            type: 'INITIAL_ASSESSMENT',
+            patientId: 78,
+            activeTreatmentId: null,
+          }),
+        ],
+      }),
+    );
+
+    const links = Array.from(element.querySelectorAll('a')).map((a) => [
+      clean(a),
+      a.getAttribute('href'),
+    ]);
+    expect(links).toContainEqual([
+      'assignment Completar valoración',
+      '/physio/patients/77/treatments/31/assessment',
+    ]);
+    expect(links).toContainEqual([
+      'note_add Nuevo tratamiento',
+      '/physio/patients/78/clinical-record',
+    ]);
+    expect(links.filter(([text]) => text?.includes('Registrar sesión'))).toEqual([]);
   });
 
   it('registers the session of an appointment and then links to it (MEJ-10)', async () => {
     await open(
       fakePhysioAgenda({
         appointments: [
-          fakePhysioAppointment(1, { patientId: 15, activeTreatmentId: 30, canRegisterSession: true }),
+          fakePhysioAppointment(1, {
+            patientId: 15,
+            activeTreatmentId: 30,
+            canRegisterSession: true,
+          }),
           fakePhysioAppointment(2, {
             start: '09:00',
             end: '09:45',
@@ -160,7 +222,10 @@ describe('MyAgenda (MEJ-07)', () => {
       'edit_note Registrar sesión',
       '/physio/patients/15/treatments/30/sessions/new?appointment=1&date=2026-11-30&time=08:00',
     ]);
-    expect(links).toContainEqual(['task_alt Ver sesión', '/physio/patients/16/treatments/31/timeline']);
+    expect(links).toContainEqual([
+      'task_alt Ver sesión',
+      '/physio/patients/16/treatments/31/timeline',
+    ]);
   });
 
   it('shows "Mi horario" as the second tab', async () => {
@@ -168,7 +233,7 @@ describe('MyAgenda (MEJ-07)', () => {
     const tabs = Array.from(element.querySelectorAll('[role="tab"]')).map((tab) => clean(tab));
     expect(tabs).toEqual(['Agenda', 'Mi horario']);
 
-    (element.querySelectorAll<HTMLElement>('[role="tab"]')[1]).click();
+    element.querySelectorAll<HTMLElement>('[role="tab"]')[1].click();
     fixture.detectChanges();
     backend.expectOne('/api/physio/schedule').flush({
       staffId: 4,

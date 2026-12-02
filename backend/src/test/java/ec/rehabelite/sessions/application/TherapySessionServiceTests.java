@@ -285,7 +285,8 @@ class TherapySessionServiceTests {
     }
 
     private static TreatmentSummary treatment(boolean active) {
-        return new TreatmentSummary(TREATMENT_ID, 15L, active, START, 7, 12, "M54.5", "Lumbago no especificado");
+        return new TreatmentSummary(TREATMENT_ID, 15L, active, START, 7, 12, "M54.5", "Lumbago no especificado",
+                false);
     }
 
     private static TherapySession session(int sequenceNumber, Long responsibleId, LocalDate date, int painScore,

@@ -39,25 +39,33 @@
     <section class="card" aria-labelledby="pain-title">
       <h2 id="pain-title"><mat-icon aria-hidden="true">monitor_heart</mat-icon> EVA</h2>
       <div class="pain">
+        @let initial = a.header.initialPainScore;
+        @let current = a.header.currentPainScore;
         <div>
           <span class="muted">Inicial</span>
-          <app-status-badge
-            [label]="a.header.initialPainScore + '/10'"
-            [tone]="painTone(a.header.initialPainScore)"
-          />
+          @if (initial !== null) {
+            <app-status-badge [label]="initial + '/10'" [tone]="painTone(initial)" />
+          } @else {
+            <app-status-badge label="Por definir" tone="neutral" />
+          }
         </div>
         <mat-icon aria-hidden="true">arrow_forward</mat-icon>
         <div>
           <span class="muted">Actual</span>
-          <app-status-badge
-            [label]="a.header.currentPainScore + '/10'"
-            [tone]="painTone(a.header.currentPainScore)"
-          />
+          @if (current !== null) {
+            <app-status-badge [label]="current + '/10'" [tone]="painTone(current)" />
+          } @else {
+            <app-status-badge label="Por definir" tone="neutral" />
+          }
         </div>
       </div>
       <p class="muted">
-        {{ a.reassessment.completedSessions }} de {{ a.header.plannedSessions }} sesiones
-        realizadas
+        @if (a.header.plannedSessions !== null) {
+          {{ a.reassessment.completedSessions }} de {{ a.header.plannedSessions }} sesiones
+          realizadas
+        } @else {
+          Sesiones estimadas por definir
+        }
         @if (a.header.responsibleName) {
           · Responsable: {{ a.header.responsibleName }}
         }
@@ -68,32 +76,52 @@
       </a>
     </section>
 
-    <section class="card" aria-labelledby="reassessment-title">
-      <h2 id="reassessment-title"><mat-icon aria-hidden="true">event_repeat</mat-icon> Reevaluación</h2>
-      @if (a.reassessment.due) {
-        <app-status-badge label="Reevaluación pendiente" tone="warning" />
-      }
-      <p class="muted">
-        Cada {{ a.reassessment.every }} sesiones realizadas;
-        {{ a.reassessment.sinceLastAssessment }} desde la última
-        valoración{{
-          a.reassessment.lastAssessedOn
-            ? ' del ' + (a.reassessment.lastAssessedOn | date: 'dd/MM/yyyy')
-            : ''
-        }}.
-      </p>
-      @if (a.reassessment.due) {
-        <a mat-flat-button [routerLink]="[base, 'reassessment']">
-          <mat-icon aria-hidden="true">compare_arrows</mat-icon>
-          Reevaluar ahora
+    @if (a.header.status === 'IN_ASSESSMENT') {
+      <!-- MEJ-13: what the treatment still needs to start -->
+      <section class="card" aria-labelledby="in-assessment-title">
+        <h2 id="in-assessment-title">
+          <mat-icon aria-hidden="true">pending_actions</mat-icon> En valoración
+        </h2>
+        <p class="muted">Para empezar el tratamiento falta:</p>
+        <ul class="missing">
+          @for (part of a.header.missingToStart; track part) {
+            <li>{{ missingLabels[part] }}</li>
+          }
+        </ul>
+        <a mat-flat-button [routerLink]="[base, 'assessment']">
+          <mat-icon aria-hidden="true">assignment</mat-icon>
+          Completar la valoración
         </a>
-      } @else {
-        <a mat-stroked-button [routerLink]="[base, 'reassessment']">
-          <mat-icon aria-hidden="true">compare_arrows</mat-icon>
-          Ver comparación
-        </a>
-      }
-    </section>
+      </section>
+    } @else {
+      <section class="card" aria-labelledby="reassessment-title">
+        <h2 id="reassessment-title">
+          <mat-icon aria-hidden="true">event_repeat</mat-icon> Reevaluación
+        </h2>
+        @if (a.reassessment.due) {
+          <app-status-badge label="Reevaluación pendiente" tone="warning" />
+        }
+        <p class="muted">
+          Cada {{ a.reassessment.every }} sesiones realizadas;
+          {{ a.reassessment.sinceLastAssessment }} desde la última valoración{{
+            a.reassessment.lastAssessedOn
+              ? ' del ' + (a.reassessment.lastAssessedOn | date: 'dd/MM/yyyy')
+              : ''
+          }}.
+        </p>
+        @if (a.reassessment.due) {
+          <a mat-flat-button [routerLink]="[base, 'reassessment']">
+            <mat-icon aria-hidden="true">compare_arrows</mat-icon>
+            Reevaluar ahora
+          </a>
+        } @else {
+          <a mat-stroked-button [routerLink]="[base, 'reassessment']">
+            <mat-icon aria-hidden="true">compare_arrows</mat-icon>
+            Ver comparación
+          </a>
+        }
+      </section>
+    }
 
     <section class="card goals" aria-labelledby="goals-title">
       <h2 id="goals-title"><mat-icon aria-hidden="true">flag</mat-icon> Objetivos SMART</h2>
@@ -110,7 +138,9 @@
           }
         </ul>
       } @else {
-        <p class="muted">Aún no hay objetivos: se definen en "Diagnóstico y plan" de la valoración.</p>
+        <p class="muted">
+          Aún no hay objetivos: se definen en "Diagnóstico y plan" de la valoración.
+        </p>
       }
       <a mat-stroked-button [routerLink]="[base, 'assessment']">
         <mat-icon aria-hidden="true">assignment</mat-icon>

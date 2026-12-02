@@ -118,7 +118,7 @@ class TreatmentProgressTests {
 
     private static TreatmentSummary treatment(int initialPainScore, int plannedSessions) {
         return new TreatmentSummary(TREATMENT_ID, 8L, true, START, initialPainScore, plannedSessions, "M54.5",
-                "Lumbago no especificado");
+                "Lumbago no especificado", false);
     }
 
     private static SessionSummary session(int sequenceNumber, int day, String status, int painScore) {

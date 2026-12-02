@@ -57,13 +57,13 @@ class ClinicalRecordController {
             + "existingClinicalRecordId indica cuál", content = @Content(
                     mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(responseCode = "422", description = "El diagnóstico no existe en el catálogo CIE-10",
-            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+    @ApiResponse(responseCode = "422", description = "El paciente no tiene un consentimiento vigente o está "
+            + "bloqueado", content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemDetail.class)))
     ResponseEntity<ClinicalRecordResponse> create(@PathVariable Long patientId,
             @Valid @RequestBody CreateClinicalRecordRequest request) {
         ClinicalRecord record = clinicalRecordService.create(patientId, request.toHistory(),
-                request.treatment().diagnosisCode(), request.treatment().toData());
+                request.treatment().toData());
         return ResponseEntity.created(URI.create("/api/clinical-records/" + record.getId()))
                 .body(mapper.toResponse(record));
     }
@@ -120,13 +120,12 @@ class ClinicalRecordController {
             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "404", description = "El historial clínico no existe", content = @Content(
             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(responseCode = "422", description = "Ya hay un tratamiento activo o el diagnóstico no existe en el "
-            + "catálogo", content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+    @ApiResponse(responseCode = "422", description = "Ya hay un tratamiento activo o en valoración, o el paciente "
+            + "no puede recibir atención", content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemDetail.class)))
     ResponseEntity<TreatmentResponse> openTreatment(@PathVariable Long clinicalRecordId,
             @Valid @RequestBody TreatmentRequest request) {
-        Treatment treatment = clinicalRecordService.openTreatment(clinicalRecordId, request.diagnosisCode(),
-                request.toData());
+        Treatment treatment = clinicalRecordService.openTreatment(clinicalRecordId, request.toData());
         return ResponseEntity.created(URI.create("/api/treatments/" + treatment.getId()))
                 .body(mapper.toResponse(treatment));
     }

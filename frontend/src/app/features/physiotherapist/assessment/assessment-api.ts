@@ -1,5 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
+import type { TreatmentStatus } from '../../../shared/clinical/treatment-labels';
+import type { Severity } from '../clinical-records/clinical-record-api';
 import { Observable, shareReplay } from 'rxjs';
 import { PainZone } from '../../../shared/body-chart/body-zones';
 import { BadgeTone } from '../../../shared/ui/status-badge';
@@ -134,20 +136,34 @@ export interface AssessmentHeader {
   age: number;
   treatmentId: number;
   clinicalRecordId: number;
-  status: string;
+  status: TreatmentStatus;
   active: boolean;
   startDate: string;
-  diagnosisCode: string;
-  diagnosisDescription: string;
-  severity: string;
+  /** MEJ-13: null until "Diagnóstico y plan" is saved. */
+  diagnosisCode: string | null;
+  diagnosisDescription: string | null;
+  severity: string | null;
   chiefComplaint: string;
-  initialPainScore: number;
-  /** The EVA of the last completed session, or the initial one. */
-  currentPainScore: number;
-  plannedSessions: number;
+  /** MEJ-13: the highest intensity of the initial pain map; null until it is recorded. */
+  initialPainScore: number | null;
+  /** The EVA of the last completed session, or the initial one; null without either. */
+  currentPainScore: number | null;
+  plannedSessions: number | null;
   responsibleName: string | null;
   alerts: AssessmentAlerts;
+  /** MEJ-13: what a treatment in assessment still needs to start (DIAGNOSIS, SEVERITY, PLAN, PAIN_MAP). */
+  missingToStart: MissingToStart[];
 }
+
+/** MEJ-13: a part of the assessment a treatment needs before it becomes active. */
+export type MissingToStart = 'DIAGNOSIS' | 'SEVERITY' | 'PLAN' | 'PAIN_MAP';
+
+export const MISSING_TO_START_LABELS: Record<MissingToStart, string> = {
+  DIAGNOSIS: 'el diagnóstico CIE-10',
+  SEVERITY: 'la severidad',
+  PLAN: 'el plan con las sesiones estimadas',
+  PAIN_MAP: 'el mapa del dolor inicial (da la EVA inicial)',
+};
 
 export interface Condition {
   kind: string;
@@ -246,14 +262,24 @@ export interface Examination {
   scales: ScaleScore[];
 }
 
+/**
+ * "Diagnóstico y plan". Since MEJ-13 it also carries the ICD-10 diagnosis and the severity of the treatment; the answer
+ * tells the status of the treatment after saving (ACTIVE once the assessment is complete).
+ */
 export interface Plan {
-  plannedSessions: number;
+  diagnosisCode: string | null;
+  /** Only in the answer. */
+  diagnosisDescription?: string | null;
+  severity: Severity | null;
+  plannedSessions: number | null;
   frequencyPerWeek: number | null;
   icfItems: string[];
   icfNote: string | null;
   interventions: string[];
   /** MEJ-10: reassess every N completed sessions; null uses the clinic's default. */
   reassessmentEvery?: number | null;
+  /** MEJ-13: only in the answer, the status of the treatment after saving. */
+  treatmentStatus?: TreatmentStatus;
 }
 
 export interface Goal {
@@ -364,7 +390,10 @@ export class AssessmentApi {
   }
 
   saveBackground(patientId: number, background: Background): Observable<Background> {
-    return this.http.put<Background>(`/api/patients/${patientId}/clinical-record/background`, background);
+    return this.http.put<Background>(
+      `/api/patients/${patientId}/clinical-record/background`,
+      background,
+    );
   }
 
   saveAnamnesis(treatmentId: number, anamnesis: Anamnesis): Observable<Anamnesis> {
@@ -376,12 +405,17 @@ export class AssessmentApi {
   }
 
   saveExamination(treatmentId: number, examination: Examination): Observable<Examination> {
-    return this.http.put<Examination>(`/api/treatments/${treatmentId}/initial-assessment`, examination);
+    return this.http.put<Examination>(
+      `/api/treatments/${treatmentId}/initial-assessment`,
+      examination,
+    );
   }
 
   /** MEJ-09: replaces the pain map of the initial assessment (an empty list: nothing hurts). */
   savePainMap(treatmentId: number, zones: PainZone[]): Observable<PainZone[]> {
-    return this.http.put<PainZone[]>(`/api/treatments/${treatmentId}/initial-assessment/pain-map`, { zones });
+    return this.http.put<PainZone[]>(`/api/treatments/${treatmentId}/initial-assessment/pain-map`, {
+      zones,
+    });
   }
 
   savePlan(treatmentId: number, plan: Plan): Observable<Plan> {
@@ -398,12 +432,17 @@ export class AssessmentApi {
 
   /** MEJ-10: the initial assessment and the reassessments, to compare them. */
   comparison(treatmentId: number): Observable<AssessmentComparison> {
-    return this.http.get<AssessmentComparison>(`/api/treatments/${treatmentId}/assessments/comparison`);
+    return this.http.get<AssessmentComparison>(
+      `/api/treatments/${treatmentId}/assessments/comparison`,
+    );
   }
 
   /** MEJ-10: records a reassessment and answers the comparison with it. */
   reassess(treatmentId: number, request: ReassessmentRequest): Observable<AssessmentComparison> {
-    return this.http.post<AssessmentComparison>(`/api/treatments/${treatmentId}/reassessments`, request);
+    return this.http.post<AssessmentComparison>(
+      `/api/treatments/${treatmentId}/reassessments`,
+      request,
+    );
   }
 
   recordProcedureConsent(
@@ -426,9 +465,9 @@ export class ClinicalCatalogApi {
 
   catalog(): Observable<ClinicalCatalog> {
     if (!this.cached) {
-      const request = this.http.get<ClinicalCatalog>('/api/clinical-catalogs').pipe(
-        shareReplay({ bufferSize: 1, refCount: false }),
-      );
+      const request = this.http
+        .get<ClinicalCatalog>('/api/clinical-catalogs')
+        .pipe(shareReplay({ bufferSize: 1, refCount: false }));
       this.cached = request;
       request.subscribe({ error: () => (this.cached = null) });
     }

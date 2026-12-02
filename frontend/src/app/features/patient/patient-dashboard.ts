@@ -10,7 +10,10 @@ import { MatSelectModule } from '@angular/material/select';
 import { catchError, filter, forkJoin, of, switchMap, tap } from 'rxjs';
 import { AuthService } from '../../core/auth/auth-service';
 import { problemDetailMessage } from '../../core/http/problem-detail';
-import { TREATMENT_STATUS_LABELS } from '../../shared/clinical/treatment-labels';
+import {
+  TREATMENT_STATUS_LABELS,
+  NO_DIAGNOSIS_LABEL,
+} from '../../shared/clinical/treatment-labels';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { HeroBanner } from '../../shared/ui/hero-banner';
 import { PainEvolutionCard } from './pain-evolution-card';
@@ -77,6 +80,7 @@ export class PatientDashboard {
   private readonly api = inject(PortalApi);
   private readonly destroyRef = inject(DestroyRef);
 
+  protected readonly noDiagnosis = NO_DIAGNOSIS_LABEL;
   protected readonly statusLabels = TREATMENT_STATUS_LABELS;
 
   /** Null until the list arrives. */
@@ -105,7 +109,10 @@ export class PatientDashboard {
     if (!treatment) {
       return WELCOME;
     }
-    const subject = `Tu tratamiento para ${treatment.diagnosis.description}`;
+    // MEJ-13: a treatment abandoned during its assessment has no diagnosis
+    const subject = treatment.diagnosis
+      ? `Tu tratamiento para ${treatment.diagnosis.description}`
+      : 'Tu tratamiento';
     switch (treatment.status) {
       case 'ACTIVE':
         return treatment.responsibleName
@@ -115,6 +122,9 @@ export class PatientDashboard {
         return `${subject} finalizó.`;
       case 'ABANDONED':
         return `${subject} figura como abandonado.`;
+      default:
+        // The portal never lists a treatment in assessment
+        return WELCOME;
     }
   });
 

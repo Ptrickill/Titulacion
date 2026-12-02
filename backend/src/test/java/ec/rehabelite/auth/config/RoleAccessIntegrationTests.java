@@ -93,6 +93,9 @@ class RoleAccessIntegrationTests extends AbstractIntegrationTest {
             new Area("/api/data-requests/erasures", "data-requests", null, OPERATIONS_DIRECTOR),
             // MEJ-07: the reception's agenda, "Mi agenda" of the physiotherapist and the patient's upcoming appointments
             new Area("/api/appointments/agenda", "appointments", null, ADMINISTRATOR),
+            // MEJ-13: the guided booking of the reception
+            new Area("/api/appointments/suggested-specialist", "appointments", null, ADMINISTRATOR),
+            new Area("/api/appointments/free-slots", "appointments", null, ADMINISTRATOR),
             // TEC-17: the notice before cancelling appointments (the reception asks for patients, the director for both)
             new Area("/api/appointments/cancellation-preview", "appointments", null, ADMINISTRATOR,
                     OPERATIONS_DIRECTOR),

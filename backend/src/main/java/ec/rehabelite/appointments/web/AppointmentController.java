@@ -2,12 +2,17 @@ package ec.rehabelite.appointments.web;
 
 import ec.rehabelite.appointments.application.AppointmentService;
 import ec.rehabelite.appointments.application.SystemCancellationService;
+import ec.rehabelite.appointments.AppointmentType;
 import ec.rehabelite.appointments.web.AppointmentRequests.BookAppointmentRequest;
+import ec.rehabelite.appointments.web.AppointmentRequests.BookSeriesRequest;
 import ec.rehabelite.appointments.web.AppointmentRequests.ChangeAppointmentStatusRequest;
 import ec.rehabelite.appointments.web.AppointmentRequests.RescheduleAppointmentRequest;
 import ec.rehabelite.appointments.web.AppointmentResponses.AgendaResponse;
 import ec.rehabelite.appointments.web.AppointmentResponses.AppointmentResponse;
 import ec.rehabelite.appointments.web.AppointmentResponses.CancellationPreviewResponse;
+import ec.rehabelite.appointments.web.AppointmentResponses.SeriesResponse;
+import ec.rehabelite.appointments.web.AppointmentResponses.SuggestedSpecialistResponse;
+import ec.rehabelite.appointments.web.AppointmentResponses.UpcomingFreeSlotsResponse;
 import ec.rehabelite.shared.config.AppProperties;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -16,12 +21,15 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -88,6 +96,58 @@ class AppointmentController {
             @RequestParam(required = false) Long staffId,
             @Parameter(description = "Paciente") @RequestParam(required = false) Long patientId) {
         return new CancellationPreviewResponse(systemCancellationService.preview(staffId, patientId));
+    }
+
+    @GetMapping("/suggested-specialist")
+    @Operation(summary = "Especialista sugerido",
+            description = "MEJ-13: el fisioterapeuta que el asistente \"Agendar cita\" preselecciona: en un "
+                    + "seguimiento, el responsable del tratamiento activo o en valoración del paciente; en una "
+                    + "evaluación inicial, el especialista asignado. Responde 200 sin cuerpo si no hay uno activo. "
+                    + "Solo el nombre: no se audita.")
+    @ApiResponse(responseCode = "200", description = "Fisioterapeuta sugerido, o sin cuerpo")
+    @ApiResponse(responseCode = "404", description = "El paciente no existe", content = @Content(
+            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
+    ResponseEntity<SuggestedSpecialistResponse> suggestedSpecialist(@RequestParam Long patientId,
+            @RequestParam AppointmentType type) {
+        return appointmentService.suggestedSpecialist(patientId, type)
+                .map(SuggestedSpecialistResponse::of)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.ok().build());
+    }
+
+    @GetMapping("/free-slots")
+    @Operation(summary = "Próximos espacios libres de un fisioterapeuta",
+            description = "MEJ-13: desde hoy (desde la hora actual de Quito) durante los días pedidos (14 por "
+                    + "defecto), con las reglas de la agenda. Solo recepción. No se audita.")
+    @ApiResponse(responseCode = "200", description = "Espacios libres por día y hora")
+    @ApiResponse(responseCode = "404", description = "El fisioterapeuta no existe", content = @Content(
+            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "422", description = "El fisioterapeuta no está activo", content = @Content(
+            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
+    UpcomingFreeSlotsResponse freeSlots(
+            @Parameter(description = "Registro del personal del fisioterapeuta") @RequestParam Long staffId,
+            @Parameter(description = "Días desde hoy, de 1 a 28") @RequestParam(defaultValue = "14") @Min(1) @Max(28)
+            int days) {
+        return UpcomingFreeSlotsResponse.of(appointmentService.freeSlots(staffId, days));
+    }
+
+    @PostMapping(path = "/series", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Agendar una serie de seguimientos",
+            description = "MEJ-13: una cita de seguimiento por cada una pedida, los días de la semana elegidos a la "
+                    + "hora indicada, desde el primer día. En una transacción se agendan las que cumplen las reglas de "
+                    + "una reserva y se devuelven las que chocan con su motivo, para resolverlas a mano. Cada cita "
+                    + "agendada queda auditada como CREATE Appointment.")
+    @ApiResponse(responseCode = "200", description = "Citas agendadas y las que chocan")
+    @ApiResponse(responseCode = "400", description = "Datos incompletos, un domingo o una serie que empieza en el "
+            + "pasado", content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "404", description = "El paciente o el fisioterapeuta no existe", content = @Content(
+            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "422", description = "Sin consentimiento o bloqueado, o fisioterapeuta inactivo",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                    schema = @Schema(implementation = ProblemDetail.class)))
+    SeriesResponse bookSeries(@Valid @RequestBody BookSeriesRequest request) {
+        return SeriesResponse.of(appointmentService.bookSeries(request.toCommand()));
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)

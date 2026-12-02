@@ -9,7 +9,7 @@ import { of } from 'rxjs';
 import { provideEcDates } from '../../../shared/forms/ec-date-adapter';
 import { Assessment } from './assessment-api';
 import { AssessmentPage } from './assessment-page';
-import { fakeAssessment, fakeCatalog } from './assessment-testing';
+import { fakeAssessment, fakeAssessmentInProgress, fakeCatalog } from './assessment-testing';
 import { BackgroundTab } from './background-tab';
 import { ExaminationTab } from './examination-tab';
 import { PlanTab } from './plan-tab';
@@ -20,7 +20,8 @@ describe('AssessmentPage (MEJ-08)', () => {
   let backend: HttpTestingController;
   let element: HTMLElement;
 
-  const clean = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
+  const clean = (node: Element | null | undefined) =>
+    node?.textContent?.replace(/\s+/g, ' ').trim();
   const button = (text: string) =>
     Array.from(element.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
       b.textContent?.includes(text),
@@ -58,7 +59,10 @@ describe('AssessmentPage (MEJ-08)', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
-          { path: 'physio/patients/:patientId/treatments/:treatmentId/assessment', component: AssessmentPage },
+          {
+            path: 'physio/patients/:patientId/treatments/:treatmentId/assessment',
+            component: AssessmentPage,
+          },
         ]),
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -68,12 +72,22 @@ describe('AssessmentPage (MEJ-08)', () => {
     backend = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => backend.verify());
+  afterEach(() => {
+    // MEJ-13: the ICD-10 picker of "Diagnóstico y plan" searches the catalog
+    backend.match((r) => r.url === '/api/icd10-diagnoses').forEach((r) => r.flush([]));
+    backend.verify();
+  });
 
   it('tells when the reassessment is due and opens it (MEJ-10)', async () => {
     await open(
       fakeAssessment({
-        reassessment: { every: 6, completedSessions: 6, sinceLastAssessment: 6, lastAssessedOn: null, due: true },
+        reassessment: {
+          every: 6,
+          completedSessions: 6,
+          sinceLastAssessment: 6,
+          lastAssessedOn: null,
+          due: true,
+        },
       }),
     );
 
@@ -128,15 +142,17 @@ describe('AssessmentPage (MEJ-08)', () => {
   });
 
   it('is read-only and says why when the treatment cannot be edited', async () => {
-    await open(fakeAssessment({ editBlocked: 'Solo se edita la valoración de un tratamiento activo.' }));
+    await open(
+      fakeAssessment({ editBlocked: 'Solo se edita la valoración de un tratamiento activo.' }),
+    );
 
     expect(clean(element.querySelector('.blocked'))).toContain(
       'Valoración de solo lectura: Solo se edita la valoración de un tratamiento activo.',
     );
     expect(button('Guardar anamnesis')).toBeUndefined();
-    expect(element.querySelector<HTMLInputElement>('[formcontrolname="chiefComplaint"]')?.disabled).toBe(
-      true,
-    );
+    expect(
+      element.querySelector<HTMLInputElement>('[formcontrolname="chiefComplaint"]')?.disabled,
+    ).toBe(true);
   });
 
   it('saves the anamnesis with its chips and updates the header', async () => {
@@ -203,7 +219,9 @@ describe('AssessmentPage (MEJ-08)', () => {
     button('Guardar banderas')!.click();
 
     const request = backend.expectOne('/api/treatments/30/flags');
-    expect(request.request.body).toEqual({ flags: [{ flag: 'SADDLE_ANESTHESIA', positive: true }] });
+    expect(request.request.body).toEqual({
+      flags: [{ flag: 'SADDLE_ANESTHESIA', positive: true }],
+    });
     request.flush([{ flag: 'SADDLE_ANESTHESIA', group: 'RED', positive: true }]);
     await settle();
 
@@ -216,7 +234,11 @@ describe('AssessmentPage (MEJ-08)', () => {
     await open();
     await openTab('Antecedentes');
     const background = tabInstance(BackgroundTab);
-    background['form'].patchValue({ hasAllergies: true, allergyDetails: 'Penicilina', pacemaker: true });
+    background['form'].patchValue({
+      hasAllergies: true,
+      allergyDetails: 'Penicilina',
+      pacemaker: true,
+    });
     background['form'].markAsDirty();
     background['addSurgery']();
     background['surgeries'].at(0).patchValue({ description: 'Artroscopia de rodilla', year: 2019 });
@@ -264,7 +286,9 @@ describe('AssessmentPage (MEJ-08)', () => {
     examination['rom'].at(1).patchValue({ side: 'LEFT', activeDegrees: -10 });
     await settle();
 
-    const rows = Array.from(element.querySelectorAll('app-examination-tab [formarrayname="rom"] li'));
+    const rows = Array.from(
+      element.querySelectorAll('app-examination-tab [formarrayname="rom"] li'),
+    );
     expect(clean(rows[0])).toContain('Hombro · Flexión Normal 180°');
     expect(clean(rows[0])).toContain('83 %');
     expect(clean(rows[1])).toContain('Déficit de 10°');
@@ -332,9 +356,7 @@ describe('AssessmentPage (MEJ-08)', () => {
     );
     button('Registrar consentimiento')!.click();
     const consent = backend.expectOne('/api/treatments/30/procedure-consents');
-    expect(consent.request.body).toEqual(
-      expect.objectContaining({ intervention: 'DRY_NEEDLING' }),
-    );
+    expect(consent.request.body).toEqual(expect.objectContaining({ intervention: 'DRY_NEEDLING' }));
     consent.flush({
       id: 5,
       intervention: 'DRY_NEEDLING',
@@ -372,6 +394,8 @@ describe('AssessmentPage (MEJ-08)', () => {
     button('Guardar diagnóstico y plan')!.click();
     const request = backend.expectOne('/api/treatments/30/plan');
     expect(request.request.body).toEqual({
+      diagnosisCode: 'M54.5',
+      severity: 'MODERATE',
       plannedSessions: 12,
       frequencyPerWeek: 2,
       icfItems: ['b280'],
@@ -381,5 +405,61 @@ describe('AssessmentPage (MEJ-08)', () => {
     });
     request.flush(request.request.body);
     await settle();
+  });
+
+  it('shows what a treatment in assessment needs and hides the reassessment (MEJ-13)', async () => {
+    await open(fakeAssessmentInProgress());
+
+    const notice = element.querySelector('.in-assessment')!;
+    expect(notice.textContent).toContain('En valoración.');
+    expect(notice.textContent).toContain(
+      'el diagnóstico CIE-10, la severidad, el plan con las sesiones estimadas y el mapa del dolor inicial (da la EVA inicial)',
+    );
+    expect(element.querySelector('.reassessment')).toBeNull();
+    const header = element.querySelector('app-assessment-header')!.textContent!;
+    expect(header).toContain('Diagnóstico por definir');
+    expect(header).toContain('Por definir');
+    expect(header).toContain('En valoración');
+  });
+
+  it('chooses the ICD-10 diagnosis and the severity in the plan, and reads the page again once active (MEJ-13)', async () => {
+    await open(fakeAssessmentInProgress());
+    await openTab('Diagnóstico y plan');
+    const plan = tabInstance(PlanTab);
+    plan['form'].patchValue({
+      diagnosis: { code: 'M54.5', description: 'Lumbago no especificado' },
+      severity: 'SEVERE',
+      plannedSessions: 10,
+    });
+    await settle();
+
+    button('Guardar diagnóstico y plan')!.click();
+    const request = backend.expectOne('/api/treatments/30/plan');
+    expect(request.request.body).toEqual(
+      expect.objectContaining({ diagnosisCode: 'M54.5', severity: 'SEVERE', plannedSessions: 10 }),
+    );
+    request.flush({ ...request.request.body, treatmentStatus: 'ACTIVE' });
+
+    // Completed: the page is read again with its new status (answered before waiting for stability)
+    harness.detectChanges();
+    TestBed.tick();
+    backend.expectOne('/api/treatments/30/assessment').flush(fakeAssessment());
+    backend.match('/api/clinical-catalogs').forEach((r) => r.flush(fakeCatalog()));
+    await settle();
+    expect(element.querySelector('.in-assessment')).toBeNull();
+    expect(element.querySelector('.reassessment')).not.toBeNull();
+  });
+
+  it('does not save the plan without the diagnosis and the severity (MEJ-13)', async () => {
+    await open(fakeAssessmentInProgress());
+    await openTab('Diagnóstico y plan');
+    tabInstance(PlanTab)['form'].patchValue({ plannedSessions: 10 });
+    await settle();
+
+    button('Guardar diagnóstico y plan')!.click();
+    await settle();
+
+    backend.expectNone('/api/treatments/30/plan');
+    expect(element.textContent).toContain('Elija el diagnóstico CIE-10 y la severidad.');
   });
 });

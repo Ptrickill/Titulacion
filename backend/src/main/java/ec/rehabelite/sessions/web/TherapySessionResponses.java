@@ -69,11 +69,15 @@ final class TherapySessionResponses {
             Long patientId,
             @Schema(description = "Si el tratamiento está activo (solo entonces se registran sesiones)") boolean active,
             @Schema(description = "Fecha de inicio: la de la evaluación inicial") LocalDate startDate,
-            @Schema(description = "EVA de la evaluación inicial, 0 a 10") int initialPainScore,
-            @Schema(description = "Sesiones del plan terapéutico") int plannedSessions,
+            @Schema(description = "EVA de la evaluación inicial, 0 a 10; MEJ-13: null mientras está en valoración",
+                    nullable = true) Integer initialPainScore,
+            @Schema(description = "Sesiones del plan terapéutico; MEJ-13: null mientras está en valoración",
+                    nullable = true) Integer plannedSessions,
             @Schema(description = "Sesiones COMPLETED de todo el tratamiento, sin importar el filtro")
             long completedSessions,
-            DiagnosisResponse diagnosis) {
+            @Schema(nullable = true, description = "MEJ-13: null mientras está en valoración")
+            DiagnosisResponse diagnosis,
+            @Schema(description = "MEJ-13: el tratamiento está en valoración") boolean inAssessment) {
     }
 
     @Schema(description = "Punto de la curva de EVA")

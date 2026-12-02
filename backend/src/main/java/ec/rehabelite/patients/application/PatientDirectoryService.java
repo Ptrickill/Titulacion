@@ -58,6 +58,12 @@ class PatientDirectoryService implements PatientDirectory {
 
     @Override
     @Transactional(readOnly = true)
+    public Page<PatientCard> searchAmong(String query, Collection<Long> patientIds, Pageable pageable) {
+        return patientRepository.searchAmong(query, patientIds, pageable).map(PatientDirectoryService::toCard);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<Long, String> fullNames(Collection<Long> patientIds) {
         if (patientIds.isEmpty()) {
             return Map.of();

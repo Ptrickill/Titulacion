@@ -234,8 +234,10 @@ class PatientConsentIntegrationTests extends AbstractIntegrationTest {
     }
 
     private ResultActions createRecord(Long patientId) throws Exception {
-        return perform(physio, post("/api/patients/{id}/clinical-record", patientId)
+        ResultActions result = perform(physio, post("/api/patients/{id}/clinical-record", patientId)
                 .contentType(MediaType.APPLICATION_JSON).content(TestClinicalRecords.record("No fuma")));
+        TestClinicalRecords.assessAsBefore(jdbc, patientId, TestClinicalRecords.TREATMENT);
+        return result;
     }
 
     private ResultActions perform(User user, MockHttpServletRequestBuilder request) throws Exception {

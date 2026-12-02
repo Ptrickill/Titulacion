@@ -37,6 +37,11 @@ export interface PersonSummary {
   lastLoginAt: string | null;
   /** MEJ-06: a patient blocked by an accepted erasure request (its contact data was cleared). */
   blocked: boolean;
+  /**
+   * MEJ-13: the specialist of a patient (the responsible of its open treatment or, without one, the physiotherapist of
+   * its initial assessment); only the name. Null without one, and for the staff.
+   */
+  specialistName?: string | null;
 }
 
 /** A registered person that already has the national ID or the email looked up. */

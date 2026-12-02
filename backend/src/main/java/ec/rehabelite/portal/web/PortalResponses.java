@@ -18,13 +18,15 @@ final class PortalResponses {
     @Schema(description = "Tratamiento del paciente autenticado")
     record PortalTreatmentResponse(
             Long id,
-            DiagnosisResponse diagnosis,
+            @Schema(nullable = true, description = "MEJ-13: null en un tratamiento abandonado durante su valoración "
+                    + "(\"Sin diagnóstico (valoración no completada)\")") DiagnosisResponse diagnosis,
             @Schema(allowableValues = {"ACTIVE", "COMPLETED", "ABANDONED"}) String status,
             @Schema(description = "Si el tratamiento está activo") boolean active,
             @Schema(description = "Fecha de inicio: la de la evaluación inicial") LocalDate startDate,
             @Schema(description = "Nombre del fisioterapeuta responsable vigente; null si no tiene")
             String responsibleName,
-            @Schema(description = "Sesiones del plan terapéutico") int plannedSessions,
+            @Schema(description = "Sesiones del plan terapéutico; null sin plan (MEJ-13)", nullable = true)
+            Integer plannedSessions,
             @Schema(description = "Sesiones realizadas (COMPLETED)") long completedSessions) {
     }
 
@@ -98,11 +100,14 @@ final class PortalResponses {
             Long treatmentId,
             @Schema(description = "Sesiones realizadas (COMPLETED); las reprogramadas y las inasistencias no cuentan")
             int completedSessions,
-            @Schema(description = "Sesiones del plan terapéutico") int plannedSessions,
+            @Schema(description = "Sesiones del plan terapéutico; null sin plan (MEJ-13)", nullable = true)
+            Integer plannedSessions,
             @Schema(description = "Realizadas sobre planificadas, redondeado hacia abajo y con tope de 100",
                     minimum = "0", maximum = "100")
             int percentage,
-            @Schema(description = "EVA de la evaluación inicial, 0 a 10") int initialPainScore,
+            @Schema(description = "EVA de la evaluación inicial, 0 a 10; null en un tratamiento abandonado durante "
+                    + "su valoración (MEJ-13), y entonces la curva no tiene el punto inicial", nullable = true)
+            Integer initialPainScore,
             @Schema(description = "EVA de la última sesión realizada; null si aún no hay ninguna")
             Integer lastPainScore,
             @Schema(description = "EVA inicial menos la última, en puntos: positiva si el dolor bajó, negativa si "

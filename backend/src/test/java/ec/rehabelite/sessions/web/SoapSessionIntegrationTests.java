@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import ec.rehabelite.AbstractIntegrationTest;
+import ec.rehabelite.TestClinicalRecords;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestStaff;
 import ec.rehabelite.auth.Role;
@@ -91,6 +92,7 @@ class SoapSessionIntegrationTests extends AbstractIntegrationTest {
         jdbc.update("UPDATE patients SET portal_user_id = ? WHERE id = ?", patientAccount.getId(), patientId);
         perform(physio, post("/api/patients/{id}/clinical-record", patientId).contentType(MediaType.APPLICATION_JSON)
                 .content(RECORD)).andExpect(status().isCreated());
+        TestClinicalRecords.assessAsBefore(jdbc, patientId, RECORD);
         treatmentId = jdbc.queryForObject("""
                 SELECT t.id FROM treatments t JOIN clinical_records r ON r.id = t.clinical_record_id
                 WHERE r.patient_id = ?""", Long.class, patientId);
