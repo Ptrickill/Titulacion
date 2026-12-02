@@ -61,7 +61,7 @@ class PatientRegistrationIntegrationTests extends AbstractIntegrationTest {
     void setUp() {
         admin = createUser(Role.ADMINISTRATOR);
         adminToken = tokenOf(admin);
-        nationalId = TestPatients.randomNationalId();
+        nationalId = TestPatients.uniqueNationalId();
     }
 
     @Test

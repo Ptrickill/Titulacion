@@ -73,7 +73,7 @@ class StaffRegistrationIntegrationTests extends AbstractIntegrationTest {
     @Test
     void registersTheStaffMemberAndItsAccountInOneOperationAndEmailsTheInvitation() throws Exception {
         String email = uniqueEmail("fisio");
-        String nationalId = TestPatients.randomNationalId();
+        String nationalId = TestPatients.uniqueNationalId();
 
         String body = TestStaff.register(mockMvc, directorToken,
                         TestStaff.json("PHYSIOTHERAPIST", nationalId, "  LUCÍA   fernanda ", "mora  DE LA paz",
@@ -119,7 +119,7 @@ class StaffRegistrationIntegrationTests extends AbstractIntegrationTest {
     @Test
     void aMailFailureAnswers503AndCreatesNeitherTheRecordNorTheAccount() throws Exception {
         String email = uniqueEmail("sin-correo");
-        String nationalId = TestPatients.randomNationalId();
+        String nationalId = TestPatients.uniqueNationalId();
         mailSender.failFor(email);
         try {
             TestStaff.register(mockMvc, directorToken, TestStaff.json("OPERATIONS_DIRECTOR", nationalId, "Sin", "Correo",
@@ -138,7 +138,7 @@ class StaffRegistrationIntegrationTests extends AbstractIntegrationTest {
 
     @Test
     void thePatientRoleAndInvalidDataAreRejected() throws Exception {
-        TestStaff.register(mockMvc, directorToken, TestStaff.json("PATIENT", TestPatients.randomNationalId(), "Rosa",
+        TestStaff.register(mockMvc, directorToken, TestStaff.json("PATIENT", TestPatients.uniqueNationalId(), "Rosa",
                         "Ortiz", uniqueEmail("paciente")))
                 .andExpect(status().isBadRequest());
 
@@ -156,7 +156,7 @@ class StaffRegistrationIntegrationTests extends AbstractIntegrationTest {
     @Test
     void editingTheNamesRenamesTheAccountAndTheSameDataChangesNothing() throws Exception {
         String email = uniqueEmail("renombre");
-        String nationalId = TestPatients.randomNationalId();
+        String nationalId = TestPatients.uniqueNationalId();
         Long staffId = register(nationalId, "Ana", "Paz", email);
         Long userId = userIdOf(staffId);
 
@@ -177,10 +177,10 @@ class StaffRegistrationIntegrationTests extends AbstractIntegrationTest {
     @Test
     void theRegisteredNationalIdNeverChanges() throws Exception {
         String email = uniqueEmail("cedula");
-        String nationalId = TestPatients.randomNationalId();
+        String nationalId = TestPatients.uniqueNationalId();
         Long staffId = register(nationalId, "Ana", "Paz", email);
 
-        update(staffId, TestStaff.json("PHYSIOTHERAPIST", TestPatients.randomNationalId(), "Ana", "Paz", email))
+        update(staffId, TestStaff.json("PHYSIOTHERAPIST", TestPatients.uniqueNationalId(), "Ana", "Paz", email))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value("La cédula registrada no se puede modificar."));
     }
@@ -210,7 +210,7 @@ class StaffRegistrationIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.errors[*].field").value(hasItem("nationalId")))
                 .andExpect(jsonPath("$.errors[*].field").value(hasItem("address")));
 
-        String nationalId = TestPatients.randomNationalId();
+        String nationalId = TestPatients.uniqueNationalId();
         update(staffId, TestStaff.json("OPERATIONS_DIRECTOR", nationalId, "Paula", "Herrera Vásconez", email))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nationalId").value(nationalId))
@@ -247,7 +247,7 @@ class StaffRegistrationIntegrationTests extends AbstractIntegrationTest {
                             .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenService.issue(other, Instant.now())
                                     .token())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(TestStaff.json("PHYSIOTHERAPIST", TestPatients.randomNationalId(), "A", "B",
+                            .content(TestStaff.json("PHYSIOTHERAPIST", TestPatients.uniqueNationalId(), "A", "B",
                                     uniqueEmail("x"))))
                     .andExpect(status().isForbidden());
         }

@@ -70,7 +70,7 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
         User reception = createUser(Role.ADMINISTRATOR);
         User physio = createUser(Role.PHYSIOTHERAPIST);
         User director = createUser(Role.OPERATIONS_DIRECTOR);
-        String nationalId = TestPatients.randomNationalId();
+        String nationalId = TestPatients.uniqueNationalId();
         String email = "zoraida.privacidad-" + UUID.randomUUID() + "@correo.ec";
         String newEmail = "zoraida.nueva-" + UUID.randomUUID() + "@correo.ec";
 

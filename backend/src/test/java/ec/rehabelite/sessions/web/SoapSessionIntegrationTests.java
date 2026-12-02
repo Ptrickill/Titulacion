@@ -13,6 +13,7 @@ import ec.rehabelite.AbstractIntegrationTest;
 import ec.rehabelite.TestClinicalRecords;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestStaff;
+import ec.rehabelite.TestUnique;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
@@ -84,7 +85,7 @@ class SoapSessionIntegrationTests extends AbstractIntegrationTest {
     void setUp() throws Exception {
         today = ClinicCalendar.today(Clock.systemUTC());
         pastDay = weekday(today.minusDays(3), -1);
-        String suffix = UUID.randomUUID().toString().substring(0, 6);
+        String suffix = TestUnique.letters(8);
         physio = createUser(Role.PHYSIOTHERAPIST, "Fisio Soap");
         patientAccount = createUser(Role.PATIENT, "Paciente Soap");
         staffId = TestStaff.insertRecord(jdbc, physio.getId(), "Ana", "Soap " + suffix);

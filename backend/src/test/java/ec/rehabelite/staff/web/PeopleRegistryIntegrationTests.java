@@ -13,6 +13,7 @@ import ec.rehabelite.AbstractIntegrationTest;
 import ec.rehabelite.RecordingMailSender;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestStaff;
+import ec.rehabelite.TestUnique;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
@@ -20,7 +21,6 @@ import ec.rehabelite.auth.domain.UserRepository;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
@@ -242,7 +242,7 @@ class PeopleRegistryIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(status().isForbidden());
         // Both registration forms look up national IDs and emails
         for (String token : new String[] {receptionToken, directorToken}) {
-            mockMvc.perform(get("/api/people/matches").param("nationalId", TestPatients.randomNationalId())
+            mockMvc.perform(get("/api/people/matches").param("nationalId", TestPatients.uniqueNationalId())
                             .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                     .andExpect(status().isOk());
         }
@@ -266,7 +266,7 @@ class PeopleRegistryIntegrationTests extends AbstractIntegrationTest {
     /** Registers a staff member whose last name has the word of the test, and returns its account. */
     private Long registerStaff(String role, String surname) throws Exception {
         String body = TestStaff.register(mockMvc, directorToken, TestStaff.json(role,
-                        TestPatients.randomNationalId(), "Persona", surname + " " + word,
+                        TestPatients.uniqueNationalId(), "Persona", surname + " " + word,
                         uniqueEmail(surname.toLowerCase())))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
@@ -301,11 +301,7 @@ class PeopleRegistryIntegrationTests extends AbstractIntegrationTest {
     }
 
     private static String randomWord() {
-        StringBuilder word = new StringBuilder("q");
-        for (int i = 0; i < 10; i++) {
-            word.append((char) ('a' + ThreadLocalRandom.current().nextInt(26)));
-        }
-        return word.toString();
+        return "q" + TestUnique.letters(10);
     }
 
     private static String uniqueEmail(String prefix) {

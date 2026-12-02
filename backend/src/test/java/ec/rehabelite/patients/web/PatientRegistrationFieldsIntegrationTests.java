@@ -60,7 +60,7 @@ class PatientRegistrationFieldsIntegrationTests extends AbstractIntegrationTest 
 
     @Test
     void registersTheStructuredAddressAndShowsItComposedWithTheCatalogNames() throws Exception {
-        String nationalId = TestPatients.randomNationalId();
+        String nationalId = TestPatients.uniqueNationalId();
 
         register(body(nationalId, Map.of("firstName", "  juan   CARLOS ", "lastName", "PÉREZ de la torre",
                 "hasHealthInsurance", "false", "phone", "022345678")))
@@ -96,21 +96,21 @@ class PatientRegistrationFieldsIntegrationTests extends AbstractIntegrationTest 
 
     @Test
     void theNumberIsOptionalButEveryOtherPartOfTheAddressIsRequired() throws Exception {
-        register(body(TestPatients.randomNationalId(), Map.of("address", """
+        register(body(TestPatients.uniqueNationalId(), Map.of("address", """
                 {"provinceCode":"09","cantonCode":"0901","parishCode":"090112","mainStreet":"Av. 9 de Octubre",\
                 "crossStreet":"Boyacá","reference":"Junto al banco"}""")))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.address.formatted").value(
                         "Av. 9 de Octubre y Boyacá, Tarqui, Guayaquil, Guayas. Referencia: Junto al banco"));
 
-        register(body(TestPatients.randomNationalId(), Map.of("address", """
+        register(body(TestPatients.uniqueNationalId(), Map.of("address", """
                 {"provinceCode":"17","cantonCode":"1701","parishCode":"170156","mainStreet":" ",\
                 "crossStreet":"","reference":""}""")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[*].field").value(hasItem("address.mainStreet")))
                 .andExpect(jsonPath("$.errors[*].field").value(hasItem("address.crossStreet")))
                 .andExpect(jsonPath("$.errors[*].field").value(hasItem("address.reference")));
-        register(body(TestPatients.randomNationalId(), Map.of("address", "null")))
+        register(body(TestPatients.uniqueNationalId(), Map.of("address", "null")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("address"));
     }
@@ -128,7 +128,7 @@ class PatientRegistrationFieldsIntegrationTests extends AbstractIntegrationTest 
             """
             {"provinceCode":"17","cantonCode":"1701","parishCode":"170199","mainStreet":"A","crossStreet":"B",\
             "reference":"C"}"""}) {
-            register(body(TestPatients.randomNationalId(), Map.of("address", address)))
+            register(body(TestPatients.uniqueNationalId(), Map.of("address", address)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errors[0].field").value("address.parishCode"))
                     .andExpect(jsonPath("$.errors[0].message")
@@ -139,11 +139,11 @@ class PatientRegistrationFieldsIntegrationTests extends AbstractIntegrationTest 
     @Test
     void thePhoneMustBeAMobileOrALandlineWithItsProvinceCode() throws Exception {
         for (String phone : new String[] {"0991234567", "022345678", "072345678"}) {
-            register(body(TestPatients.randomNationalId(), Map.of("phone", phone))).andExpect(status().isCreated());
+            register(body(TestPatients.uniqueNationalId(), Map.of("phone", phone))).andExpect(status().isCreated());
         }
         for (String phone : new String[] {"+593 98 765 4321", "099123456", "09912345678", "012345678", "082345678",
             "0991 234 567", "1991234567"}) {
-            register(body(TestPatients.randomNationalId(), Map.of("phone", phone)))
+            register(body(TestPatients.uniqueNationalId(), Map.of("phone", phone)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errors[0].field").value("phone"))
                     .andExpect(jsonPath("$.errors[0].message").value(PHONE_MESSAGE));
@@ -152,7 +152,7 @@ class PatientRegistrationFieldsIntegrationTests extends AbstractIntegrationTest 
 
     @Test
     void aPatientRegisteredBeforeTheStructuredAddressHasDataToComplete() throws Exception {
-        String nationalId = TestPatients.randomNationalId();
+        String nationalId = TestPatients.uniqueNationalId();
         Long patientId = jdbc.queryForObject("""
                 INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex,
                                       phone, email, address_reference, occupation, education_level,

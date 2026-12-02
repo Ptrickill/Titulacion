@@ -74,7 +74,7 @@ public final class TestStaff {
     public static Long registerAccount(MockMvc mockMvc, String directorToken, String role, String email)
             throws Exception {
         String body = register(mockMvc, directorToken,
-                json(role, TestPatients.randomNationalId(), "Cuenta", "Nueva Prueba", email))
+                json(role, TestPatients.uniqueNationalId(), "Cuenta", "Nueva Prueba", email))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return ((Number) JsonPath.read(body, "$.account.userId")).longValue();

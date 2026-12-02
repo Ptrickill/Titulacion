@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import ec.rehabelite.AbstractIntegrationTest;
 import ec.rehabelite.TestStaff;
 import ec.rehabelite.TestTreatments;
+import ec.rehabelite.TestUnique;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
@@ -130,7 +131,7 @@ class OperationsPerformanceIntegrationTests extends AbstractIntegrationTest {
 
     /** An active physiotherapist with a staff record, Tuesday 08:00-12:00 and the given ACTIVE treatments. */
     private User physiotherapistWithTreatments(int treatments) {
-        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String suffix = TestUnique.letters(8);
         User physio = createUser(Role.PHYSIOTHERAPIST, "Fisio " + suffix);
         Long staffId = TestStaff.insertRecord(jdbc, physio.getId(), "Fisio", "Rendimiento " + suffix);
         TestStaff.insertSlots(jdbc, staffId, "2 08:00 12:00", "4 14:00 18:00");

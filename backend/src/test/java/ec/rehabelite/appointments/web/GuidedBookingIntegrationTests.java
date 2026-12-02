@@ -14,6 +14,7 @@ import ec.rehabelite.AbstractIntegrationTest;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestStaff;
 import ec.rehabelite.TestTreatments;
+import ec.rehabelite.TestUnique;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
@@ -66,7 +67,7 @@ class GuidedBookingIntegrationTests extends AbstractIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String suffix = TestUnique.letters(8);
         reception = createUser(Role.ADMINISTRATOR, "Recepción Guía");
         physio = createUser(Role.PHYSIOTHERAPIST, "Ana Guía " + suffix);
         staff = TestStaff.insertRecord(jdbc, physio.getId(), "Ana", "Guía " + suffix);

@@ -14,6 +14,7 @@ import com.jayway.jsonpath.JsonPath;
 import ec.rehabelite.AbstractIntegrationTest;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestStaff;
+import ec.rehabelite.TestUnique;
 import ec.rehabelite.appointments.RecordingAppointmentLifecycle;
 import ec.rehabelite.appointments.RescheduledAppointment;
 import ec.rehabelite.auth.Role;
@@ -84,7 +85,7 @@ class OrphanAppointmentsIntegrationTests extends AbstractIntegrationTest {
         director = createUser(Role.OPERATIONS_DIRECTOR, "Dirección Huérfanas");
         physio = createUser(Role.PHYSIOTHERAPIST, "Ana Huérfanas");
         User otherPhysio = createUser(Role.PHYSIOTHERAPIST, "Bruno Huérfanas");
-        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String suffix = TestUnique.letters(8);
         staff = TestStaff.insertRecord(jdbc, physio.getId(), "Ana", "Huérfanas " + suffix);
         otherStaff = TestStaff.insertRecord(jdbc, otherPhysio.getId(), "Bruno", "Huérfanas " + suffix);
         TestStaff.insertSlots(jdbc, staff, "1 08:00 12:00", "3 08:00 12:00");
@@ -240,7 +241,7 @@ class OrphanAppointmentsIntegrationTests extends AbstractIntegrationTest {
         for (int round = 0; round < 4; round++) {
             User target = createUser(Role.PHYSIOTHERAPIST, "Carrera " + round);
             Long targetStaff = TestStaff.insertRecord(jdbc, target.getId(), "Carrera",
-                    "Fisioterapeuta " + UUID.randomUUID().toString().substring(0, 8));
+                    "Fisioterapeuta " + TestUnique.letters(8));
             TestStaff.insertSlots(jdbc, targetStaff, "1 08:00 12:00");
             Long patient = TestPatients.insert(jdbc, "Carrera", "Paciente " + round);
 

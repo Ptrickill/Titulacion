@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import ec.rehabelite.AbstractIntegrationTest;
 import ec.rehabelite.TestClinicalRecords;
 import ec.rehabelite.TestPatients;
+import ec.rehabelite.TestUnique;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
@@ -20,7 +21,6 @@ import ec.rehabelite.auth.domain.UserRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,8 +57,7 @@ class PhysioPatientsIntegrationTests extends AbstractIntegrationTest {
     @BeforeEach
     void setUp() {
         physioToken = tokenOf(Role.PHYSIOTHERAPIST);
-        tag = "Zq" + ThreadLocalRandom.current().ints(8, 'a', 'z' + 1)
-                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append);
+        tag = "Zq" + TestUnique.letters(8);
     }
 
     @Test

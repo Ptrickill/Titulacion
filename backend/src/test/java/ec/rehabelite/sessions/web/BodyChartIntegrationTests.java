@@ -13,6 +13,7 @@ import ec.rehabelite.AbstractIntegrationTest;
 import ec.rehabelite.TestClinicalRecords;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestSessions;
+import ec.rehabelite.TestUnique;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
@@ -85,7 +86,7 @@ class BodyChartIntegrationTests extends AbstractIntegrationTest {
         today = ClinicCalendar.today(Clock.systemUTC());
         physio = createUser(Role.PHYSIOTHERAPIST, "Fisio Mapa");
         patientAccount = createUser(Role.PATIENT, "Paciente Mapa");
-        patientId = TestPatients.insert(jdbc, "Rosa", "Mapa " + UUID.randomUUID().toString().substring(0, 6));
+        patientId = TestPatients.insert(jdbc, "Rosa", "Mapa " + TestUnique.letters(8));
         jdbc.update("UPDATE patients SET portal_user_id = ? WHERE id = ?", patientAccount.getId(), patientId);
         perform(physio, post("/api/patients/{id}/clinical-record", patientId).contentType(MediaType.APPLICATION_JSON)
                 .content(RECORD)).andExpect(status().isCreated());
@@ -287,7 +288,7 @@ class BodyChartIntegrationTests extends AbstractIntegrationTest {
 
         // The treatment of another patient: 403, audited
         User other = createUser(Role.PATIENT, "Otra Paciente");
-        Long otherPatient = TestPatients.insert(jdbc, "Ana", "Otra " + UUID.randomUUID().toString().substring(0, 6));
+        Long otherPatient = TestPatients.insert(jdbc, "Ana", "Otra " + TestUnique.letters(8));
         jdbc.update("UPDATE patients SET portal_user_id = ? WHERE id = ?", other.getId(), otherPatient);
         perform(other, get("/api/portal/treatments/{id}/body-chart", treatmentId))
                 .andExpect(status().isForbidden())

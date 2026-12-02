@@ -95,7 +95,7 @@ class PatientUpdateIntegrationTests extends AbstractIntegrationTest {
 
     @Test
     void nationalIdAndMedicalRecordNumberCannotBeChanged() throws Exception {
-        String otherNationalId = TestPatients.randomNationalId();
+        String otherNationalId = TestPatients.uniqueNationalId();
 
         update(adminToken, patientId, body(Map.of("nationalId", otherNationalId, "medicalRecordNumber", "HC-999")))
                 .andExpect(status().isOk())

@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import ec.rehabelite.AbstractIntegrationTest;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestSessions;
+import ec.rehabelite.TestUnique;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
@@ -71,7 +72,7 @@ class AdmissionFlowIntegrationTests extends AbstractIntegrationTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String suffix = TestUnique.letters(8);
         physio = createUser(Role.PHYSIOTHERAPIST, "Fisio Admisión " + suffix);
         director = createUser(Role.OPERATIONS_DIRECTOR, "Dirección Admisión");
         account = createUser(Role.PATIENT, "Paciente Admisión");
