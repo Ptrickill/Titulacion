@@ -267,7 +267,8 @@ class PortalServiceTests {
     private static PatientSessionView view(int sequenceNumber, Long responsibleId, String status,
             String instructions) {
         return new PatientSessionView(sequenceNumber, START.plusDays(sequenceNumber), LocalTime.of(9, 30),
-                "Fisioterapia lumbar mecánica", responsibleId, 5, "Movilización lumbar", status, instructions);
+                "Fisioterapia lumbar mecánica", responsibleId, 5, "Movilización lumbar", status, instructions,
+                List.of());
     }
 
     private static PatientTreatment listed(Long id, String status, Long responsibleId) {

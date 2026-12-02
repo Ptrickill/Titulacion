@@ -206,6 +206,54 @@ public final class PlanCatalog {
         }
     }
 
+    /**
+     * Generic templates of home exercises (MEJ-10), with their own short text and the region they work; the session
+     * sets the dose (sets, repetitions and times per day). To be validated by the clinic
+     * ({@code docs/clinical/validacion-clinica.md}).
+     */
+    public enum HomeExercise implements CatalogOption {
+        CHIN_TUCK(ExaminationCatalog.BodyRegion.CERVICAL, "Retracción cervical"),
+        NECK_ISOMETRICS(ExaminationCatalog.BodyRegion.CERVICAL, "Isométricos de cuello"),
+        SCAPULAR_RETRACTION(ExaminationCatalog.BodyRegion.SHOULDER, "Retracción escapular"),
+        SHOULDER_PENDULUM(ExaminationCatalog.BodyRegion.SHOULDER, "Péndulo de hombro"),
+        WALL_SLIDE(ExaminationCatalog.BodyRegion.SHOULDER, "Deslizamiento del brazo en la pared"),
+        BAND_EXTERNAL_ROTATION(ExaminationCatalog.BodyRegion.SHOULDER, "Rotación externa con banda elástica"),
+        WRIST_FLEXOR_STRETCH(ExaminationCatalog.BodyRegion.WRIST_HAND, "Estiramiento de flexores de muñeca"),
+        BALL_SQUEEZE(ExaminationCatalog.BodyRegion.WRIST_HAND, "Apretar una pelota blanda"),
+        PELVIC_TILT(ExaminationCatalog.BodyRegion.THORACOLUMBAR, "Basculación pélvica acostado"),
+        SPINE_FLEXION_EXTENSION(ExaminationCatalog.BodyRegion.THORACOLUMBAR,
+                "Flexión y extensión de espalda en cuatro apoyos"),
+        GLUTE_BRIDGE(ExaminationCatalog.BodyRegion.HIP_PELVIS, "Puente de glúteos"),
+        OPPOSITE_ARM_LEG_RAISE(ExaminationCatalog.BodyRegion.THORACOLUMBAR,
+                "Elevar brazo y pierna opuestos en cuatro apoyos"),
+        KNEE_TO_CHEST(ExaminationCatalog.BodyRegion.HIP_PELVIS, "Rodilla al pecho"),
+        QUADRICEPS_SET(ExaminationCatalog.BodyRegion.KNEE, "Contracción isométrica de cuádriceps"),
+        STRAIGHT_LEG_RAISE(ExaminationCatalog.BodyRegion.KNEE, "Elevación de la pierna recta"),
+        HEEL_SLIDE(ExaminationCatalog.BodyRegion.KNEE, "Deslizamiento del talón"),
+        SIT_TO_STAND(ExaminationCatalog.BodyRegion.KNEE, "Sentarse y pararse de una silla"),
+        HAMSTRING_STRETCH(ExaminationCatalog.BodyRegion.KNEE, "Estiramiento de isquiotibiales"),
+        CALF_RAISE(ExaminationCatalog.BodyRegion.ANKLE_FOOT, "Elevación de talones"),
+        ANKLE_PUMPS(ExaminationCatalog.BodyRegion.ANKLE_FOOT, "Bombeo de tobillo"),
+        SINGLE_LEG_BALANCE(ExaminationCatalog.BodyRegion.ANKLE_FOOT, "Equilibrio sobre un pie");
+
+        private final ExaminationCatalog.BodyRegion region;
+        private final String label;
+
+        HomeExercise(ExaminationCatalog.BodyRegion region, String label) {
+            this.region = region;
+            this.label = label;
+        }
+
+        public ExaminationCatalog.BodyRegion region() {
+            return region;
+        }
+
+        @Override
+        public String label() {
+            return label;
+        }
+    }
+
     public enum GoalStatus implements CatalogOption {
         IN_PROGRESS("En curso"),
         ACHIEVED("Logrado");

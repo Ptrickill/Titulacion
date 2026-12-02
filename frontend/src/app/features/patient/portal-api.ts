@@ -79,6 +79,8 @@ export interface PortalSession {
   status: SessionStatus;
   /** Instructions for the patient; null when the session has none. */
   patientInstructions: string | null;
+  /** MEJ-10: the home exercises of the session with their dose, e.g. "3 series de 10 repeticiones, 2 veces al día". */
+  homeExercises: { name: string; dosage: string }[];
 }
 
 /**

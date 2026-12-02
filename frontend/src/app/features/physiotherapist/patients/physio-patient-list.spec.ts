@@ -96,7 +96,7 @@ describe('PhysioPatientList', () => {
     );
     await fixture.whenStable();
 
-    expect(element.querySelector('h1')?.textContent).toContain('Gestión de Pacientes');
+    expect(element.querySelector('h1')?.textContent).toContain('Mis Pacientes');
     const headers = Array.from(element.querySelectorAll('th')).map((th) => th.textContent?.trim());
     expect(headers).toEqual([
       'Paciente',
@@ -132,21 +132,25 @@ describe('PhysioPatientList', () => {
     await fixture.whenStable();
 
     const [active, completed, abandoned] = await menus();
+    // MEJ-10: the patient record first, then its plan, its timeline and the whole history with its export
     expect(await actionsOf(active)).toEqual([
-      ['Ver historial', '/physio/patients/1/clinical-record'],
-      ['Plan y asignación', '/physio/patients/1/treatments/9'],
+      ['Abrir expediente', '/physio/patients/1/treatments/9/summary'],
+      ['Plan y asignación', '/physio/patients/1/treatments/9/plan'],
       ['Línea de tiempo', '/physio/patients/1/treatments/9/timeline'],
+      ['Historial y exportación', '/physio/patients/1/clinical-record'],
     ]);
     expect(await actionsOf(completed)).toEqual([
-      ['Ver historial', '/physio/patients/2/clinical-record'],
-      ['Plan y asignación', '/physio/patients/2/treatments/10'],
+      ['Abrir expediente', '/physio/patients/2/treatments/10/summary'],
+      ['Plan y asignación', '/physio/patients/2/treatments/10/plan'],
       ['Línea de tiempo', '/physio/patients/2/treatments/10/timeline'],
+      ['Historial y exportación', '/physio/patients/2/clinical-record'],
       ['Nuevo tratamiento', '/physio/patients/2/clinical-record/41/treatments/new'],
     ]);
     expect(await actionsOf(abandoned)).toEqual([
-      ['Ver historial', '/physio/patients/3/clinical-record'],
-      ['Plan y asignación', '/physio/patients/3/treatments/11'],
+      ['Abrir expediente', '/physio/patients/3/treatments/11/summary'],
+      ['Plan y asignación', '/physio/patients/3/treatments/11/plan'],
       ['Línea de tiempo', '/physio/patients/3/treatments/11/timeline'],
+      ['Historial y exportación', '/physio/patients/3/clinical-record'],
       ['Nuevo tratamiento', '/physio/patients/3/clinical-record/42/treatments/new'],
     ]);
   });
@@ -157,7 +161,7 @@ describe('PhysioPatientList', () => {
 
     const [withRecord, withoutRecord] = await menus();
     expect(await actionsOf(withRecord)).toEqual([
-      ['Ver historial', '/physio/patients/1/clinical-record'],
+      ['Historial y exportación', '/physio/patients/1/clinical-record'],
       ['Nuevo tratamiento', '/physio/patients/1/clinical-record/42/treatments/new'],
     ]);
     expect(await actionsOf(withoutRecord)).toEqual([
@@ -201,7 +205,7 @@ describe('PhysioPatientList', () => {
 
     const [first, second] = await menu.getItems();
     await first.focus();
-    expect(focused()).toBe('Ver historial');
+    expect(focused()).toBe('Abrir expediente');
     await (await first.host()).sendKeys(TestKey.DOWN_ARROW);
     expect(focused()).toBe('Plan y asignación');
     await (await second.host()).sendKeys(TestKey.DOWN_ARROW);
@@ -221,8 +225,8 @@ describe('PhysioPatientList', () => {
 
     const [withRecord, withoutRecord] = nameLinks();
     expect(withRecord.textContent?.trim()).toBe('Juan Pérez');
-    expect(withRecord.getAttribute('href')).toBe('/physio/patients/1/clinical-record');
-    expect(withRecord.getAttribute('aria-label')).toBe('Ver historial de Juan Pérez');
+    expect(withRecord.getAttribute('href')).toBe('/physio/patients/1/treatments/9/summary');
+    expect(withRecord.getAttribute('aria-label')).toBe('Abrir expediente de Juan Pérez');
     expect(withoutRecord.textContent?.trim()).toBe('Andrés Cárdenas');
     expect(withoutRecord.getAttribute('href')).toBe('/physio/patients/2/clinical-record/new');
     expect(withoutRecord.getAttribute('aria-label')).toBe('Crear historial de Andrés Cárdenas');

@@ -23,11 +23,13 @@ import ec.rehabelite.clinicalrecords.domain.assessment.ExaminationCatalog.Assess
 import ec.rehabelite.clinicalrecords.domain.assessment.ExaminationData;
 import ec.rehabelite.clinicalrecords.domain.assessment.ExaminationData.ScaleData;
 import ec.rehabelite.clinicalrecords.domain.assessment.GoalData;
+import ec.rehabelite.clinicalrecords.domain.assessment.GoalProgress;
 import ec.rehabelite.clinicalrecords.domain.assessment.PlanCatalog.GoalStatus;
 import ec.rehabelite.clinicalrecords.domain.assessment.PlanCatalog.Intervention;
 import ec.rehabelite.clinicalrecords.domain.assessment.PlanData;
 import ec.rehabelite.clinicalrecords.domain.assessment.ProcedureConsent;
 import ec.rehabelite.clinicalrecords.domain.assessment.ProcedureConsentRepository;
+import ec.rehabelite.clinicalrecords.domain.assessment.ReassessmentStatus;
 import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentAnamnesis;
 import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentAnamnesisRepository;
 import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentGoal;
@@ -37,6 +39,7 @@ import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentPlanRepository;
 import ec.rehabelite.patients.PatientCard;
 import ec.rehabelite.patients.PatientConsents;
 import ec.rehabelite.patients.PatientDirectory;
+import ec.rehabelite.shared.config.AppProperties;
 import ec.rehabelite.shared.domain.BusinessRuleException;
 import ec.rehabelite.shared.domain.ClinicCalendar;
 import ec.rehabelite.shared.domain.InvalidRequestException;
@@ -44,7 +47,9 @@ import ec.rehabelite.shared.domain.ResourceNotFoundException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -77,6 +82,7 @@ public class AssessmentService {
     static final String NOT_ACTIVE = "Solo se edita la valoración de un tratamiento activo.";
     static final String FUTURE_DATE = "La fecha no puede ser posterior a hoy.";
     static final String CONSENT_EXISTS = "Ya se registró el consentimiento de esa intervención en este tratamiento.";
+    static final String EMPTY_REASSESSMENT = "Registre al menos una medición o una escala en la reevaluación.";
 
     private static final Logger log = LoggerFactory.getLogger(AssessmentService.class);
 
@@ -95,6 +101,7 @@ public class AssessmentService {
     private final TreatmentSessionFacts sessionFacts;
     private final CurrentUserProvider currentUserProvider;
     private final AuditLogService auditLogService;
+    private final AppProperties properties;
     private final Clock clock;
 
     /**
@@ -107,12 +114,14 @@ public class AssessmentService {
      * @param userNames        names of the responsible and of whoever recorded a procedure consent, by user id
      * @param editBlocked      why the page is read-only (an inactive treatment, a patient without consent or
      *                         blocked), or null when it can be edited
+     * @param reassessment     MEJ-10: when the next reassessment is due
      */
     public record AssessmentPage(Treatment treatment, ClinicalRecord record, PatientCard patient, LocalDate today,
             Long responsibleId, int currentPainScore, BackgroundData background, AnamnesisData anamnesis,
             List<FlagAnswer> flags, ExaminationData initialAssessment, List<PainZone> initialPainMap, PlanData plan,
             List<TreatmentGoal> goals,
-            List<ProcedureConsent> procedureConsents, Map<Long, String> userNames, String editBlocked) {
+            List<ProcedureConsent> procedureConsents, Map<Long, String> userNames, String editBlocked,
+            ReassessmentStatus reassessment) {
 
         public String nameOf(Long userId) {
             return userId == null ? null : userNames.get(userId);
@@ -147,6 +156,7 @@ public class AssessmentService {
         Optional<TreatmentAnamnesis> anamnesis = anamnesisRepository.findByTreatmentId(treatmentId);
         Optional<Assessment> initial = assessmentRepository.findByTreatmentIdAndKind(treatmentId,
                 AssessmentKind.INITIAL);
+        Optional<PlanData> plan = planRepository.findByTreatmentId(treatmentId).map(TreatmentPlan::data);
 
         AssessmentPage page = new AssessmentPage(treatment, record, patient, ClinicCalendar.today(clock),
                 responsibleId, currentPainScore,
@@ -156,10 +166,11 @@ public class AssessmentService {
                 anamnesis.map(TreatmentAnamnesis::flagAnswers).orElse(List.of()),
                 initial.map(Assessment::data).orElse(null),
                 initial.flatMap(Assessment::painMap).orElse(null),
-                planRepository.findByTreatmentId(treatmentId).map(TreatmentPlan::data).orElse(null),
+                plan.orElse(null),
                 goalRepository.findByTreatmentIdOrderByIdAsc(treatmentId), consents,
                 userIds.isEmpty() ? Map.of() : staffDirectory.fullNames(userIds),
-                editBlocked(treatment, record.getPatientId()));
+                editBlocked(treatment, record.getPatientId()),
+                reassessmentStatus(treatment, plan.orElse(null)));
         auditLogService.record(AuditAction.READ, ClinicalRecordService.TREATMENT_ENTITY, treatmentId);
         log.debug("Assessment read treatmentId={}", treatmentId);
         return page;
@@ -249,8 +260,8 @@ public class AssessmentService {
         Optional<Assessment> existing = assessmentRepository.findByTreatmentIdAndKind(treatmentId,
                 AssessmentKind.INITIAL);
         if (existing.isEmpty()) {
-            Assessment created = assessmentRepository.save(
-                    Assessment.create(treatmentId, AssessmentKind.INITIAL, data, userId, now));
+            Assessment created = assessmentRepository.save(Assessment.create(treatmentId, AssessmentKind.INITIAL,
+                    data, completedSessions(treatmentId), userId, now));
             audit(AuditAction.CREATE, ASSESSMENT_ENTITY, created.getId());
             return created.data();
         }
@@ -276,7 +287,8 @@ public class AssessmentService {
                 AssessmentKind.INITIAL);
         if (existing.isEmpty()) {
             Assessment created = assessmentRepository.save(Assessment.startWithPainMap(treatmentId,
-                    AssessmentKind.INITIAL, ClinicCalendar.today(clock), zones, userId, now));
+                    AssessmentKind.INITIAL, ClinicCalendar.today(clock), zones, completedSessions(treatmentId),
+                    userId, now));
             audit(AuditAction.CREATE, ASSESSMENT_ENTITY, created.getId());
             return created.painMap().orElseThrow();
         }
@@ -285,6 +297,99 @@ public class AssessmentService {
             audit(AuditAction.UPDATE, ASSESSMENT_ENTITY, assessment.getId());
         }
         return assessment.painMap().orElseThrow();
+    }
+
+    /**
+     * The initial assessment and the reassessments of a treatment (MEJ-10), with the current EVA, the reassessment due
+     * and how far each goal is.
+     *
+     * @param assessments in chronological order, the initial one first
+     * @param progress    how far each goal is, by goal id
+     */
+    public record AssessmentComparison(Treatment treatment, List<Assessment> assessments, List<TreatmentGoal> goals,
+            Map<Long, GoalProgress> progress, int currentPainScore, ReassessmentStatus reassessment) {
+    }
+
+    /**
+     * Records a reassessment (MEJ-10, D65): the goniometry, the strength and the scales again, with the completed
+     * sessions of the treatment now, which restarts the count of the next one. The goals the physiotherapist confirms
+     * become achieved today. Audited as CREATE Assessment and UPDATE TreatmentGoal for each goal that changes.
+     *
+     * @throws InvalidRequestException if it measures nothing or a date is after today
+     * @throws ResourceNotFoundException if the treatment or a goal does not exist in it
+     * @throws BusinessRuleException if the treatment is not active or the patient may not receive care
+     */
+    @Transactional
+    public AssessmentComparison reassess(Long treatmentId, ExaminationData data, Collection<Long> achievedGoalIds) {
+        editableTreatment(treatmentId);
+        if (data.rom().isEmpty() && data.strength().isEmpty() && data.scales().isEmpty()) {
+            throw new InvalidRequestException(EMPTY_REASSESSMENT);
+        }
+        LocalDate today = ClinicCalendar.today(clock);
+        if (data.assessedOn().isAfter(today)
+                || data.scales().stream().map(ScaleData::scoredOn).anyMatch(day -> day.isAfter(today))) {
+            throw new InvalidRequestException(FUTURE_DATE);
+        }
+        Long userId = currentUserId();
+        Instant now = clock.instant();
+        Map<Long, TreatmentGoal> goals = new LinkedHashMap<>();
+        goalRepository.findByTreatmentIdOrderByIdAsc(treatmentId).forEach(goal -> goals.put(goal.getId(), goal));
+        for (Long goalId : Set.copyOf(achievedGoalIds)) {
+            TreatmentGoal goal = goals.get(goalId);
+            if (goal == null) {
+                throw new ResourceNotFoundException(GOAL_NOT_FOUND);
+            }
+            if (goal.update(goal.data(), GoalStatus.ACHIEVED, today, userId, now)) {
+                audit(AuditAction.UPDATE, GOAL_ENTITY, goal.getId());
+            }
+        }
+        Assessment created = assessmentRepository.save(Assessment.create(treatmentId, AssessmentKind.REASSESSMENT,
+                data, completedSessions(treatmentId), userId, now));
+        audit(AuditAction.CREATE, ASSESSMENT_ENTITY, created.getId());
+        return comparisonOf(treatmentRepository.findSummaryById(treatmentId).orElseThrow());
+    }
+
+    /**
+     * The initial assessment and the reassessments of the treatment to compare them (MEJ-10), audited as READ
+     * Treatment.
+     *
+     * @throws ResourceNotFoundException if the treatment does not exist (not audited)
+     */
+    @Transactional
+    public AssessmentComparison comparison(Long treatmentId) {
+        Treatment treatment = treatmentRepository.findSummaryById(treatmentId)
+                .orElseThrow(() -> new ResourceNotFoundException(TREATMENT_NOT_FOUND));
+        AssessmentComparison comparison = comparisonOf(treatment);
+        auditLogService.record(AuditAction.READ, ClinicalRecordService.TREATMENT_ENTITY, treatmentId);
+        return comparison;
+    }
+
+    private AssessmentComparison comparisonOf(Treatment treatment) {
+        Long treatmentId = treatment.getId();
+        List<Assessment> assessments = assessmentRepository.findByTreatmentIdOrderByAssessedOnAscIdAsc(treatmentId);
+        List<ExaminationData> examinations = assessments.stream().map(Assessment::data).toList();
+        int currentPainScore = sessionFacts.latestCompletedPainScore(treatmentId)
+                .orElse((int) treatment.getInitialPainScore());
+        List<TreatmentGoal> goals = goalRepository.findByTreatmentIdOrderByIdAsc(treatmentId);
+        Map<Long, GoalProgress> progress = new LinkedHashMap<>();
+        goals.forEach(goal -> progress.put(goal.getId(), GoalProgress.of(goal, examinations, currentPainScore)));
+        PlanData plan = planRepository.findByTreatmentId(treatmentId).map(TreatmentPlan::data).orElse(null);
+        return new AssessmentComparison(treatment, assessments, goals, progress, currentPainScore,
+                reassessmentStatus(treatment, plan));
+    }
+
+    /** When the next reassessment of the treatment is due (MEJ-10). */
+    private ReassessmentStatus reassessmentStatus(Treatment treatment, PlanData plan) {
+        Optional<Assessment> last = assessmentRepository.findFirstByTreatmentIdOrderByAssessedOnDescIdDesc(
+                treatment.getId());
+        return ReassessmentStatus.of(treatment.isActive(), plan == null ? null : plan.reassessmentEvery(),
+                properties.assessments().reassessmentEvery(), sessionFacts.completedSessions(treatment.getId()),
+                last.map(Assessment::getCompletedSessionsAt).orElse(null),
+                last.map(Assessment::getAssessedOn).orElse(null));
+    }
+
+    private int completedSessions(Long treatmentId) {
+        return (int) sessionFacts.completedSessions(treatmentId);
     }
 
     /**

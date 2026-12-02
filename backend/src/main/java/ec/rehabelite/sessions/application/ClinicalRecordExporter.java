@@ -97,10 +97,12 @@ public class ClinicalRecordExporter {
     /**
      * @param painMap MEJ-09: each painful zone with its details ("Rodilla izquierda (frente): EVA 6, punzante"), empty
      *                when nothing hurts, or null when the session recorded no pain map
+     * @param soapDetails MEJ-10: the SOAP details that were recorded, each as its label and its text
      */
     public record SessionExport(int sequenceNumber, LocalDate sessionDate, LocalTime sessionTime, String sessionType,
             String activitiesPerformed, String clinicalObservations, String patientInstructions, int painScore,
-            String progressStatus, String status, String responsibleName, List<String> painMap) {
+            String progressStatus, String status, String responsibleName, List<String> painMap,
+            List<List<String>> soapDetails) {
     }
 
     /**
@@ -176,7 +178,8 @@ public class ClinicalRecordExporter {
                 sessions.stream().map(s -> new SessionExport(s.getSequenceNumber(), s.getSessionDate(),
                         s.getSessionTime(), s.getSessionType(), s.getActivitiesPerformed(), s.getClinicalObservations(),
                         s.getPatientInstructions(), s.getPainScore(), s.getProgressStatus().name(),
-                        s.getStatus().name(), names.get(s.getResponsibleId()), painMap(s))).toList(),
+                        s.getStatus().name(), names.get(s.getResponsibleId()), painMap(s), s.soap().describe()))
+                        .toList(),
                 t.assessment());
     }
 

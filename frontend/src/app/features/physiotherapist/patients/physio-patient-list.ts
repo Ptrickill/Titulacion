@@ -26,8 +26,9 @@ import { PhysioPatientSearch } from './physio-patient-search';
 const PAGE_SIZE = 10;
 
 /**
- * "Gestión de Pacientes" of the physiotherapist (HU-07, prototype 03): patients with the summary of their current
- * treatment, searched by name or national ID and paginated in the server.
+ * "Mis Pacientes" of the physiotherapist (HU-07, prototype 03; named so since MEJ-10): patients with the summary of
+ * their current treatment, searched by name or national ID and paginated in the server. The name opens the patient
+ * record of the current treatment (MEJ-10), or the creation of the clinical record.
  *
  * The actions of a row do not fit next to the other columns, so they live in a menu (SCRUM-51): patients without a
  * clinical record offer "Crear historial"; records without an active treatment offer "Nuevo tratamiento"; every
@@ -78,12 +79,18 @@ export class PhysioPatientList {
     return `${patient.firstName} ${patient.lastName}`;
   }
 
-  /** Main action of the row: the clinical record, or its creation when the patient has none. */
+  /**
+   * Main action of the row: the patient record of the current treatment (MEJ-10), the clinical record of a patient
+   * without treatments, or its creation when the patient has none.
+   */
   protected recordAction(patient: PhysioPatient): string {
-    return patient.clinicalRecordId === null ? 'Crear historial' : 'Ver historial';
+    return patient.clinicalRecordId === null ? 'Crear historial' : 'Abrir expediente';
   }
 
   protected recordLink(patient: PhysioPatient): (string | number)[] {
+    if (patient.currentTreatment) {
+      return ['/physio/patients', patient.id, 'treatments', patient.currentTreatment.id, 'summary'];
+    }
     const record = ['/physio/patients', patient.id, 'clinical-record'];
     return patient.clinicalRecordId === null ? [...record, 'new'] : record;
   }

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ec.rehabelite.appointments.AppointmentAttendance;
 import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
 import ec.rehabelite.audit.EntityVersion;
@@ -65,10 +66,11 @@ class TherapySessionServiceTests {
     private final EntityVersionHistory versionHistory = mock(EntityVersionHistory.class);
 
     private final PatientConsents patientConsents = mock(PatientConsents.class);
+    private final AppointmentAttendance appointmentAttendance = mock(AppointmentAttendance.class);
 
     private final TherapySessionService service = new TherapySessionService(sessionRepository, treatmentQuery,
             patientConsents, staffDirectory, currentUserProvider, auditLogService, versionHistory,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            appointmentAttendance, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void setUp() {

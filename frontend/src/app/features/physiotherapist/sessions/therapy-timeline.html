@@ -1,23 +1,33 @@
-<app-page-header
-  title="Línea de Tiempo Terapéutica"
-  subtitle="Registro cronológico de sesiones, escala EVA y actividades terapéuticas"
-  [backLink]="recordView"
->
-  <a actions mat-stroked-button class="list" [routerLink]="sessionsBase">
-    <mat-icon aria-hidden="true">event_note</mat-icon>
-    Ver sesiones
-  </a>
-  <a actions mat-stroked-button class="body-chart" [routerLink]="bodyChartLink">
-    <mat-icon aria-hidden="true">accessibility_new</mat-icon>
-    Mapa del dolor
-  </a>
-  @if (timeline()?.treatment?.active) {
-    <a actions mat-flat-button class="register" [routerLink]="[sessionsBase, 'new']">
-      <mat-icon aria-hidden="true">add</mat-icon>
-      Registrar Sesión de Hoy
+@if (!inRecord) {
+  <app-page-header
+    title="Línea de Tiempo Terapéutica"
+    subtitle="Registro cronológico de sesiones, escala EVA y actividades terapéuticas"
+    [backLink]="recordView"
+  >
+    <a actions mat-stroked-button class="list" [routerLink]="sessionsBase">
+      <mat-icon aria-hidden="true">event_note</mat-icon>
+      Ver sesiones
     </a>
-  }
-</app-page-header>
+    <a actions mat-stroked-button class="body-chart" [routerLink]="bodyChartLink">
+      <mat-icon aria-hidden="true">accessibility_new</mat-icon>
+      Mapa del dolor
+    </a>
+    @if (timeline()?.treatment?.active) {
+      <a actions mat-flat-button class="register" [routerLink]="[sessionsBase, 'new']">
+        <mat-icon aria-hidden="true">add</mat-icon>
+        Registrar Sesión de Hoy
+      </a>
+    }
+  </app-page-header>
+} @else {
+  <!-- MEJ-10: inside the patient record, which already has the patient, the tabs and "Registrar sesión" -->
+  <div class="record-actions">
+    <a mat-stroked-button class="list" [routerLink]="sessionsBase">
+      <mat-icon aria-hidden="true">event_note</mat-icon>
+      Ver sesiones
+    </a>
+  </div>
+}
 
 @if (loadError(); as message) {
   <app-empty-state icon="timeline" title="No se pudo cargar la línea de tiempo" [message]="message">
@@ -153,23 +163,34 @@
                 </div>
               </header>
 
-              <div class="activities">
-                <h4>
-                  <mat-icon aria-hidden="true">monitor_heart</mat-icon> Actividades realizadas
-                </h4>
-                <p>{{ s.activitiesPerformed }}</p>
-              </div>
+              @if (hasSoap(s.soap)) {
+                <!-- MEJ-10: a SOAP session, by blocks -->
+                <app-soap-summary
+                  [soap]="s.soap!"
+                  [painScore]="s.painScore"
+                  [observations]="s.clinicalObservations"
+                  [activities]="s.activitiesPerformed"
+                  [instructions]="s.patientInstructions"
+                />
+              } @else {
+                <div class="activities">
+                  <h4>
+                    <mat-icon aria-hidden="true">monitor_heart</mat-icon> Actividades realizadas
+                  </h4>
+                  <p>{{ s.activitiesPerformed }}</p>
+                </div>
 
-              <div class="notes">
-                <div class="observations">
-                  <h4>Observaciones clínicas (interno)</h4>
-                  <p>“{{ s.clinicalObservations }}”</p>
+                <div class="notes">
+                  <div class="observations">
+                    <h4>Observaciones clínicas (interno)</h4>
+                    <p>“{{ s.clinicalObservations }}”</p>
+                  </div>
+                  <div class="instructions">
+                    <h4>Indicaciones para el paciente</h4>
+                    <p>{{ s.patientInstructions ?? 'Sin indicaciones para el paciente.' }}</p>
+                  </div>
                 </div>
-                <div class="instructions">
-                  <h4>Indicaciones para el paciente</h4>
-                  <p>{{ s.patientInstructions ?? 'Sin indicaciones para el paciente.' }}</p>
-                </div>
-              </div>
+              }
             </article>
           </li>
         }

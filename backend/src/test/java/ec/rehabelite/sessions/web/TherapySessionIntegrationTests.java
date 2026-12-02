@@ -141,7 +141,9 @@ class TherapySessionIntegrationTests extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(TestSessions.body(LocalDate.now().minusDays(1), 4, "   ", "")))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[*].field", contains("activitiesPerformed")));
+                // MEJ-10: the activities are optional when the session names its interventions; without both, 400
+                .andExpect(jsonPath("$.detail")
+                        .value("Indique las actividades realizadas o elija las intervenciones aplicadas."));
         perform(physio, post("/api/treatments/{id}/therapy-sessions", treatmentId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(TestSessions.body(4).replace(",\"status\":\"COMPLETED\"", "")

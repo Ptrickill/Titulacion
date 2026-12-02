@@ -47,6 +47,12 @@ $colors: (
   'neutral': #475569,
   'neutral-bg': #f1f5f9,
   'neutral-border': #e2e8f0,
+  // Series of the comparison charts (MEJ-10), in fixed order: the initial assessment, then each reassessment.
+  // Validated for color vision deficiency (dataviz skill); below 3:1 on white, so the charts come with a table
+  'series-1': #257de0,
+  'series-2': #f47230,
+  'series-3': #00b894,
+  'series-4': #f2a600,
   // Body chart of pain (MEJ-09): EVA 0 to 10, from green to red. Navy text reads on 0 to 9, white on 10
   'pain-0': #dcfce7,
   'pain-1': #bbf7d0,

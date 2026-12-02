@@ -10,9 +10,11 @@ import ec.rehabelite.clinicalrecords.web.AssessmentRequests.GoalRequest;
 import ec.rehabelite.clinicalrecords.web.AssessmentRequests.PainMapRequest;
 import ec.rehabelite.clinicalrecords.web.AssessmentRequests.PlanRequest;
 import ec.rehabelite.clinicalrecords.web.AssessmentRequests.ProcedureConsentRequest;
+import ec.rehabelite.clinicalrecords.web.AssessmentRequests.ReassessmentRequest;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.AnamnesisResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.AssessmentResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.BackgroundResponse;
+import ec.rehabelite.clinicalrecords.web.AssessmentResponses.ComparisonResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.ExaminationResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.FlagResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.GoalResponse;
@@ -140,8 +142,9 @@ class AssessmentController {
 
     @PutMapping(path = "/api/treatments/{treatmentId}/plan", consumes = JSON, produces = JSON)
     @Operation(summary = "Guardar el diagnóstico CIF y el plan",
-            description = "Sesiones estimadas, frecuencia semanal, diagnóstico CIF e intervenciones previstas. Queda "
-                    + "auditado como CREATE o UPDATE TreatmentPlan, y UPDATE Treatment si cambian las sesiones.")
+            description = "Sesiones estimadas, frecuencia semanal, diagnóstico CIF, intervenciones previstas y, desde "
+                    + "MEJ-10, cada cuántas sesiones reevaluar. Queda auditado como CREATE o UPDATE TreatmentPlan, y "
+                    + "UPDATE Treatment si cambian las sesiones.")
     @ApiResponse(responseCode = "200", description = "Plan guardado")
     PlanResponse savePlan(@PathVariable Long treatmentId, @Valid @RequestBody PlanRequest request) {
         return mapper.toResponse(request.plannedSessions(),
@@ -167,6 +170,37 @@ class AssessmentController {
         TreatmentGoal goal = assessmentService.updateGoal(treatmentId, goalId, request.toData(),
                 request.statusOrDefault());
         return AssessmentWebMapper.toResponse(goal);
+    }
+
+    @PostMapping(path = "/api/treatments/{treatmentId}/reassessments", consumes = JSON, produces = JSON)
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Registrar una reevaluación",
+            description = "MEJ-10: repite la goniometría, la fuerza y las escalas; guarda las sesiones realizadas del "
+                    + "tratamiento, que reinician la cuenta de la próxima reevaluación. Los objetivos de "
+                    + "achievedGoalIds pasan a logrados con la fecha de hoy. Devuelve la comparación actualizada. "
+                    + "Queda auditada como CREATE Assessment y UPDATE TreatmentGoal por cada objetivo que cambia.")
+    @ApiResponse(responseCode = "201", description = "Reevaluación registrada")
+    @ApiResponse(responseCode = "400", description = "Sin mediciones ni escalas, fecha futura o valor fuera de rango",
+            content = @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "404", description = "El tratamiento o un objetivo no existe", content = @Content(
+            mediaType = PROBLEM, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "422", description = "Tratamiento no activo o paciente sin atención", content =
+            @Content(mediaType = PROBLEM, schema = @Schema(implementation = ProblemDetail.class)))
+    ComparisonResponse reassess(@PathVariable Long treatmentId, @Valid @RequestBody ReassessmentRequest request) {
+        return mapper.toResponse(assessmentService.reassess(treatmentId, request.toData(), request.goalIds()));
+    }
+
+    @GetMapping(path = "/api/treatments/{treatmentId}/assessments/comparison", produces = JSON)
+    @Operation(summary = "Comparar las valoraciones del tratamiento",
+            description = "MEJ-10: la valoración inicial y cada reevaluación en orden cronológico (goniometría, "
+                    + "fuerza y escalas, con el cambio de las escalas frente a la inicial), la EVA actual, la "
+                    + "reevaluación pendiente y cada objetivo con su valor actual y si alcanza la meta. Queda "
+                    + "auditada como READ Treatment.")
+    @ApiResponse(responseCode = "200", description = "Comparación")
+    @ApiResponse(responseCode = "404", description = "El tratamiento no existe", content = @Content(
+            mediaType = PROBLEM, schema = @Schema(implementation = ProblemDetail.class)))
+    ComparisonResponse comparison(@PathVariable Long treatmentId) {
+        return mapper.toResponse(assessmentService.comparison(treatmentId));
     }
 
     @PostMapping(path = "/api/treatments/{treatmentId}/procedure-consents", consumes = JSON, produces = JSON)

@@ -5,7 +5,8 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { RouterLink } from '@angular/router';
+import { MatTabsModule } from '@angular/material/tabs';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { problemDetailMessage } from '../../../core/http/problem-detail';
 import {
   AppointmentApi,
@@ -24,6 +25,8 @@ import { WeekNavigator } from '../../../shared/appointments/week-navigator';
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { BadgeTone, StatusBadge } from '../../../shared/ui/status-badge';
+import { MySchedule } from '../schedule/my-schedule';
+import { recordOf, sessionFromAppointment } from './session-link';
 
 interface AgendaDay {
   date: string;
@@ -35,7 +38,10 @@ interface AgendaDay {
  * "Mi agenda" (MEJ-07): the appointments of the authenticated physiotherapist, today first and then the week. From
  * its start, a scheduled appointment can be marked "Atendida" or "No asistió". An initial assessment of a patient
  * without a clinical record offers "Crear historial" (D31): the physiotherapist who opens it becomes the responsible
- * of the first treatment (HU-07). A patient with a record offers "Ver historial".
+ * of the first treatment (HU-07). A patient with a record opens its record.
+ *
+ * MEJ-10: "Registrar sesión" opens the session form of the patient's active treatment from the appointment (D61);
+ * once registered, "Ver sesión". "Mi horario" is the second tab (`?tab=schedule` opens it).
  */
 @Component({
   selector: 'app-my-agenda',
@@ -44,6 +50,8 @@ interface AgendaDay {
     MatButtonModule,
     MatIconModule,
     MatProgressBarModule,
+    MatTabsModule,
+    MySchedule,
     RouterLink,
     EmptyState,
     PageHeader,
@@ -55,6 +63,12 @@ interface AgendaDay {
 })
 export class MyAgenda {
   private readonly api = inject(AppointmentApi);
+  protected readonly sessionLink = sessionFromAppointment;
+  protected readonly recordOf = recordOf;
+  /** MEJ-10: "Mi horario" is the second tab; `?tab=schedule` opens it. */
+  protected readonly selectedTab = signal(
+    inject(ActivatedRoute).snapshot.queryParamMap.get('tab') === 'schedule' ? 1 : 0,
+  );
 
 
   /** The Monday shown; null for the current clinic week. */

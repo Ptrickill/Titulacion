@@ -1,0 +1,130 @@
+import { Component, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatChipOption } from '@angular/material/chips';
+import { By } from '@angular/platform-browser';
+import { fakeCatalog } from '../assessment/assessment-testing';
+import {
+  ExerciseRow,
+  exerciseProblem,
+  exercisesOf,
+  measurementProblem,
+  MeasurementRow,
+  SessionExercises,
+  SessionInterventions,
+  SessionMeasurements,
+} from './soap-editors';
+import { AppliedIntervention } from './therapy-session-api';
+
+@Component({
+  imports: [SessionMeasurements, SessionInterventions, SessionExercises],
+  template: `
+    <app-session-measurements [catalog]="catalog" [(rows)]="measurements" />
+    <app-session-interventions [catalog]="catalog" [(interventions)]="interventions" />
+    <app-session-exercises [catalog]="catalog" [(rows)]="exercises" />
+  `,
+})
+class Host {
+  readonly catalog = fakeCatalog();
+  readonly measurements = signal<MeasurementRow[]>([]);
+  readonly interventions = signal<AppliedIntervention[]>([]);
+  readonly exercises = signal<ExerciseRow[]>([]);
+}
+
+describe('SOAP editors (MEJ-10)', () => {
+  const catalog = fakeCatalog();
+
+  describe('rules', () => {
+    it('checks a measurement as the backend does', () => {
+      const row = (change: Partial<MeasurementRow>): MeasurementRow => ({
+        kind: 'ROM',
+        code: 'SHOULDER_FLEXION',
+        side: 'LEFT',
+        value: 120,
+        ...change,
+      });
+      expect(measurementProblem(row({}), catalog)).toBeNull();
+      expect(measurementProblem(row({ value: null }), catalog)).toBe('Complete la medición o quítela.');
+      expect(measurementProblem(row({ side: 'NONE' }), catalog)).toBe('Elija el lado.');
+      expect(measurementProblem(row({ value: 201 }), catalog)).toBe('Los grados van de -90 a 200.');
+      expect(
+        measurementProblem(row({ kind: 'STRENGTH', code: 'TRUNK_FLEXORS', side: 'NONE', value: 6 }), catalog),
+      ).toBe('La fuerza va de 0 a 5.');
+    });
+
+    it('checks the dose of an exercise and turns the rows into the request', () => {
+      const row: ExerciseRow = { exercise: 'PELVIC_TILT', sets: 3, repetitions: 10, timesPerDay: 2 };
+      expect(exerciseProblem(row)).toBeNull();
+      expect(exerciseProblem({ ...row, repetitions: 101 })).toBe('Las repeticiones van de 1 a 100.');
+      expect(exerciseProblem({ ...row, timesPerDay: 0 })).toBe('De 1 a 5 veces al día.');
+      expect(exercisesOf([row])).toEqual([row]);
+      expect(exercisesOf([{ ...row, exercise: '' }])).toBeNull();
+    });
+  });
+
+  describe('components', () => {
+    let fixture: ComponentFixture<Host>;
+    let host: Host;
+    let element: HTMLElement;
+
+    async function settle(): Promise<void> {
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+
+    const button = (text: string) =>
+      Array.from(element.querySelectorAll('button')).find((b) => b.textContent?.includes(text))!;
+
+    beforeEach(async () => {
+      fixture = TestBed.createComponent(Host);
+      host = fixture.componentInstance;
+      element = fixture.nativeElement;
+      await settle();
+    });
+
+    it('adds and removes measurements and exercises, with a common dose by default', async () => {
+      button('Agregar medición').click();
+      button('Agregar ejercicio').click();
+      await settle();
+
+      expect(host.measurements()).toEqual([{ kind: 'ROM', code: '', side: 'NONE', value: null }]);
+      expect(host.exercises()).toEqual([{ exercise: '', sets: 3, repetitions: 10, timesPerDay: 2 }]);
+      expect(element.querySelectorAll('.row').length).toBe(2);
+
+      element.querySelector<HTMLButtonElement>('[aria-label="Quitar medición 1"]')!.click();
+      await settle();
+      expect(host.measurements()).toEqual([]);
+    });
+
+    it('shows the problem of a complete row out of range', async () => {
+      host.measurements.set([{ kind: 'STRENGTH', code: 'KNEE_EXTENSORS', side: 'LEFT', value: 7 }]);
+      host.exercises.set([{ exercise: 'PELVIC_TILT', sets: 12, repetitions: 10, timesPerDay: 2 }]);
+      await settle();
+
+      const problems = Array.from(element.querySelectorAll('.problem')).map((p) => p.textContent);
+      expect(problems).toEqual(['La fuerza va de 0 a 5.', 'Las series van de 1 a 10.']);
+    });
+
+    it('chooses the interventions in the order of the catalog, 10 minutes each by default', async () => {
+      const chips = fixture.debugElement.queryAll(By.directive(MatChipOption));
+      expect(chips.length).toBe(catalog.interventions.length);
+      // The invasive one (dry needling) carries its icon and its notice once chosen
+      const needling = chips.find((chip) => chip.nativeElement.textContent.includes('Punción seca'))!;
+      (needling.componentInstance as MatChipOption).selectViaInteraction();
+      (chips.at(0)!.componentInstance as MatChipOption).selectViaInteraction();
+      await settle();
+
+      expect(host.interventions().map((item) => item.intervention)).toEqual([
+        catalog.interventions[0].code,
+        'DRY_NEEDLING',
+      ]);
+      expect(host.interventions().every((item) => item.durationMinutes === 10)).toBe(true);
+      expect(element.textContent).toContain('La punción seca necesita el consentimiento');
+
+      const duration = element.querySelector<HTMLInputElement>('.durations input')!;
+      duration.value = '25';
+      duration.dispatchEvent(new Event('input'));
+      await settle();
+      expect(host.interventions()[0].durationMinutes).toBe(25);
+    });
+  });
+});

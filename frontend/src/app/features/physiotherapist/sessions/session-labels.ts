@@ -1,5 +1,13 @@
 import { BadgeTone } from '../../../shared/ui/status-badge';
-import { ProgressStatus, SessionStatus } from './therapy-session-api';
+import {
+  MeasurementKind,
+  MeasurementSide,
+  ProgressStatus,
+  SessionComparison,
+  SessionStatus,
+  SoapDetails,
+  Tolerance,
+} from './therapy-session-api';
 
 // Shared with the patient portal (HU-13), which must not import from the physiotherapist area
 export {
@@ -49,4 +57,71 @@ export function painScoreLabel(painScore: number): string {
     return 'Dolor moderado';
   }
   return painScore <= 9 ? 'Dolor intenso' : 'Dolor máximo';
+}
+
+// ----- MEJ-10: the SOAP blocks -----
+
+export const COMPARISONS: readonly SessionComparison[] = ['BETTER', 'SAME', 'WORSE'];
+
+/** S: compared with the previous session. */
+export const COMPARISON_LABELS: Record<SessionComparison, string> = {
+  BETTER: 'Mejor',
+  SAME: 'Igual',
+  WORSE: 'Peor',
+};
+
+export const COMPARISON_TONES: Record<SessionComparison, BadgeTone> = {
+  BETTER: 'success',
+  SAME: 'info',
+  WORSE: 'warning',
+};
+
+export const TOLERANCES: readonly Tolerance[] = ['GOOD', 'FAIR', 'POOR'];
+
+/** A: the tolerance to the session. */
+export const TOLERANCE_LABELS: Record<Tolerance, string> = {
+  GOOD: 'Buena',
+  FAIR: 'Regular',
+  POOR: 'Mala',
+};
+
+export const TOLERANCE_TONES: Record<Tolerance, BadgeTone> = {
+  GOOD: 'success',
+  FAIR: 'warning',
+  POOR: 'danger',
+};
+
+export const MEASUREMENT_KIND_LABELS: Record<MeasurementKind, string> = {
+  ROM: 'Goniometría',
+  STRENGTH: 'Fuerza (Daniels)',
+};
+
+export const MEASUREMENT_SIDE_LABELS: Record<MeasurementSide, string> = {
+  LEFT: 'Izquierdo',
+  RIGHT: 'Derecho',
+  NONE: 'Sin lado',
+};
+
+/** "Rodilla · Flexión izquierdo: 110°" or "Extensores de rodilla derecho: 4/5". */
+export function measurementText(measurement: SoapDetails['measurements'][number]): string {
+  const side = measurement.side === 'NONE' ? '' : ` ${MEASUREMENT_SIDE_LABELS[measurement.side].toLowerCase()}`;
+  const unit = measurement.kind === 'ROM' ? '°' : '/5';
+  return `${measurement.label}${side}: ${measurement.value}${unit}`;
+}
+
+/** "Terapia manual (15 min)". */
+export function interventionText(intervention: SoapDetails['interventions'][number]): string {
+  return `${intervention.label} (${intervention.durationMinutes} min)`;
+}
+
+/** Whether the session recorded any SOAP detail (a session before MEJ-10 has none). */
+export function hasSoap(soap: SoapDetails | null | undefined): soap is SoapDetails {
+  return (
+    !!soap &&
+    (soap.comparedToPrevious !== null ||
+      soap.tolerance !== null ||
+      soap.measurements.length > 0 ||
+      soap.interventions.length > 0 ||
+      soap.homeExercises.length > 0)
+  );
 }

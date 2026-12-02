@@ -115,7 +115,9 @@ class ClinicalCatalogController {
             List<Option> bodyZoneRegions,
             List<Option> painTypes,
             List<Option> painPatterns,
-            List<Option> painDepths) {
+            List<Option> painDepths,
+            @Schema(description = "MEJ-10: plantillas de ejercicios para casa con su región")
+            List<GroupedOption> homeExercises) {
     }
 
     record BodyZoneOption(String code, String label, String view, String region, String side) {
@@ -126,8 +128,8 @@ class ClinicalCatalogController {
             description = "Opciones con sus etiquetas: antecedentes, anamnesis, banderas, hallazgos, movimientos con su "
                     + "rango normal, grupos musculares, pruebas especiales por región, escalas funcionales con sus "
                     + "bandas o su cambio mínimo importante, CIF, intervenciones, objetivos y, desde MEJ-09, las zonas "
-                    + "del mapa corporal y los tipos de dolor. Los textos de los "
-                    + "cuestionarios no se reproducen. Solo fisioterapeuta; no se audita.")
+                    + "del mapa corporal y los tipos de dolor y, desde MEJ-10, las plantillas de ejercicios para "
+                    + "casa. Los textos de los cuestionarios no se reproducen. Solo fisioterapeuta; no se audita.")
     @ApiResponse(responseCode = "200", description = "Catálogos")
     ResponseEntity<ClinicalCatalogResponse> catalogs() {
         ClinicalCatalogResponse response = new ClinicalCatalogResponse(
@@ -180,7 +182,9 @@ class ClinicalCatalogController {
                 Arrays.stream(BodyZone.Region.values()).map(r -> new Option(r.name(), r.label())).toList(),
                 Arrays.stream(PainType.values()).map(t -> new Option(t.name(), t.label())).toList(),
                 Arrays.stream(PainPattern.values()).map(p -> new Option(p.name(), p.label())).toList(),
-                Arrays.stream(PainDepth.values()).map(d -> new Option(d.name(), d.label())).toList());
+                Arrays.stream(PainDepth.values()).map(d -> new Option(d.name(), d.label())).toList(),
+                Arrays.stream(PlanCatalog.HomeExercise.values())
+                        .map(e -> new GroupedOption(e.name(), e.label(), e.region().name())).toList());
         return ResponseEntity.ok().cacheControl(CacheControl.maxAge(1, TimeUnit.HOURS).cachePrivate()).body(response);
     }
 

@@ -197,6 +197,34 @@ final class AssessmentRequests {
         }
     }
 
+    @Schema(description = "MEJ-10: reevaluación (goniometría, fuerza y escalas) y los objetivos que el fisioterapeuta "
+            + "confirma como logrados")
+    record ReassessmentRequest(
+            @NotNull LocalDate assessedOn,
+            @Valid @Size(max = 80) List<RomRequest> rom,
+            @Valid @Size(max = 60) List<StrengthRequest> strength,
+            @Valid @Size(max = 10) List<ScaleRequest> scales,
+            @Schema(description = "Objetivos en curso que pasan a logrados") @Size(max = 40)
+            List<@NotNull Long> achievedGoalIds) {
+
+        ExaminationData toData() {
+            return new ExaminationData(assessedOn, List.of(), null, null,
+                    map(rom, r -> new RomData(r.movement(), r.side(), r.activeDegrees(), r.passiveDegrees())),
+                    map(strength, s -> new StrengthData(s.muscleGroup(), s.side(), s.grade())),
+                    List.of(),
+                    map(scales, s -> new ScaleData(s.scale(), s.scoredOn(), s.score())));
+        }
+
+        List<Long> goalIds() {
+            return achievedGoalIds == null ? List.of() : achievedGoalIds;
+        }
+
+        @Override
+        public String toString() {
+            return "ReassessmentRequest[...]";
+        }
+    }
+
     record RomRequest(@NotNull RomMovement movement, @NotNull BodySide side, Integer activeDegrees,
             Integer passiveDegrees) {
     }
@@ -220,7 +248,10 @@ final class AssessmentRequests {
             @Schema(description = "Códigos CIF", example = "[\"b280\", \"d450\"]") @Size(max = 40)
             List<@NotBlank String> icfItems,
             @Size(max = NOTE) String icfNote,
-            @Size(max = 20) List<@NotNull Intervention> interventions) {
+            @Size(max = 20) List<@NotNull Intervention> interventions,
+            @Schema(description = "MEJ-10: reevaluar cada N sesiones realizadas (1 a 30); null usa el valor por "
+                    + "defecto de la clínica", example = "6", nullable = true)
+            @Min(1) @Max(30) Integer reassessmentEvery) {
 
         PlanData toData() {
             List<IcfItem> items;
@@ -229,7 +260,7 @@ final class AssessmentRequests {
             } catch (IllegalArgumentException e) {
                 throw new InvalidRequestException("Un código CIF no está en el catálogo.");
             }
-            return new PlanData(frequencyPerWeek, items, icfNote, interventions);
+            return new PlanData(frequencyPerWeek, items, icfNote, interventions, reassessmentEvery);
         }
 
         @Override

@@ -42,9 +42,10 @@ class TherapyTimelinePerformanceIntegrationTests extends AbstractIntegrationTest
     private static final Duration MAX_RESPONSE_TIME = Duration.ofSeconds(2);
     /**
      * Token check (account still active), treatment with record and diagnosis, sessions, completed count, names of
-     * the responsibles and the READ audit entry.
+     * the responsibles, since MEJ-10 the measurements, interventions and home exercises of every session (one
+     * statement each), and the READ audit entry.
      */
-    private static final long MAX_STATEMENTS = 6;
+    private static final long MAX_STATEMENTS = 9;
 
     @Autowired
     private MockMvc mockMvc;

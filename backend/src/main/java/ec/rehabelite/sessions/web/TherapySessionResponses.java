@@ -4,6 +4,7 @@ import ec.rehabelite.audit.EntityVersion;
 import ec.rehabelite.sessions.domain.ProgressStatus;
 import ec.rehabelite.sessions.domain.SessionStatus;
 import ec.rehabelite.sessions.web.PainMapDtos.PainZoneResponse;
+import ec.rehabelite.sessions.web.SoapDtos.SoapResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -44,7 +45,12 @@ final class TherapySessionResponses {
             @Schema(nullable = true, description = "MEJ-09: las zonas del mapa del dolor (vacía si no hay dolor). Solo "
                     + "al consultar, registrar o corregir una sesión y en sus versiones; null si no se registró el "
                     + "mapa, y siempre null en las listas y en la línea de tiempo")
-            List<PainZoneResponse> painMap) {
+            List<PainZoneResponse> painMap,
+            @Schema(nullable = true, description = "MEJ-10: cita de \"Mi agenda\" de la que salió la sesión")
+            Long appointmentId,
+            @Schema(nullable = true, description = "MEJ-10: detalles SOAP. Al consultar, registrar o corregir una "
+                    + "sesión, en sus versiones y en la línea de tiempo; null en las listas paginadas")
+            SoapResponse soap) {
 
         @Override
         public String toString() {

@@ -136,13 +136,14 @@ final class ClinicalRecordPdf {
                     List.of("Estado", SESSION_STATUS.getOrDefault(s.status(), s.status()) + " · EVA " + s.painScore()
                             + "/10 · " + PROGRESS.getOrDefault(s.progressStatus(), s.progressStatus())),
                     List.of("Fisioterapeuta", name(s.responsibleName())),
-                    List.of("Actividades", s.activitiesPerformed()),
+                    List.of("Actividades", s.activitiesPerformed() == null ? "—" : s.activitiesPerformed()),
                     List.of("Observaciones clínicas", s.clinicalObservations()),
                     List.of("Indicaciones", s.patientInstructions() == null ? "—" : s.patientInstructions())));
             if (s.painMap() != null) {
                 rows.add(List.of("Mapa del dolor", s.painMap().isEmpty() ? "Sin dolor" : String.join("; ",
                         s.painMap())));
             }
+            rows.addAll(s.soapDetails());
             pdf.table(FIELDS, rows, false);
             pdf.space(4);
         }

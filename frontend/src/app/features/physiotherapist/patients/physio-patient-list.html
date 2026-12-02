@@ -1,6 +1,6 @@
 <app-page-header
-  title="Gestión de Pacientes"
-  subtitle="Registro, expedientes clínicos y control terapéutico"
+  title="Mis Pacientes"
+  subtitle="Expediente de cada paciente: resumen, valoración, mapa del dolor, sesiones y línea de tiempo"
 />
 
 <section class="filters" aria-label="Búsqueda de pacientes">
@@ -131,13 +131,16 @@
         xPosition="before"
         [aria-label]="'Acciones de ' + fullName(patient)"
       >
-        @if (patient.clinicalRecordId !== null) {
-          <a mat-menu-item [routerLink]="recordLink(patient)">Ver historial</a>
-        }
         @if (patient.currentTreatment; as treatment) {
           <a
             mat-menu-item
-            [routerLink]="['/physio/patients', patient.id, 'treatments', treatment.id]"
+            [routerLink]="['/physio/patients', patient.id, 'treatments', treatment.id, 'summary']"
+          >
+            Abrir expediente
+          </a>
+          <a
+            mat-menu-item
+            [routerLink]="['/physio/patients', patient.id, 'treatments', treatment.id, 'plan']"
           >
             Plan y asignación
           </a>
@@ -146,6 +149,11 @@
             [routerLink]="['/physio/patients', patient.id, 'treatments', treatment.id, 'timeline']"
           >
             Línea de tiempo
+          </a>
+        }
+        @if (patient.clinicalRecordId !== null) {
+          <a mat-menu-item [routerLink]="['/physio/patients', patient.id, 'clinical-record']">
+            Historial y exportación
           </a>
         }
         @if (patient.clinicalRecordId === null) {

@@ -185,7 +185,7 @@
         </aside>
       </div>
       <div class="card-actions">
-        <a mat-stroked-button [routerLink]="['/physio/patients', patientId, 'treatments', t.id]">
+        <a mat-stroked-button [routerLink]="['/physio/patients', patientId, 'treatments', t.id, 'plan']">
           <mat-icon aria-hidden="true">manage_accounts</mat-icon>
           Plan y asignación
         </a>
@@ -308,7 +308,7 @@
               </a>
               <a
                 mat-stroked-button
-                [routerLink]="['/physio/patients', patientId, 'treatments', previous.id]"
+                [routerLink]="['/physio/patients', patientId, 'treatments', previous.id, 'plan']"
                 [attr.aria-label]="'Plan y asignación del tratamiento ' + previous.diagnosis.code"
               >
                 Plan y asignación

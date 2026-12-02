@@ -34,6 +34,16 @@
     @if (s.patientInstructions) {
       <div class="instruction wrap"><strong>Indicación:</strong> {{ s.patientInstructions }}</div>
     }
+    @if (s.homeExercises.length > 0) {
+      <!-- MEJ-10: the home exercises with their dose -->
+      <ul class="exercises" aria-label="Ejercicios para casa">
+        @for (exercise of s.homeExercises; track exercise.name) {
+          <li class="wrap">
+            <strong>Para casa:</strong> {{ exercise.name }}, {{ exercise.dosage }}
+          </li>
+        }
+      </ul>
+    }
   </ng-template>
 
   <ng-template appDataTableCell="status" [appDataTableCellOf]="sessions()" let-s>

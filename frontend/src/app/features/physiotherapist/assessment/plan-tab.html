@@ -41,6 +41,15 @@
           <input matSliderThumb formControlName="frequencyPerWeek" aria-labelledby="frequency-label" />
         </mat-slider>
       </div>
+      <mat-form-field appearance="fill" subscriptSizing="dynamic">
+        <mat-label>Reevaluar cada</mat-label>
+        <mat-select formControlName="reassessmentEvery">
+          <mat-option [value]="null">Valor de la clínica</mat-option>
+          @for (option of reassessmentOptions; track option) {
+            <mat-option [value]="option">{{ option }} sesiones realizadas</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
     </div>
     <p class="chips-label" id="interventions-label">Intervenciones previstas</p>
     <mat-chip-listbox multiple formControlName="interventions" aria-labelledby="interventions-label">

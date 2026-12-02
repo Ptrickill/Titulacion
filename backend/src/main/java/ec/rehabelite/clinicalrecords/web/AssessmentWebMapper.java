@@ -1,6 +1,7 @@
 package ec.rehabelite.clinicalrecords.web;
 
 import ec.rehabelite.clinicalrecords.Contraindication;
+import ec.rehabelite.clinicalrecords.application.AssessmentService.AssessmentComparison;
 import ec.rehabelite.clinicalrecords.application.AssessmentService.AssessmentPage;
 import ec.rehabelite.clinicalrecords.application.AssessmentService.SavedAnamnesis;
 import ec.rehabelite.clinicalrecords.domain.ClinicalRecord;
@@ -9,26 +10,33 @@ import ec.rehabelite.clinicalrecords.domain.assessment.AnamnesisCatalog.Clinical
 import ec.rehabelite.clinicalrecords.domain.assessment.AnamnesisData;
 import ec.rehabelite.clinicalrecords.domain.assessment.AnamnesisData.FlagAnswer;
 import ec.rehabelite.clinicalrecords.domain.assessment.BackgroundData;
+import ec.rehabelite.clinicalrecords.domain.assessment.Assessment;
 import ec.rehabelite.clinicalrecords.domain.assessment.CatalogOption;
+import ec.rehabelite.clinicalrecords.domain.assessment.ExaminationCatalog.AssessmentKind;
 import ec.rehabelite.clinicalrecords.domain.assessment.ExaminationCatalog.FunctionalScale;
 import ec.rehabelite.clinicalrecords.domain.assessment.ExaminationData;
 import ec.rehabelite.clinicalrecords.domain.assessment.ExaminationData.RomData;
 import ec.rehabelite.clinicalrecords.domain.assessment.ExaminationData.ScaleData;
 import ec.rehabelite.clinicalrecords.domain.assessment.PlanCatalog.IcfItem;
 import ec.rehabelite.clinicalrecords.domain.assessment.PlanData;
+import ec.rehabelite.clinicalrecords.domain.assessment.GoalProgress;
 import ec.rehabelite.clinicalrecords.domain.assessment.ProcedureConsent;
+import ec.rehabelite.clinicalrecords.domain.assessment.ReassessmentStatus;
 import ec.rehabelite.clinicalrecords.domain.assessment.RomEvaluation;
 import ec.rehabelite.clinicalrecords.domain.assessment.ScaleReading;
 import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentGoal;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.AlertsResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.AnamnesisResponse;
+import ec.rehabelite.clinicalrecords.web.AssessmentResponses.AssessmentPointResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.AssessmentResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.BackgroundResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.BandResponse;
+import ec.rehabelite.clinicalrecords.web.AssessmentResponses.ComparisonResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.ConditionResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.ExaminationResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.FactorResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.FlagResponse;
+import ec.rehabelite.clinicalrecords.web.AssessmentResponses.GoalProgressResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.GoalResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.HeaderResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.Labeled;
@@ -37,6 +45,7 @@ import ec.rehabelite.clinicalrecords.web.AssessmentResponses.MedicationResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.PainZoneResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.PlanResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.ProcedureConsentResponse;
+import ec.rehabelite.clinicalrecords.web.AssessmentResponses.ReassessmentResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.RomEvaluationResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.RomResponse;
 import ec.rehabelite.clinicalrecords.web.AssessmentResponses.ScaleResponse;
@@ -85,7 +94,34 @@ class AssessmentWebMapper {
                 page.goals().stream().map(AssessmentWebMapper::toResponse).toList(),
                 page.procedureConsents().stream()
                         .map(consent -> toResponse(consent, page.nameOf(consent.getRecordedBy()))).toList(),
-                legacyNotes(page.record(), treatment));
+                legacyNotes(page.record(), treatment), toResponse(page.reassessment()));
+    }
+
+    static ReassessmentResponse toResponse(ReassessmentStatus status) {
+        return new ReassessmentResponse(status.every(), status.completedSessions(), status.sinceLastAssessment(),
+                status.lastAssessedOn(), status.due());
+    }
+
+    /** The comparison of the assessments (MEJ-10): the scales without bands with their change from the initial one. */
+    ComparisonResponse toResponse(AssessmentComparison comparison) {
+        Treatment treatment = comparison.treatment();
+        ExaminationData initial = comparison.assessments().stream()
+                .filter(assessment -> assessment.getKind() == AssessmentKind.INITIAL)
+                .findFirst().map(Assessment::data).orElse(null);
+        List<AssessmentPointResponse> points = comparison.assessments().stream()
+                .map(assessment -> new AssessmentPointResponse(assessment.getId(), assessment.getKind().name(),
+                        assessment.getAssessedOn(), assessment.getCompletedSessionsAt(),
+                        toResponse(assessment.data(),
+                                assessment.getKind() == AssessmentKind.INITIAL ? null : initial)))
+                .toList();
+        List<GoalProgressResponse> goals = comparison.goals().stream()
+                .map(goal -> {
+                    GoalProgress progress = comparison.progress().get(goal.getId());
+                    return new GoalProgressResponse(toResponse(goal), progress.currentValue(), progress.reached());
+                })
+                .toList();
+        return new ComparisonResponse(treatment.getId(), treatment.isActive(), comparison.currentPainScore(),
+                toResponse(comparison.reassessment()), points, goals);
     }
 
     BackgroundResponse toResponse(BackgroundData data) {
@@ -108,6 +144,11 @@ class AssessmentWebMapper {
     }
 
     ExaminationResponse toResponse(ExaminationData data) {
+        return toResponse(data, null);
+    }
+
+    /** With the initial assessment, a scale also reads its change from the initial score (MEJ-10). */
+    private ExaminationResponse toResponse(ExaminationData data, ExaminationData initial) {
         return new ExaminationResponse(data.assessedOn(),
                 data.findings().stream().map(Enum::name).toList(), data.postureNote(), data.palpationNote(),
                 data.rom().stream().map(AssessmentWebMapper::toResponse).toList(),
@@ -115,16 +156,24 @@ class AssessmentWebMapper {
                         s.grade())).toList(),
                 data.specialTests().stream().map(t -> new SpecialTestResponse(t.test().name(), t.side().name(),
                         t.result().name())).toList(),
-                data.scales().stream().map(this::toResponse).toList());
+                data.scales().stream().map(scale -> toResponse(scale, initialScore(initial, scale))).toList());
+    }
+
+    private static BigDecimal initialScore(ExaminationData initial, ScaleData scale) {
+        if (initial == null) {
+            return null;
+        }
+        return initial.scales().stream().filter(earlier -> earlier.scale() == scale.scale())
+                .map(ScaleData::score).findFirst().orElse(null);
     }
 
     PlanResponse toResponse(int plannedSessions, PlanData plan) {
         if (plan == null) {
-            return new PlanResponse(plannedSessions, null, List.of(), null, List.of());
+            return new PlanResponse(plannedSessions, null, List.of(), null, List.of(), null);
         }
         return new PlanResponse(plannedSessions, plan.frequencyPerWeek(),
                 plan.icfItems().stream().map(IcfItem::code).toList(), plan.icfNote(),
-                plan.interventions().stream().map(Enum::name).toList());
+                plan.interventions().stream().map(Enum::name).toList(), plan.reassessmentEvery());
     }
 
     static GoalResponse toResponse(TreatmentGoal goal) {
@@ -160,9 +209,12 @@ class AssessmentWebMapper {
                 evaluation.grade().name(), evaluation.grade().label(), evaluation.grade().tone(), evaluation.label());
     }
 
-    /** The initial assessment has no earlier score: a scale without bands shows only its minimal important change. */
-    private ScaleResponse toResponse(ScaleData scale) {
-        ScaleReading reading = ScaleReading.of(scale.scale(), scale.score(), null,
+    /**
+     * A scale without bands shows its change from the earlier (initial) score, if any, and its minimal important
+     * change; the initial assessment has no earlier score.
+     */
+    private ScaleResponse toResponse(ScaleData scale, BigDecimal earlierScore) {
+        ScaleReading reading = ScaleReading.of(scale.scale(), scale.score(), earlierScore,
                 minimalImportantChange(scale.scale()));
         return new ScaleResponse(scale.scale().name(), scale.scoredOn(), scale.score(),
                 reading.band() == null ? null : new BandResponse(reading.band().label(), reading.band().tone()),

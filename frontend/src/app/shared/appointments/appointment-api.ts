@@ -95,6 +95,10 @@ export interface PhysioAppointment {
   activeTreatmentId: number | null;
   /** Scheduled and already started: it can be marked as attended or as a no-show. */
   canRecordAttendance: boolean;
+  /** MEJ-10: the therapy session registered from the appointment, or null. */
+  sessionId: number | null;
+  /** MEJ-10: an active treatment, no session yet, and attended or already started: "Registrar sesión". */
+  canRegisterSession: boolean;
 }
 
 /** "Mi agenda": the week of the authenticated physiotherapist. */

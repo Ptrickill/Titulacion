@@ -119,7 +119,7 @@ describe('ClinicalRecordView', () => {
     expect(plan).toContain('Activo');
     expect(plan).toContain('Lcda. Valeria Andrade');
     expect(link('Plan y asignación')?.getAttribute('href')).toBe(
-      '/physio/patients/15/treatments/30',
+      '/physio/patients/15/treatments/30/plan',
     );
   });
 
@@ -154,7 +154,7 @@ describe('ClinicalRecordView', () => {
     const plan = Array.from(previous.querySelectorAll('a')).find(
       (a) => a.textContent?.trim() === 'Plan y asignación',
     );
-    expect(plan?.getAttribute('href')).toBe('/physio/patients/15/treatments/20');
+    expect(plan?.getAttribute('href')).toBe('/physio/patients/15/treatments/20/plan');
   });
 
   it('opens the assessment, the sessions of the active treatment and the session form', async () => {

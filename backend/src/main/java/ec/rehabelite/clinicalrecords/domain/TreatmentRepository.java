@@ -89,6 +89,17 @@ public interface TreatmentRepository extends JpaRepository<Treatment, Long>, Tre
     Page<ActiveTreatment> findWithCurrentResponsibleIn(TreatmentStatus status, Collection<Long> responsibleIds,
             Pageable pageable);
 
+    /**
+     * The treatments in the status whose current responsible is the physiotherapist (MEJ-10: "Inicio"), with their
+     * clinical record and diagnosis, from the most recent start. One statement.
+     */
+    @Query("""
+            SELECT t FROM Treatment t JOIN FETCH t.clinicalRecord JOIN FETCH t.diagnosis
+            JOIN ResponsibleAssignment a ON a.treatment = t AND a.validTo IS NULL
+            WHERE t.status = :status AND a.physiotherapistId = :physiotherapistId
+            ORDER BY t.startDate DESC, t.id DESC""")
+    List<Treatment> findOfCurrentResponsible(TreatmentStatus status, Long physiotherapistId);
+
     /** Locks the treatment row until the transaction ends, so concurrent changes run one after the other. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT t FROM Treatment t WHERE t.id = :id")

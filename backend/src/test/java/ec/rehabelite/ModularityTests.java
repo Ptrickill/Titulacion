@@ -52,6 +52,17 @@ class ModularityTests {
                 .isTrue();
     }
 
+    /**
+     * MEJ-10: a session registered from an appointment marks it attended through AppointmentAttendance, and "Mi
+     * agenda" asks sessions which appointments already have a session through AppointmentSessionLinks, which
+     * appointments declares and sessions implements: sessions depends on appointments, never the other way round.
+     */
+    @Test
+    void sessionsUsesAppointmentsOneWay() {
+        assertThat(module("sessions").getDirectDependencies(modules).containsModuleNamed("appointments")).isTrue();
+        assertThat(module("appointments").getDirectDependencies(modules).containsModuleNamed("sessions")).isFalse();
+    }
+
     @Test
     void writesModuleDocumentation() {
         new Documenter(modules).writeDocumentation();

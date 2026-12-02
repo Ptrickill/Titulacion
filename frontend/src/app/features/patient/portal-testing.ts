@@ -62,6 +62,7 @@ export function fakeSession(overrides: Partial<PortalSession> = {}): PortalSessi
     activitiesPerformed: 'Movilización lumbar y TENS 15 minutos',
     status: 'COMPLETED',
     patientInstructions: 'Calor local 15 minutos',
+    homeExercises: [],
     ...overrides,
   };
 }

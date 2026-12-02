@@ -1,16 +1,22 @@
 import { Routes } from '@angular/router';
-import { PlaceholderPage, PlaceholderPageData } from '../../shared/layout/placeholder-page';
 import type { ClinicalRecordFormData } from './clinical-records/clinical-record-form';
 
+/**
+ * The area of the physiotherapist. Since MEJ-10 the menu is "Inicio", "Mi Agenda" (with "Mi horario" as a tab) and
+ * "Mis Pacientes", which opens the patient record: one page per treatment with the tabs "Resumen", "Valoración",
+ * "Mapa del dolor" and "Sesiones y línea de tiempo" (child routes, see record/patient-record-context.ts). The former
+ * entries "Historial Clínico" and "Línea de Tiempo" go to "Mis Pacientes", and "Mi Horario" to "Mi Agenda". No route
+ * shows an empty placeholder: the AI assistant arrives with HU-16 and the equipment with MEJ-12.
+ */
 export const PHYSIO_ROUTES: Routes = [
   {
     path: '',
     title: 'Inicio | Rehab Elite',
-    loadComponent: () => import('./physio-dashboard').then((m) => m.PhysioDashboard),
+    loadComponent: () => import('./home/physio-home').then((m) => m.PhysioHome),
   },
   {
     path: 'patients',
-    title: 'Gestión de Pacientes | Rehab Elite',
+    title: 'Mis Pacientes | Rehab Elite',
     loadComponent: () => import('./patients/physio-patient-list').then((m) => m.PhysioPatientList),
   },
   {
@@ -38,84 +44,75 @@ export const PHYSIO_ROUTES: Routes = [
     loadComponent: () =>
       import('./clinical-records/clinical-record-form').then((m) => m.ClinicalRecordForm),
   },
+  // MEJ-10: the patient record of a treatment, with its tabs as child routes
   {
     path: 'patients/:patientId/treatments/:treatmentId',
-    title: 'Plan Terapéutico | Rehab Elite',
-    loadComponent: () => import('./clinical-records/treatment-page').then((m) => m.TreatmentPage),
+    loadComponent: () => import('./record/patient-record').then((m) => m.PatientRecord),
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'summary' },
+      {
+        path: 'summary',
+        title: 'Expediente | Rehab Elite',
+        loadComponent: () => import('./record/record-summary').then((m) => m.RecordSummary),
+      },
+      {
+        path: 'plan',
+        title: 'Plan Terapéutico | Rehab Elite',
+        loadComponent: () =>
+          import('./clinical-records/treatment-page').then((m) => m.TreatmentPage),
+      },
+      // MEJ-08: the structured physiotherapy assessment of the treatment
+      {
+        path: 'assessment',
+        title: 'Valoración Fisioterapéutica | Rehab Elite',
+        loadComponent: () => import('./assessment/assessment-page').then((m) => m.AssessmentPage),
+      },
+      // MEJ-10: the reassessment and the comparison with the initial assessment
+      {
+        path: 'reassessment',
+        title: 'Reevaluación | Rehab Elite',
+        loadComponent: () =>
+          import('./assessment/reassessment-page').then((m) => m.ReassessmentPage),
+      },
+      // MEJ-09: the body chart of the treatment and its evolution
+      {
+        path: 'body-chart',
+        title: 'Mapa Corporal del Dolor | Rehab Elite',
+        loadComponent: () => import('./body-chart/body-chart-page').then((m) => m.BodyChartPage),
+      },
+      {
+        path: 'timeline',
+        title: 'Línea de Tiempo | Rehab Elite',
+        loadComponent: () => import('./sessions/therapy-timeline').then((m) => m.TherapyTimeline),
+      },
+      {
+        path: 'sessions',
+        title: 'Sesiones del Tratamiento | Rehab Elite',
+        loadComponent: () =>
+          import('./sessions/therapy-session-list').then((m) => m.TherapySessionList),
+      },
+      {
+        path: 'sessions/new',
+        title: 'Registrar Sesión | Rehab Elite',
+        loadComponent: () =>
+          import('./sessions/therapy-session-form').then((m) => m.TherapySessionForm),
+      },
+      {
+        path: 'sessions/:sessionId/edit',
+        title: 'Corregir Sesión | Rehab Elite',
+        loadComponent: () =>
+          import('./sessions/therapy-session-form').then((m) => m.TherapySessionForm),
+      },
+    ],
   },
-  // MEJ-08: the structured physiotherapy assessment of the treatment
-  {
-    path: 'patients/:patientId/treatments/:treatmentId/assessment',
-    title: 'Valoración Fisioterapéutica | Rehab Elite',
-    loadComponent: () => import('./assessment/assessment-page').then((m) => m.AssessmentPage),
-  },
-  // MEJ-09: the body chart of the treatment and its evolution
-  {
-    path: 'patients/:patientId/treatments/:treatmentId/body-chart',
-    title: 'Mapa Corporal del Dolor | Rehab Elite',
-    loadComponent: () => import('./body-chart/body-chart-page').then((m) => m.BodyChartPage),
-  },
-  {
-    path: 'patients/:patientId/treatments/:treatmentId/sessions',
-    title: 'Sesiones del Tratamiento | Rehab Elite',
-    loadComponent: () =>
-      import('./sessions/therapy-session-list').then((m) => m.TherapySessionList),
-  },
-  {
-    path: 'patients/:patientId/treatments/:treatmentId/timeline',
-    title: 'Línea de Tiempo | Rehab Elite',
-    loadComponent: () => import('./sessions/therapy-timeline').then((m) => m.TherapyTimeline),
-  },
-  {
-    path: 'patients/:patientId/treatments/:treatmentId/sessions/new',
-    title: 'Registrar Sesión | Rehab Elite',
-    loadComponent: () =>
-      import('./sessions/therapy-session-form').then((m) => m.TherapySessionForm),
-  },
-  {
-    path: 'patients/:patientId/treatments/:treatmentId/sessions/:sessionId/edit',
-    title: 'Corregir Sesión | Rehab Elite',
-    loadComponent: () =>
-      import('./sessions/therapy-session-form').then((m) => m.TherapySessionForm),
-  },
-  {
-    path: 'clinical-records',
-    title: 'Historial Clínico | Rehab Elite',
-    component: PlaceholderPage,
-    data: {
-      heading: 'Expediente e Historial Clínico de Fisioterapia',
-      subtitle:
-        'Información diagnóstica, evaluación del dolor, hábitos, antecedentes y plan terapéutico',
-      icon: 'description',
-    } satisfies PlaceholderPageData,
-  },
-  // The timeline belongs to a treatment (HU-11): the menu entry opens the patients to choose one
-  {
-    path: 'timeline',
-    title: 'Línea de Tiempo | Rehab Elite',
-    loadComponent: () => import('./sessions/timeline-entry').then((m) => m.TimelineEntry),
-  },
-  // MEJ-04: the physiotherapist's own weekly schedule, read only
-  {
-    path: 'schedule',
-    title: 'Mi Horario | Rehab Elite',
-    loadComponent: () => import('./schedule/my-schedule').then((m) => m.MySchedule),
-  },
-  // MEJ-07: the own appointments of the day and the week, with the attendance and "Crear historial"
+  // MEJ-07: the own appointments of the day and the week; since MEJ-10 with "Mi horario" as a tab
   {
     path: 'agenda',
     title: 'Mi Agenda | Rehab Elite',
     loadComponent: () => import('./agenda/my-agenda').then((m) => m.MyAgenda),
   },
-  {
-    path: 'ai-assistant',
-    title: 'Asistente Clínico IA | Rehab Elite',
-    component: PlaceholderPage,
-    data: {
-      heading: 'Asistente Clínico de Inteligencia Artificial',
-      subtitle:
-        'Síntesis de la evolución terapéutica asistida por IA, validada por el fisioterapeuta',
-      icon: 'neurology',
-    } satisfies PlaceholderPageData,
-  },
+  // MEJ-10: the former menu entries open their new place
+  { path: 'schedule', redirectTo: 'agenda' },
+  { path: 'clinical-records', redirectTo: 'patients' },
+  { path: 'timeline', redirectTo: 'patients' },
 ];

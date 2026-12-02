@@ -8,6 +8,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { MatSliderModule } from '@angular/material/slider';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { filter, finalize, startWith, switchMap } from 'rxjs';
@@ -40,6 +41,7 @@ import { openGoalDialog } from './goal-dialog';
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatSelectModule,
     MatSliderModule,
     DateField,
     StatusBadge,
@@ -108,6 +110,8 @@ export class PlanTab {
   readonly consents = input.required<ProcedureConsent[]>();
   readonly editable = input(true);
   readonly saved = output<Plan>();
+  /** MEJ-10: the options of "Reevaluar cada": 1 to 30 completed sessions. */
+  protected readonly reassessmentOptions = Array.from({ length: 30 }, (_, index) => index + 1);
   readonly goalsChanged = output<Goal[]>();
   readonly consentsChanged = output<ProcedureConsent[]>();
 
@@ -118,6 +122,8 @@ export class PlanTab {
       Validators.max(200),
     ]),
     frequencyPerWeek: [2],
+    // MEJ-10: reassess every N completed sessions; null uses the clinic's default
+    reassessmentEvery: [null as number | null],
     icfItems: [[] as string[]],
     icfNote: ['', Validators.maxLength(300)],
     interventions: [[] as string[]],
@@ -199,6 +205,7 @@ export class PlanTab {
     const plan: Plan = {
       plannedSessions: value.plannedSessions!,
       frequencyPerWeek: value.frequencyPerWeek,
+      reassessmentEvery: value.reassessmentEvery,
       icfItems: value.icfItems,
       icfNote: value.icfNote.trim() || null,
       interventions: value.interventions,
@@ -269,6 +276,7 @@ export class PlanTab {
     this.form.reset({
       plannedSessions: plan.plannedSessions,
       frequencyPerWeek: plan.frequencyPerWeek ?? 2,
+      reassessmentEvery: plan.reassessmentEvery ?? null,
       icfItems: plan.icfItems,
       icfNote: plan.icfNote ?? '',
       interventions: plan.interventions,

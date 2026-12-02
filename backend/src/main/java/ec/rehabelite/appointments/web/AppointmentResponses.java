@@ -125,14 +125,17 @@ final class AppointmentResponses {
             @Schema(description = "Tratamiento activo del paciente, para abrir su valoración (MEJ-08)", nullable = true)
             Long activeTreatmentId,
             @Schema(description = "Agendada y ya empezó: se puede marcar como atendida o no asistida")
-            boolean canRecordAttendance) {
+            boolean canRecordAttendance,
+            @Schema(description = "MEJ-10: sesión registrada desde la cita", nullable = true) Long sessionId,
+            @Schema(description = "MEJ-10: se puede registrar la sesión desde la cita (tratamiento activo, sin sesión, "
+                    + "atendida o agendada y ya empezó)") boolean canRegisterSession) {
 
         static PhysioAppointmentResponse of(PhysioAppointment row) {
             Appointment appointment = row.appointment();
             return new PhysioAppointmentResponse(appointment.getId(), appointment.getPatientId(), row.patientName(),
                     appointment.getAppointmentDate(), appointment.getStartTime(), appointment.getEndTime(),
                     appointment.getType(), appointment.getStatus(), row.hasClinicalRecord(),
-                    row.activeTreatmentId(), row.canRecordAttendance());
+                    row.activeTreatmentId(), row.canRecordAttendance(), row.sessionId(), row.canRegisterSession());
         }
 
     }

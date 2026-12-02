@@ -1,0 +1,59 @@
+// MEJ-10: the editable lists of a SOAP session (measurements, interventions and home exercises)
+:host {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 0.8fr) auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+}
+
+:host(app-session-exercises) .row {
+  grid-template-columns: minmax(0, 2.4fr) repeat(3, minmax(0, 0.8fr)) auto;
+}
+
+.problem,
+.hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+}
+
+.problem {
+  color: var(--re-danger);
+}
+
+.hint {
+  color: var(--re-text-muted);
+}
+
+mat-chip-listbox {
+  max-width: 100%;
+}
+
+.durations {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+// On a phone each row stacks: the code on its own line, the numbers below
+@media (max-width: 719.98px) {
+  .row,
+  :host(app-session-exercises) .row {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  }
+
+  .code {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+}

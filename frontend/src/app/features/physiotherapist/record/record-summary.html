@@ -1,0 +1,123 @@
+@if (resource.error() && !resource.isLoading()) {
+  <app-empty-state
+    icon="cloud_off"
+    title="No se pudo cargar el resumen"
+    message="Revise su conexión e intente nuevamente."
+  >
+    <button mat-stroked-button type="button" (click)="resource.reload()">Reintentar</button>
+  </app-empty-state>
+} @else if (resource.hasValue()) {
+  @let a = resource.value().assessment;
+  @let al = alerts()!;
+  <div class="grid">
+    <section class="card alerts" aria-labelledby="alerts-title">
+      <h2 id="alerts-title"><mat-icon aria-hidden="true">warning</mat-icon> Alertas</h2>
+      @if (al.medicalReferralSuggested || al.contraindications.length > 0 || al.hasAllergies) {
+        <ul>
+          @if (al.medicalReferralSuggested) {
+            <li class="danger">
+              <strong>Derivación médica sugerida:</strong>
+              @for (flag of al.redFlags; track flag.code; let last = $last) {
+                {{ flag.label }}{{ last ? '' : ', ' }}
+              }
+            </li>
+          }
+          @for (item of al.contraindications; track item.code) {
+            <li class="warning"><strong>Contraindicación:</strong> {{ item.label }}</li>
+          }
+          @if (al.hasAllergies) {
+            <li class="warning">
+              <strong>Alergias:</strong> {{ al.allergyDetails || 'sí (sin detalle)' }}
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="muted">Sin alertas registradas en la valoración.</p>
+      }
+    </section>
+
+    <section class="card" aria-labelledby="pain-title">
+      <h2 id="pain-title"><mat-icon aria-hidden="true">monitor_heart</mat-icon> EVA</h2>
+      <div class="pain">
+        <div>
+          <span class="muted">Inicial</span>
+          <app-status-badge
+            [label]="a.header.initialPainScore + '/10'"
+            [tone]="painTone(a.header.initialPainScore)"
+          />
+        </div>
+        <mat-icon aria-hidden="true">arrow_forward</mat-icon>
+        <div>
+          <span class="muted">Actual</span>
+          <app-status-badge
+            [label]="a.header.currentPainScore + '/10'"
+            [tone]="painTone(a.header.currentPainScore)"
+          />
+        </div>
+      </div>
+      <p class="muted">
+        {{ a.reassessment.completedSessions }} de {{ a.header.plannedSessions }} sesiones
+        realizadas
+        @if (a.header.responsibleName) {
+          · Responsable: {{ a.header.responsibleName }}
+        }
+      </p>
+      <a mat-stroked-button [routerLink]="[base, 'plan']">
+        <mat-icon aria-hidden="true">assignment_ind</mat-icon>
+        Plan y asignación
+      </a>
+    </section>
+
+    <section class="card" aria-labelledby="reassessment-title">
+      <h2 id="reassessment-title"><mat-icon aria-hidden="true">event_repeat</mat-icon> Reevaluación</h2>
+      @if (a.reassessment.due) {
+        <app-status-badge label="Reevaluación pendiente" tone="warning" />
+      }
+      <p class="muted">
+        Cada {{ a.reassessment.every }} sesiones realizadas;
+        {{ a.reassessment.sinceLastAssessment }} desde la última
+        valoración{{
+          a.reassessment.lastAssessedOn
+            ? ' del ' + (a.reassessment.lastAssessedOn | date: 'dd/MM/yyyy')
+            : ''
+        }}.
+      </p>
+      @if (a.reassessment.due) {
+        <a mat-flat-button [routerLink]="[base, 'reassessment']">
+          <mat-icon aria-hidden="true">compare_arrows</mat-icon>
+          Reevaluar ahora
+        </a>
+      } @else {
+        <a mat-stroked-button [routerLink]="[base, 'reassessment']">
+          <mat-icon aria-hidden="true">compare_arrows</mat-icon>
+          Ver comparación
+        </a>
+      }
+    </section>
+
+    <section class="card goals" aria-labelledby="goals-title">
+      <h2 id="goals-title"><mat-icon aria-hidden="true">flag</mat-icon> Objetivos SMART</h2>
+      @if (a.goals.length > 0) {
+        <ul>
+          @for (goal of a.goals; track goal.id) {
+            <li>
+              <app-status-badge
+                [label]="goal.status === 'ACHIEVED' ? 'Logrado' : 'En curso'"
+                [tone]="goal.status === 'ACHIEVED' ? 'success' : 'info'"
+              />
+              <span>{{ goalText(goal) }}</span>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="muted">Aún no hay objetivos: se definen en "Diagnóstico y plan" de la valoración.</p>
+      }
+      <a mat-stroked-button [routerLink]="[base, 'assessment']">
+        <mat-icon aria-hidden="true">assignment</mat-icon>
+        Abrir la valoración
+      </a>
+    </section>
+  </div>
+} @else {
+  <mat-progress-bar mode="indeterminate" aria-label="Cargando el resumen" />
+}

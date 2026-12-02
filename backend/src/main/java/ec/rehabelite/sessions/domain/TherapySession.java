@@ -2,7 +2,11 @@ package ec.rehabelite.sessions.domain;
 
 import ec.rehabelite.clinicalrecords.PainZone;
 import ec.rehabelite.shared.crypto.EncryptedText;
+import ec.rehabelite.sessions.domain.SoapDetails.AppliedIntervention;
+import ec.rehabelite.sessions.domain.SoapDetails.HomeExercisePrescription;
+import ec.rehabelite.sessions.domain.SoapDetails.Measurement;
 import ec.rehabelite.shared.domain.BusinessRuleException;
+import ec.rehabelite.shared.domain.InvalidRequestException;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
@@ -32,7 +36,8 @@ import org.hibernate.envers.Audited;
  * physiotherapist as responsible; neither changes afterwards. A session is never deleted: a correction replaces the
  * editable fields and Hibernate Envers keeps every version of the row in therapy_sessions_aud.
  * <p>
- * The treatment and the responsible belong to other modules, so they are referenced by id only.
+ * The treatment, the responsible and the appointment (MEJ-10) belong to other modules, so they are referenced by id
+ * only. Since MEJ-10 a completed session may carry its SOAP details ({@link SoapDetails}).
  */
 @Entity
 @Table(name = "therapy_sessions")
@@ -45,6 +50,10 @@ public class TherapySession {
     public static final int MAX_PAIN_SCORE = 10;
     static final String PAIN_SCORE_OUT_OF_RANGE = "La EVA debe estar entre 0 y 10.";
     static final String PAIN_MAP_ONLY_WHEN_COMPLETED = "El mapa del dolor solo se registra en una sesión realizada.";
+    static final String SOAP_ONLY_WHEN_COMPLETED = "La comparación, las mediciones, la tolerancia, las intervenciones y "
+            + "los ejercicios para casa solo se registran en una sesión realizada.";
+    static final String ACTIVITIES_REQUIRED = "Indique las actividades realizadas o elija las intervenciones aplicadas.";
+    static final int SOAP_BATCH = 500;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -68,8 +77,9 @@ public class TherapySession {
     @Column(name = "session_type", nullable = false, length = 50)
     private String sessionType;
 
+    /** Optional since MEJ-10: a SOAP session may name only its interventions. */
     @Convert(converter = EncryptedText.class)
-    @Column(name = "activities_performed", nullable = false)
+    @Column(name = "activities_performed")
     private String activitiesPerformed;
 
     /** Internal note for the physiotherapy team; never shown in the patient portal. */
@@ -115,6 +125,37 @@ public class TherapySession {
     @BatchSize(size = 50)
     private List<TherapySessionPainZone> painZones = new ArrayList<>();
 
+    /** MEJ-10: the appointment of "Mi agenda" the session was registered from, or null; it never changes. */
+    @Column(name = "appointment_id", updatable = false)
+    private Long appointmentId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "compared_to_previous", length = 10)
+    private SessionComparison comparedToPrevious;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    private Tolerance tolerance;
+
+    /**
+     * The SOAP collections (MEJ-10) of up to {@value #SOAP_BATCH} sessions load at once, so a timeline, the portal or
+     * the export read each one in a single statement whatever the number of sessions.
+     */
+    @OneToMany(mappedBy = "session", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id")
+    @BatchSize(size = SOAP_BATCH)
+    private List<TherapySessionMeasurement> measurements = new ArrayList<>();
+
+    @OneToMany(mappedBy = "session", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id")
+    @BatchSize(size = SOAP_BATCH)
+    private List<TherapySessionIntervention> interventions = new ArrayList<>();
+
+    @OneToMany(mappedBy = "session", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id")
+    @BatchSize(size = SOAP_BATCH)
+    private List<TherapySessionHomeExercise> homeExercises = new ArrayList<>();
+
     /**
      * New session with the given sequence number, registered by (and under the responsibility of) the physiotherapist.
      *
@@ -122,8 +163,21 @@ public class TherapySession {
      */
     public static TherapySession register(Long treatmentId, int sequenceNumber, Long physiotherapistId,
             TherapySessionData data, Instant now) {
+        return register(treatmentId, sequenceNumber, physiotherapistId, null, data, now);
+    }
+
+    /**
+     * New session registered from an appointment (MEJ-10), or without one when {@code appointmentId} is null.
+     *
+     * @throws BusinessRuleException if the pain score is outside 0–10, or the pain map or the SOAP details come in a
+     *         session that is not completed
+     * @throws InvalidRequestException if there are neither activities nor interventions
+     */
+    public static TherapySession register(Long treatmentId, int sequenceNumber, Long physiotherapistId,
+            Long appointmentId, TherapySessionData data, Instant now) {
         TherapySession session = new TherapySession();
         session.treatmentId = treatmentId;
+        session.appointmentId = appointmentId;
         session.sequenceNumber = sequenceNumber;
         session.responsibleId = physiotherapistId;
         session.apply(data);
@@ -156,7 +210,26 @@ public class TherapySession {
     /** The editable fields as they are now. */
     public TherapySessionData data() {
         return new TherapySessionData(sessionDate, sessionTime, sessionType, activitiesPerformed,
-                clinicalObservations, patientInstructions, painScore, progressStatus, status, painMap().orElse(null));
+                clinicalObservations, patientInstructions, painScore, progressStatus, status, painMap().orElse(null),
+                soap());
+    }
+
+    /**
+     * Only what the patient may read of the SOAP details (MEJ-10, D66): the interventions applied and the home
+     * exercises. The comparison, the tolerance and the measurements are not read, so the portal never loads them.
+     */
+    public SoapDetails patientSoap() {
+        return new SoapDetails(null, null, List.of(),
+                interventions.stream().map(TherapySessionIntervention::data).toList(),
+                homeExercises.stream().map(TherapySessionHomeExercise::data).toList());
+    }
+
+    /** The SOAP details (MEJ-10); {@link SoapDetails#NONE} when the session has none. */
+    public SoapDetails soap() {
+        return new SoapDetails(comparedToPrevious, tolerance,
+                measurements.stream().map(TherapySessionMeasurement::data).toList(),
+                interventions.stream().map(TherapySessionIntervention::data).toList(),
+                homeExercises.stream().map(TherapySessionHomeExercise::data).toList());
     }
 
     /** The recorded pain map (MEJ-09), or empty when it was not recorded. */
@@ -172,7 +245,14 @@ public class TherapySession {
         if (data.painMap() != null && data.status() != SessionStatus.COMPLETED) {
             throw new BusinessRuleException(PAIN_MAP_ONLY_WHEN_COMPLETED);
         }
+        if (!data.soap().isEmpty() && data.status() != SessionStatus.COMPLETED) {
+            throw new BusinessRuleException(SOAP_ONLY_WHEN_COMPLETED);
+        }
         TherapySessionData normalized = data.normalized();
+        if (normalized.activitiesPerformed() == null && normalized.soap().interventions().isEmpty()) {
+            throw new InvalidRequestException(ACTIVITIES_REQUIRED);
+        }
+        applySoap(normalized.soap());
         painMapRecorded = normalized.painMap() != null;
         painZones.clear();
         if (painMapRecorded) {
@@ -187,6 +267,23 @@ public class TherapySession {
         painScore = (short) normalized.painScore();
         progressStatus = normalized.progressStatus();
         status = normalized.status();
+    }
+
+    private void applySoap(SoapDetails soap) {
+        comparedToPrevious = soap.comparedToPrevious();
+        tolerance = soap.tolerance();
+        measurements.clear();
+        for (Measurement measurement : soap.measurements()) {
+            measurements.add(new TherapySessionMeasurement(this, measurement));
+        }
+        interventions.clear();
+        for (AppliedIntervention intervention : soap.interventions()) {
+            interventions.add(new TherapySessionIntervention(this, intervention));
+        }
+        homeExercises.clear();
+        for (HomeExercisePrescription exercise : soap.homeExercises()) {
+            homeExercises.add(new TherapySessionHomeExercise(this, exercise));
+        }
     }
 
 }

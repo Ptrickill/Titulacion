@@ -47,6 +47,10 @@ public class TreatmentPlan {
     @Column(name = "icf_note")
     private String icfNote;
 
+    /** MEJ-10: every how many completed sessions to reassess; null uses the application default. */
+    @Column(name = "reassessment_every")
+    private Integer reassessmentEvery;
+
     @Column(name = "created_by", updatable = false)
     private Long createdBy;
 
@@ -89,7 +93,7 @@ public class TreatmentPlan {
 
     public PlanData data() {
         return new PlanData(frequencyPerWeek, icfItems.stream().map(PlanIcfItem::getItem).toList(), icfNote,
-                interventions.stream().map(PlanIntervention::getIntervention).toList());
+                interventions.stream().map(PlanIntervention::getIntervention).toList(), reassessmentEvery);
     }
 
     public List<Intervention> plannedInterventions() {
@@ -99,6 +103,7 @@ public class TreatmentPlan {
     private void apply(PlanData data) {
         frequencyPerWeek = data.frequencyPerWeek();
         icfNote = data.icfNote();
+        reassessmentEvery = data.reassessmentEvery();
         icfItems.clear();
         for (IcfItem item : data.icfItems()) {
             icfItems.add(new PlanIcfItem(this, item));

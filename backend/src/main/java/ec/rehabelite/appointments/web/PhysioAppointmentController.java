@@ -30,8 +30,9 @@ class PhysioAppointmentController {
     @GetMapping
     @Operation(summary = "Consultar mi agenda",
             description = "Citas agendadas, atendidas y no asistidas de la semana del fisioterapeuta autenticado, en "
-                    + "orden cronológico, con si el paciente ya tiene historial clínico y si se puede registrar su "
-                    + "asistencia. La cuenta sale del token; no recibe ids. No se audita.")
+                    + "orden cronológico, con si el paciente ya tiene historial clínico, si se puede registrar su "
+                    + "asistencia y, desde MEJ-10, la sesión registrada desde la cita o si se puede registrar. La "
+                    + "cuenta sale del token; no recibe ids. No se audita.")
     @ApiResponse(responseCode = "200", description = "Agenda de la semana")
     @ApiResponse(responseCode = "400", description = "La semana no empieza un lunes", content = @Content(
             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))

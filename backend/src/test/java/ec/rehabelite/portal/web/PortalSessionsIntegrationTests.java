@@ -63,7 +63,8 @@ class PortalSessionsIntegrationTests extends AbstractIntegrationTest {
     private static final String NO_LINKED_PATIENT = "La cuenta no tiene un paciente vinculado.";
     /** The properties of a session in the portal: nothing else may ever appear. */
     private static final Set<String> SESSION_PROPERTIES = Set.of("sequenceNumber", "sessionDate", "sessionTime",
-            "sessionType", "responsibleName", "painScore", "activitiesPerformed", "status", "patientInstructions");
+            "sessionType", "responsibleName", "painScore", "activitiesPerformed", "status", "patientInstructions",
+            "homeExercises");
 
     @Autowired
     private MockMvc mockMvc;

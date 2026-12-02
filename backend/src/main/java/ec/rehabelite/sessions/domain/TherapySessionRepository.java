@@ -115,6 +115,15 @@ public interface TherapySessionRepository extends JpaRepository<TherapySession, 
             ORDER BY s.sessionDate, s.sessionTime, s.sequenceNumber""")
     List<TherapySession> findWithPainMap(Long treatmentId);
 
+    /** Whether a session was already registered from the appointment (MEJ-10). */
+    boolean existsByAppointmentId(Long appointmentId);
+
+    /** The sessions registered from the appointments (MEJ-10, "Mi agenda"), in one statement; only the ids. */
+    @Query("""
+            SELECT s.appointmentId AS appointmentId, s.id AS sessionId FROM TherapySession s
+            WHERE s.appointmentId IN :appointmentIds""")
+    List<AppointmentSession> findSessionsOfAppointments(Collection<Long> appointmentIds);
+
     /** Locks the session row until the transaction ends, so two corrections never overwrite each other. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM TherapySession s WHERE s.id = :id")

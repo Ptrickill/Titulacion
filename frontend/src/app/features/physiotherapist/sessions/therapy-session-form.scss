@@ -39,6 +39,7 @@ mat-form-field {
 }
 
 .notice,
+.info,
 .error {
   display: flex;
   align-items: center;
@@ -54,6 +55,12 @@ mat-form-field {
   background: var(--re-warning-bg);
   border: 1px solid var(--re-warning-border);
   font-weight: 600;
+}
+
+.info {
+  color: var(--re-text-teal);
+  background: var(--re-teal-50);
+  border: 1px solid var(--re-teal-100);
 }
 
 .error {
@@ -75,11 +82,65 @@ mat-form-field {
   }
 }
 
-// MEJ-09: the optional pain map of a completed session
-.pain-map {
+// MEJ-10: the four SOAP blocks, each under a thin line
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   min-width: 0;
   padding-top: 16px;
   border-top: 1px solid var(--re-gray-200);
+
+  h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: var(--re-text);
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  h4 {
+    margin: 4px 0 0;
+    color: var(--re-text-muted);
+    font-size: 13px;
+    font-weight: 700;
+  }
+}
+
+.letter {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--re-teal);
+  color: var(--re-navy);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+
+  mat-button-toggle-group {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}
+
+.choice-label {
+  color: var(--re-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.notes {
+  margin-top: 4px;
 }
 
 .pain-map-head {
@@ -89,11 +150,8 @@ mat-form-field {
   align-items: center;
   justify-content: space-between;
 
-  h3 {
+  h4 {
     margin: 0;
-    color: var(--re-text);
-    font-size: 15px;
-    font-weight: 700;
   }
 }
 

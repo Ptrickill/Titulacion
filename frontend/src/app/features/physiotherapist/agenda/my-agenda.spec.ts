@@ -123,7 +123,8 @@ describe('MyAgenda (MEJ-07)', () => {
       a.getAttribute('href'),
     ]);
     expect(links).toContainEqual(['note_add Crear historial', '/physio/patients/77/clinical-record/new']);
-    expect(links).toContainEqual(['Ver historial', '/physio/patients/78/clinical-record']);
+    // MEJ-10: a patient with an active treatment opens its record; without one, its clinical record
+    expect(links).toContainEqual(['Expediente', '/physio/patients/78/treatments/31']);
     // MEJ-08: the assessment of the active treatment opens with one click
     expect(links).toContainEqual([
       'assignment Valoración',
@@ -132,6 +133,54 @@ describe('MyAgenda (MEJ-07)', () => {
     expect(links.filter(([, href]) => href?.startsWith('/physio/patients/79/treatments'))).toEqual([]);
     // Not started yet: no attendance buttons
     expect(button('Atendida')).toBeUndefined();
+  });
+
+  it('registers the session of an appointment and then links to it (MEJ-10)', async () => {
+    await open(
+      fakePhysioAgenda({
+        appointments: [
+          fakePhysioAppointment(1, { patientId: 15, activeTreatmentId: 30, canRegisterSession: true }),
+          fakePhysioAppointment(2, {
+            start: '09:00',
+            end: '09:45',
+            patientId: 16,
+            activeTreatmentId: 31,
+            status: 'ATTENDED',
+            sessionId: 95,
+          }),
+        ],
+      }),
+    );
+
+    const links = Array.from(element.querySelectorAll('a')).map((a) => [
+      clean(a),
+      a.getAttribute('href'),
+    ]);
+    expect(links).toContainEqual([
+      'edit_note Registrar sesión',
+      '/physio/patients/15/treatments/30/sessions/new?appointment=1&date=2026-11-30&time=08:00',
+    ]);
+    expect(links).toContainEqual(['task_alt Ver sesión', '/physio/patients/16/treatments/31/timeline']);
+  });
+
+  it('shows "Mi horario" as the second tab', async () => {
+    await open(fakePhysioAgenda());
+    const tabs = Array.from(element.querySelectorAll('[role="tab"]')).map((tab) => clean(tab));
+    expect(tabs).toEqual(['Agenda', 'Mi horario']);
+
+    (element.querySelectorAll<HTMLElement>('[role="tab"]')[1]).click();
+    fixture.detectChanges();
+    backend.expectOne('/api/physio/schedule').flush({
+      staffId: 4,
+      fullName: 'Valeria Andrade Ruiz',
+      openingTime: '07:00',
+      closingTime: '20:00',
+      slots: [],
+    });
+    await fixture.whenStable();
+    expect(element.textContent).toContain('Horario semanal');
+    // Inside the tab, the schedule has no page header of its own
+    expect(element.querySelectorAll('app-page-header').length).toBe(1);
   });
 
   it('moves to another week, where today is not shown', async () => {
