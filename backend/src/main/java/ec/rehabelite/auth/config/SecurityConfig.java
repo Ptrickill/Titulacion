@@ -66,6 +66,12 @@ class SecurityConfig {
     static final String API_CONTENT_SECURITY_POLICY = "default-src 'none'; frame-ancestors 'none'";
     static final String DOCUMENTATION_CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; "
             + "style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'";
+    /**
+     * MEJ-11: an exam file is served as an opaque document: even opened directly, no script, form or plugin of it runs.
+     */
+    static final String FILE_CONTENT_SECURITY_POLICY = "sandbox; default-src 'none'; frame-ancestors 'none'";
+    static final java.util.regex.Pattern EXAM_FILE =
+            java.util.regex.Pattern.compile("^/api/patients/[^/]+/clinical-record/exams/[^/]+/files/[^/]+$");
     static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=()";
 
     @Bean
@@ -82,9 +88,7 @@ class SecurityConfig {
                         .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
                         .addHeaderWriter(new StaticHeadersWriter("Permissions-Policy", PERMISSIONS_POLICY))
                         .addHeaderWriter((request, response) -> response.setHeader("Content-Security-Policy",
-                                isDocumentation(request.getRequestURI())
-                                        ? DOCUMENTATION_CONTENT_SECURITY_POLICY
-                                        : API_CONTENT_SECURITY_POLICY)))
+                                contentSecurityPolicy(request.getRequestURI()))))
                 .authorizeHttpRequests(a -> {
                     a.requestMatchers(HttpMethod.POST, PUBLIC_AUTH_ENDPOINTS).permitAll()
                             .requestMatchers(HttpMethod.GET, PUBLIC_PRIVACY_NOTICE).permitAll()
@@ -111,6 +115,13 @@ class SecurityConfig {
 
     static boolean isDocumentation(String path) {
         return path.startsWith("/swagger-ui") || path.startsWith("/v3/api-docs");
+    }
+
+    static String contentSecurityPolicy(String path) {
+        if (isDocumentation(path)) {
+            return DOCUMENTATION_CONTENT_SECURITY_POLICY;
+        }
+        return EXAM_FILE.matcher(path).matches() ? FILE_CONTENT_SECURITY_POLICY : API_CONTENT_SECURITY_POLICY;
     }
 
     private static JwtAuthenticationConverter jwtAuthenticationConverter() {

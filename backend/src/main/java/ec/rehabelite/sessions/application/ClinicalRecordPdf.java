@@ -79,6 +79,11 @@ final class ClinicalRecordPdf {
             pdf.table(FIELDS, legacy, false);
         }
 
+        if (!record.exams().isEmpty()) {
+            pdf.heading("Exámenes complementarios (" + record.exams().size() + ")");
+            sections(pdf, record.exams());
+        }
+
         int number = 1;
         for (TreatmentExport treatment : record.treatments()) {
             treatment(pdf, number++, treatment);

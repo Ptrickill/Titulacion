@@ -26,7 +26,12 @@ import ec.rehabelite.clinicalrecords.domain.ResponsibleAssignmentRepository;
 import ec.rehabelite.clinicalrecords.domain.Treatment;
 import ec.rehabelite.clinicalrecords.domain.TreatmentStatusChange;
 import ec.rehabelite.clinicalrecords.domain.TreatmentStatusChangeRepository;
+import ec.rehabelite.clinicalrecords.domain.exam.Exam;
+import ec.rehabelite.clinicalrecords.domain.exam.ExamFileInfo;
+import ec.rehabelite.clinicalrecords.domain.exam.ExamFileRepository;
+import ec.rehabelite.clinicalrecords.domain.exam.ExamRepository;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -53,6 +58,8 @@ class ClinicalRecordExportService implements ClinicalRecordExportPort {
     private final TreatmentPlanRepository planRepository;
     private final TreatmentGoalRepository goalRepository;
     private final ProcedureConsentRepository procedureConsentRepository;
+    private final ExamRepository examRepository;
+    private final ExamFileRepository examFileRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -104,7 +111,22 @@ class ClinicalRecordExportService implements ClinicalRecordExportPort {
                                         plans.get(t.getId()), goals.getOrDefault(t.getId(), List.of()),
                                         consents.getOrDefault(t.getId(), List.of()))))
                         .toList(),
-                background);
+                background, exams(record.getId(), ids));
+    }
+
+    /** MEJ-11 (D72): the exams, the most recent first, with their number of files; two reads. */
+    private List<DocumentSection> exams(Long recordId, List<Long> treatmentIds) {
+        List<Exam> exams = examRepository.findByClinicalRecordIdOrderByExamDateDescIdDesc(recordId);
+        if (exams.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Long> fileCounts = examFileRepository.findInfoByExamIds(exams.stream().map(Exam::getId).toList())
+                .stream().collect(Collectors.groupingBy(ExamFileInfo::examId, Collectors.counting()));
+        Map<Long, Integer> numbers = new HashMap<>();
+        for (int i = 0; i < treatmentIds.size(); i++) {
+            numbers.put(treatmentIds.get(i), i + 1);
+        }
+        return ExamDocument.sections(exams, fileCounts, numbers);
     }
 
     private static List<DocumentSection> assessment(TreatmentAnamnesis anamnesis, Assessment initial,

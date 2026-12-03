@@ -52,10 +52,10 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void appliesV1ToV18() {
+    void appliesV1ToV19() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
                 .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17", "18");
+                        "17", "18", "19");
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -97,7 +97,9 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
                 // MEJ-09 (V16): the zones of the pain maps
                 "assessment_pain_zones", "therapy_session_pain_zones",
                 // MEJ-10 (V17): the SOAP details of the sessions
-                "therapy_session_measurements", "therapy_session_interventions", "therapy_session_home_exercises")) {
+                "therapy_session_measurements", "therapy_session_interventions", "therapy_session_home_exercises",
+                // MEJ-11 (V19): the exams (their files never change, so they have no versions)
+                "exams")) {
             assertThat(jdbc.queryForList(columns, String.class, table + "_aud")).as(table)
                     .isEqualTo(jdbc.queryForList(columns, String.class, table));
         }
@@ -872,6 +874,54 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
                     INSERT INTO treatment_status_changes (treatment_id, previous_status, new_status, reason, user_id,
                                                           changed_at)
                     VALUES (?, 'IN_ASSESSMENT', 'ACTIVE', 'enc:v1:r', ?, now())""", treatment, physio);
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
+        }
+    }
+
+    /**
+     * MEJ-11: V19 on a database at V18 with a clinical record. Nothing existing changes; an exam belongs to a record
+     * and has one of the eight types, and a file is a PDF, a JPEG or a PNG with a positive size and an orientation from
+     * 1 to 8.
+     */
+    @Test
+    void v19AddsTheExamsAndTheirFilesWithoutChangingTheExistingRows() {
+        String database = "mej11_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE DATABASE " + database);
+        try {
+            String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+            DriverManagerDataSource dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                    POSTGRES.getPassword());
+            JdbcTemplate other = new JdbcTemplate(dataSource);
+            configure(dataSource).target("18").load().migrate();
+            Long patient = other.queryForObject("""
+                    INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex)
+                    VALUES ('1710034065', '1710034065', 'Rosa', 'Ortiz', DATE '1968-04-12', 'FEMALE')
+                    RETURNING id""", Long.class);
+            Long record = other.queryForObject("INSERT INTO clinical_records (patient_id) VALUES (?) RETURNING id",
+                    Long.class, patient);
+
+            configure(dataSource).load().migrate();
+
+            assertThat(other.queryForObject("SELECT count(*) FROM clinical_records WHERE id = ?", Long.class, record))
+                    .isEqualTo(1L);
+            String exam = """
+                    INSERT INTO exams (clinical_record_id, exam_type, exam_date, zone_code, findings)
+                    VALUES (?, ?, DATE '2026-11-30', 'KNEE_FRONT_LEFT', 'enc:v1:h') RETURNING id""";
+            Long examId = other.queryForObject(exam, Long.class, record, "MRI");
+            assertThatThrownBy(() -> other.queryForObject(exam, Long.class, record, "DICOM"))
+                    .rootCause().hasMessageContaining("ck_exams_type");
+            String file = """
+                    INSERT INTO exam_files (exam_id, original_name, content_type, size_bytes, exif_orientation,
+                                            content)
+                    VALUES (?, 'enc:v1:n', ?, ?, ?, decode('656e6331', 'hex'))""";
+            other.update(file, examId, "image/jpeg", 10, 6);
+            assertThatThrownBy(() -> other.update(file, examId, "image/gif", 10, 1))
+                    .rootCause().hasMessageContaining("ck_exam_files_content_type");
+            assertThatThrownBy(() -> other.update(file, examId, "application/pdf", 0, 1))
+                    .rootCause().hasMessageContaining("ck_exam_files_size");
+            assertThatThrownBy(() -> other.update(file, examId, "image/png", 10, 9))
+                    .rootCause().hasMessageContaining("ck_exam_files_orientation");
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
         }

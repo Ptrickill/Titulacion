@@ -80,6 +80,12 @@ export const PHYSIO_ROUTES: Routes = [
         title: 'Mapa Corporal del Dolor | Rehab Elite',
         loadComponent: () => import('./body-chart/body-chart-page').then((m) => m.BodyChartPage),
       },
+      // MEJ-11: the complementary exams of the patient and their files
+      {
+        path: 'exams',
+        title: 'Exámenes Complementarios | Rehab Elite',
+        loadComponent: () => import('./exams/exams-page').then((m) => m.ExamsPage),
+      },
       {
         path: 'timeline',
         title: 'Línea de Tiempo | Rehab Elite',

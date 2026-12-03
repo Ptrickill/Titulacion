@@ -1,12 +1,12 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject } from '@angular/core';
+import { afterRenderEffect, Component, computed, inject, viewChild } from '@angular/core';
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
-import { MatTabsModule } from '@angular/material/tabs';
+import { MatTabNav, MatTabsModule } from '@angular/material/tabs';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import {
@@ -123,6 +123,27 @@ export class PatientRecord {
       this.tabs.find((tab) => tab.path === segment || (tab.also ?? []).includes(segment)) ?? null
     );
   });
+
+  private readonly tabNav = viewChild(MatTabNav);
+
+  constructor() {
+    // With five tabs (MEJ-11) a narrow page paginates them. Material scrolls to the active tab when it first lays them
+    // out, which can happen before the web font loads and the labels widen: measure again once the fonts are ready,
+    // and on every change of tab, so the active one is always in view.
+    afterRenderEffect(() => {
+      const nav = this.tabNav();
+      const active = this.activeTab();
+      const index = active ? this.tabs.indexOf(active) : -1;
+      if (!nav || index < 0) {
+        return;
+      }
+      const fontsReady: Promise<unknown> = document.fonts?.ready ?? Promise.resolve();
+      void fontsReady.then(() => {
+        nav.updatePagination();
+        nav._scrollToLabel(index);
+      });
+    });
+  }
 
   /** Another treatment of the patient opens its summary. */
   protected selectTreatment(treatmentId: number): void {

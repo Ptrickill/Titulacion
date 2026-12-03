@@ -16,6 +16,10 @@
       <mat-icon aria-hidden="true">timeline</mat-icon>
       Línea de tiempo
     </a>
+    <a actions mat-stroked-button [routerLink]="examsLink">
+      <mat-icon aria-hidden="true">attach_file</mat-icon>
+      Exámenes
+    </a>
   </app-page-header>
 }
 
@@ -102,6 +106,13 @@
       </dl>
     </mat-expansion-panel>
   }
+
+  <!-- MEJ-11: the reports and images of the complementary exams are attached in their own tab -->
+  <p class="exams-link">
+    <mat-icon aria-hidden="true">attach_file</mat-icon>
+    <span>Radiografías, resonancias, informes y otros exámenes del paciente:</span>
+    <a mat-button [routerLink]="examsLink">Ver exámenes complementarios</a>
+  </p>
 
   <mat-tab-group
     class="tabs"

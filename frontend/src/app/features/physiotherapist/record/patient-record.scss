@@ -66,6 +66,12 @@
   background: var(--re-card);
   border-radius: var(--re-radius-lg);
 
+  /* Five tabs since MEJ-11: a narrower padding keeps them all visible at 1366 px, without the pagination arrows */
+  .mat-mdc-tab-link {
+    min-width: 0;
+    padding-inline: 14px;
+  }
+
   mat-icon {
     margin-right: 6px;
   }

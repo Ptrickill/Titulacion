@@ -2,6 +2,7 @@ package ec.rehabelite.audit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -10,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import ec.rehabelite.AbstractIntegrationTest;
 import ec.rehabelite.TestClinicalRecords;
+import ec.rehabelite.TestExamFiles;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestSessions;
 import ec.rehabelite.TestTreatments;
@@ -34,9 +36,10 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 
 /**
  * HU-18: every operation on clinical data of the patients, clinicalrecords, sessions, portal and reports endpoints
@@ -674,6 +677,39 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
         assertThat(entriesOf(physio)).isEmpty();
     }
 
+    /** MEJ-11: an exam and its files; the storage indicator of the director holds only totals. */
+    @Test
+    void examsAreAuditedByExamAndTheirFilesAsReadToViewAndExportToDownload() throws Exception {
+        ClinicalData data = createRecord();
+        String exams = "/api/patients/" + data.patientId() + "/clinical-record/exams";
+        String created = perform(physio, post(exams).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"type\":\"XRAY\",\"examDate\":\"%s\",\"findings\":\"Sin fracturas\"}"
+                        .formatted(ClinicCalendar.today(Clock.systemUTC()))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Long examId = ((Number) JsonPath.read(created, "$.id")).longValue();
+        assertSingleEntry(physio, "CREATE", "Exam", examId);
+
+        String uploaded = perform(physio, multipart(exams + "/{id}/files", examId).file(new MockMultipartFile("file",
+                        "placa.png", "image/png", TestExamFiles.image(16, 16, "png"))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Long fileId = ((Number) JsonPath.read(uploaded, "$.id")).longValue();
+        assertSingleEntry(physio, "CREATE", "ExamFile", fileId);
+
+        perform(physio, get(exams)).andExpect(status().isOk());
+        assertSingleEntry(physio, "READ", "Exam", examId);
+        perform(physio, get(exams + "/{e}/files/{f}", examId, fileId)).andExpect(status().isOk());
+        assertSingleEntry(physio, "READ", "ExamFile", fileId);
+        perform(physio, get(exams + "/{e}/files/{f}", examId, fileId).param("disposition", "attachment"))
+                .andExpect(status().isOk());
+        assertSingleEntry(physio, "EXPORT", "ExamFile", fileId);
+
+        User director = createUser(Role.OPERATIONS_DIRECTOR);
+        perform(director, get("/api/operations/exam-storage")).andExpect(status().isOk());
+        assertThat(entriesOf(director)).isEmpty();
+    }
+
     // ----- helpers -----
 
     /** A new patient linked to the portal account; returns the patient id. */
@@ -732,7 +768,7 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
     }
 
     private ResultActions perform(User user,
-            MockHttpServletRequestBuilder request) throws Exception {
+            AbstractMockHttpServletRequestBuilder<?> request) throws Exception {
         return mockMvc.perform(request.header(HttpHeaders.AUTHORIZATION,
                 "Bearer " + tokenService.issue(user, Instant.now()).token()));
     }
