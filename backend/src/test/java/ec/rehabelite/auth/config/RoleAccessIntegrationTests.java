@@ -78,6 +78,8 @@ class RoleAccessIntegrationTests extends AbstractIntegrationTest {
             new Area("/api/physio/schedule", "physio", null, PHYSIOTHERAPIST),
             new Area("/api/operations/schedules", "operations", null, OPERATIONS_DIRECTOR),
             new Area("/api/operations/availability", "operations", null, OPERATIONS_DIRECTOR),
+            // MEJ-11: the storage of the exam files, only totals
+            new Area("/api/operations/exam-storage", "operations", null, OPERATIONS_DIRECTOR),
             new Area("/api/operations/treatments", "operations", null, OPERATIONS_DIRECTOR),
             new Area("/api/patients/12/portal-account", "patients", 12L, ADMINISTRATOR),
             new Area("/api/patients/12/clinical-record", "patients", 12L, PHYSIOTHERAPIST),
@@ -90,6 +92,9 @@ class RoleAccessIntegrationTests extends AbstractIntegrationTest {
             new Area("/api/patients/12/data-export.pdf", "patients", 12L, ADMINISTRATOR),
             new Area("/api/patients/12/clinical-record/export.json", "patients", 12L, PHYSIOTHERAPIST),
             new Area("/api/patients/12/clinical-record/export.pdf", "patients", 12L, PHYSIOTHERAPIST),
+            // MEJ-11: the exams and their files
+            new Area("/api/patients/12/clinical-record/exams", "patients", 12L, PHYSIOTHERAPIST),
+            new Area("/api/patients/12/clinical-record/exams/4/files/5", "patients", 12L, PHYSIOTHERAPIST),
             new Area("/api/data-requests/erasures", "data-requests", null, OPERATIONS_DIRECTOR),
             // MEJ-07: the reception's agenda, "Mi agenda" of the physiotherapist and the patient's upcoming appointments
             new Area("/api/appointments/agenda", "appointments", null, ADMINISTRATOR),

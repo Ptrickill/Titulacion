@@ -16,6 +16,20 @@
   }
 }
 
+.exams-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--re-space-1) var(--re-space-2);
+  align-items: center;
+  margin: 0 0 var(--re-space-3);
+  color: var(--re-text-muted);
+  font-size: 13px;
+
+  mat-icon {
+    color: var(--re-text-teal);
+  }
+}
+
 .blocked {
   display: flex;
   gap: var(--re-space-2);

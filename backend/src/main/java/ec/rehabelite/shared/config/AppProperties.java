@@ -2,6 +2,8 @@ package ec.rehabelite.shared.config;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -19,6 +21,7 @@ import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.util.unit.DataSize;
 import org.springframework.validation.annotation.Validated;
 
 /**
@@ -41,7 +44,8 @@ public record AppProperties(
         @Valid @DefaultValue Session session,
         @Valid @DefaultValue Compliance compliance,
         @Valid @DefaultValue Appointments appointments,
-        @Valid @DefaultValue Assessments assessments) {
+        @Valid @DefaultValue Assessments assessments,
+        @Valid @DefaultValue Exams exams) {
 
     /**
      * Base URL of the Angular application (APP_FRONTEND_URL), without the trailing slash: the emailed links
@@ -253,6 +257,19 @@ public record AppProperties(
             @DefaultValue("8") @Positive BigDecimal quickDashMinimalImportantChange,
             @DefaultValue("9") @Positive BigDecimal lefsMinimalImportantChange,
             @DefaultValue("6") @Min(1) @Max(30) int reassessmentEvery) {
+    }
+
+    /**
+     * The complementary exams (MEJ-11): the largest file accepted (8 MB), the longest side of an image after reducing it
+     * (2000 px, JPEG quality 0.85), and the storage the clinic budgets for the files in the database (800 MB, the free
+     * PostgreSQL of Render has 1 GB), with the share that raises the alert (80 %).
+     */
+    public record Exams(
+            @DefaultValue("8MB") @NotNull DataSize maxFileSize,
+            @DefaultValue("2000") @Min(200) @Max(10000) int maxImageSide,
+            @DefaultValue("0.85") @DecimalMin("0.5") @DecimalMax("1.0") float jpegQuality,
+            @DefaultValue("800MB") @NotNull DataSize storageBudget,
+            @DefaultValue("80") @Min(1) @Max(100) int storageAlertPercent) {
     }
 
     /** Synthetic development data (dev profile only, otherwise null): password of the seed accounts. */

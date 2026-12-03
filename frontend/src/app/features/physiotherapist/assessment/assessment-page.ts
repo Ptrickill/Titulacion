@@ -134,6 +134,7 @@ export class AssessmentPage {
   protected readonly reassessmentLink = `/physio/patients/${this.patientId}/treatments/${this.treatmentId}/reassessment`;
   protected readonly timelineLink = `/physio/patients/${this.patientId}/treatments/${this.treatmentId}/timeline`;
   protected readonly bodyChartLink = `/physio/patients/${this.patientId}/treatments/${this.treatmentId}/body-chart`;
+  protected readonly examsLink = `/physio/patients/${this.patientId}/treatments/${this.treatmentId}/exams`;
 
   /** Leaving a tab with changes not saved asks first; staying keeps the tab and its changes. */
   protected changeTab(index: number): void {

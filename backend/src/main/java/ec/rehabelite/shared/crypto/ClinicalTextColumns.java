@@ -44,8 +44,18 @@ public final class ClinicalTextColumns {
             new Table("treatment_plans", List.of("icf_note")),
             new Table("treatment_goals", List.of("description"))));
 
+    /**
+     * The complementary exams (MEJ-11, V19): the findings of an exam, also in its _aud table, and the original name of
+     * a file (exam_files has no versions: a file never changes). The bytes of the file are encrypted apart
+     * ({@link ClinicalDataCipher#encryptBytes}).
+     */
+    static final List<Table> MEJ_11 = List.of(
+            new Table("exams", List.of("findings")),
+            new Table("exams_aud", List.of("findings")),
+            new Table("exam_files", List.of("original_name")));
+
     /** Every encrypted column. */
-    public static final List<Table> ALL = Stream.concat(AT_V11.stream(), MEJ_08.stream()).toList();
+    public static final List<Table> ALL = Stream.of(AT_V11, MEJ_08, MEJ_11).flatMap(List::stream).toList();
 
     private ClinicalTextColumns() {
     }

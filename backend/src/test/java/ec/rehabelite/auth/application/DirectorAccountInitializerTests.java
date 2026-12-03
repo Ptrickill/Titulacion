@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.util.unit.DataSize;
 
 /**
  * MEJ-05: without an active operations director, the initializer creates one only from complete variables and an
@@ -86,7 +87,8 @@ class DirectorAccountInitializerTests {
                 new AppProperties.Session(Duration.ofMinutes(15), Duration.ofMinutes(2)),
                 new AppProperties.Compliance(15),
                 new AppProperties.Appointments(Duration.ofMinutes(45)),
-                new AppProperties.Assessments(BigDecimal.valueOf(8), BigDecimal.valueOf(9), 6));
+                new AppProperties.Assessments(BigDecimal.valueOf(8), BigDecimal.valueOf(9), 6),
+                new AppProperties.Exams(DataSize.ofMegabytes(8), 2000, 0.85f, DataSize.ofMegabytes(800), 80));
         return new DirectorAccountInitializer(users, encoder, properties, events,
                 Clock.fixed(Instant.parse("2026-11-25T15:00:00Z"), ZoneOffset.UTC));
     }

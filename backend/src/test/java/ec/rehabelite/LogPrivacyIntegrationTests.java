@@ -2,6 +2,7 @@ package ec.rehabelite;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -27,9 +28,10 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 
 /**
  * MEJ-06 (B5, D25): the main flows never write a name, a national ID, an email, a phone or clinical text to the logs:
@@ -141,6 +143,23 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(status().isCreated());
         perform(physio, get("/api/treatments/{id}/assessments/comparison", treatmentId)).andExpect(status().isOk());
         perform(physio, get("/api/physio/home")).andExpect(status().isOk());
+        // MEJ-11: an exam with private findings and a file whose name carries the patient's name and metadata
+        String exams = "/api/patients/" + patientId + "/clinical-record/exams";
+        String exam = perform(physio, post(exams).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"type\":\"MRI\",\"examDate\":\"%s\",\"findings\":\"%s\"}"
+                        .formatted(LocalDate.now().minusDays(1), ASSESSMENT_TEXT)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        Long examId = ((Number) JsonPath.read(exam, "$.id")).longValue();
+        String file = perform(physio, multipart(exams + "/{id}/files", examId).file(new MockMultipartFile("file",
+                        "Zoraida Quintanilla.jpg", "image/jpeg", TestExamFiles.jpegWithMetadata(40, 30, 6))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        Long fileId = ((Number) JsonPath.read(file, "$.id")).longValue();
+        perform(physio, multipart(exams + "/{id}/files", examId).file(new MockMultipartFile("file",
+                        "Zoraida Quintanilla.pdf", "application/pdf", TestExamFiles.encryptedPdf())))
+                .andExpect(status().isUnprocessableContent());
+        perform(physio, get(exams)).andExpect(status().isOk());
+        perform(physio, get(exams + "/{e}/files/{f}", examId, fileId).param("disposition", "attachment"))
+                .andExpect(status().isOk());
         perform(physio, get("/api/patients/{id}/clinical-record/export.pdf", patientId)).andExpect(status().isOk());
         perform(physio, patch("/api/treatments/{id}/status", treatmentId).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"newStatus\":\"ABANDONED\",\"reason\":\"%s\"}".formatted(OBSERVATION)))
@@ -194,7 +213,7 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
         assertThat(logs).as("the flows did log something").contains("patientId=" + patientId);
         for (String value : List.of(FIRST_NAME, LAST_NAME, "Zoraida", "Quintanilla", nationalId, email, newEmail,
                 "zoraida.", PHONE, NEW_PHONE, HABITS, OBSERVATION, ASSESSMENT_TEXT, "Dolor lumbar al levantar peso",
-                "Clave.Privada2026")) {
+                "Clave.Privada2026", TestExamFiles.SECRET)) {
             assertThat(logs).as("logs must not contain %s", value).doesNotContain(value);
         }
     }
@@ -207,7 +226,7 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
         return ((Number) JsonPath.read(body, "$.id")).longValue();
     }
 
-    private ResultActions perform(User user, MockHttpServletRequestBuilder request) throws Exception {
+    private ResultActions perform(User user, AbstractMockHttpServletRequestBuilder<?> request) throws Exception {
         return mockMvc.perform(request.header(HttpHeaders.AUTHORIZATION,
                 "Bearer " + tokenService.issue(user, Instant.now()).token()));
     }

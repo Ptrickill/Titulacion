@@ -6,6 +6,7 @@ import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -33,6 +34,9 @@ public class ClinicalDataCipher {
     static final String NOT_ENCRYPTED = "The column holds a value that is not encrypted clinical text";
     static final String UNKNOWN_KEY = "The clinical text was encrypted with a key that is not configured";
     static final String CORRUPTED = "The encrypted clinical text cannot be decrypted";
+    static final String NOT_ENCRYPTED_FILE = "The column holds bytes that are not an encrypted clinical file";
+    /** Version mark of an encrypted file (MEJ-11). */
+    private static final byte[] BYTES_HEADER = "enc1".getBytes(StandardCharsets.US_ASCII);
 
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
     private static final int IV_BYTES = 12;
@@ -119,6 +123,59 @@ public class ClinicalDataCipher {
             byte[] plain = cipher.doFinal(payload, IV_BYTES, payload.length - IV_BYTES);
             return new String(plain, StandardCharsets.UTF_8);
         } catch (GeneralSecurityException | IllegalArgumentException e) {
+            throw new IllegalStateException(CORRUPTED);
+        }
+    }
+
+    /**
+     * The encrypted form of a file (MEJ-11, D67), with the same key and algorithm as the text: the 4 bytes
+     * {@code enc1}, the 8 ASCII digits of the key id, a new random 12-byte IV and the ciphertext with its tag.
+     */
+    public byte[] encryptBytes(byte[] plain) {
+        try {
+            byte[] iv = new byte[IV_BYTES];
+            random.nextBytes(iv);
+            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+            cipher.init(Cipher.ENCRYPT_MODE, currentKey, new GCMParameterSpec(TAG_BITS, iv));
+            byte[] encrypted = cipher.doFinal(plain);
+            byte[] keyId = currentKeyId.getBytes(StandardCharsets.US_ASCII);
+            byte[] stored = new byte[BYTES_HEADER.length + keyId.length + iv.length + encrypted.length];
+            int offset = 0;
+            System.arraycopy(BYTES_HEADER, 0, stored, offset, BYTES_HEADER.length);
+            offset += BYTES_HEADER.length;
+            System.arraycopy(keyId, 0, stored, offset, keyId.length);
+            offset += keyId.length;
+            System.arraycopy(iv, 0, stored, offset, iv.length);
+            offset += iv.length;
+            System.arraycopy(encrypted, 0, stored, offset, encrypted.length);
+            return stored;
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("Clinical file encryption failed: " + e.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * The bytes of an encrypted file (MEJ-11), with the current or a previous key.
+     *
+     * @throws IllegalStateException if the bytes are not an encrypted file, its key is not configured or it was
+     *         altered
+     */
+    public byte[] decryptBytes(byte[] stored) {
+        int headerLength = BYTES_HEADER.length + KEY_ID_HEX_DIGITS;
+        if (stored == null || stored.length <= headerLength + IV_BYTES
+                || !Arrays.equals(stored, 0, BYTES_HEADER.length, BYTES_HEADER, 0, BYTES_HEADER.length)) {
+            throw new IllegalStateException(NOT_ENCRYPTED_FILE);
+        }
+        String keyId = new String(stored, BYTES_HEADER.length, KEY_ID_HEX_DIGITS, StandardCharsets.US_ASCII);
+        SecretKey key = keys.get(keyId);
+        if (key == null) {
+            throw new IllegalStateException(UNKNOWN_KEY);
+        }
+        try {
+            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, stored, headerLength, IV_BYTES));
+            return cipher.doFinal(stored, headerLength + IV_BYTES, stored.length - headerLength - IV_BYTES);
+        } catch (GeneralSecurityException e) {
             throw new IllegalStateException(CORRUPTED);
         }
     }

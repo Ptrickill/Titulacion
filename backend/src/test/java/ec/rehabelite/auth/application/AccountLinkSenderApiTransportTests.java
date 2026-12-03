@@ -31,6 +31,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.mail.MailSendException;
+import org.springframework.util.unit.DataSize;
 
 /**
  * TEC-16: with the HTTP transport, a link that Brevo does not accept fails exactly like one that the SMTP server does
@@ -71,7 +72,8 @@ class AccountLinkSenderApiTransportTests {
                 new AppProperties.Session(Duration.ofMinutes(15), Duration.ofMinutes(2)),
                 new AppProperties.Compliance(15),
                 new AppProperties.Appointments(Duration.ofMinutes(45)),
-                new AppProperties.Assessments(BigDecimal.valueOf(8), BigDecimal.valueOf(9), 6));
+                new AppProperties.Assessments(BigDecimal.valueOf(8), BigDecimal.valueOf(9), 6),
+                new AppProperties.Exams(DataSize.ofMegabytes(8), 2000, 0.85f, DataSize.ofMegabytes(800), 80));
         BrevoApiMailGateway gateway = new BrevoApiMailGateway(baseUrl, mail.brevo().apiKey(), mail.from(),
                 mail.brevo().connectTimeout(), mail.brevo().readTimeout());
 

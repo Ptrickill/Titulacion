@@ -77,7 +77,8 @@ public class ClinicalRecordExporter {
      */
     public record RecordExport(Long id, String habits, String physicalActivity, String allergies,
             String currentMedication, String personalHistory, String surgicalHistory, String familyHistory,
-            Instant createdAt, Instant updatedAt, List<TreatmentExport> treatments, List<DocumentSection> background) {
+            Instant createdAt, Instant updatedAt, List<TreatmentExport> treatments, List<DocumentSection> background,
+            List<DocumentSection> exams) {
     }
 
     public record TreatmentExport(Long id, String diagnosisCode, String diagnosisDescription, String chiefComplaint,
@@ -136,7 +137,7 @@ public class ClinicalRecordExporter {
                         record.treatments().stream()
                                 .map(t -> treatment(t, sessions.getOrDefault(t.id(), List.of()), names))
                                 .toList(),
-                        record.background()));
+                        record.background(), record.exams()));
     }
 
     /**

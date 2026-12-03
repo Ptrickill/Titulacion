@@ -1,6 +1,12 @@
 spring:
   application:
     name: rehab-elite
+  # MEJ-11: a little above app.exams.max-file-size, so a file between both gets the Spanish message of the application;
+  # a larger one is rejected here with 413
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
   # No default profile: without one the app runs with these common settings only. Activate "dev" explicitly
   # (synthetic seed data and debug logging, see README); tests activate "test", the Docker image "prod".
   config:
@@ -137,3 +143,11 @@ app:
     lefs-minimal-important-change: 9
     # MEJ-10: reassess every N completed sessions when the plan does not set its own (to be validated by the clinic)
     reassessment-every: 6
+  # MEJ-11: complementary exams. Files up to 8 MB; images reduced to 2000 px on their longest side; the storage the
+  # clinic budgets for them in the database (the free PostgreSQL of Render has 1 GB) and the share that raises the alert
+  exams:
+    max-file-size: 8MB
+    max-image-side: 2000
+    jpeg-quality: 0.85
+    storage-budget: 800MB
+    storage-alert-percent: 80

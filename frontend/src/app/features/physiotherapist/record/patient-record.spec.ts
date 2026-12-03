@@ -45,9 +45,14 @@ describe('PatientRecord (MEJ-10)', () => {
     ]);
 
   beforeEach(() => {
-    const children = ['summary', 'assessment', 'reassessment', 'body-chart', 'timeline', 'sessions'].map(
-      (path) => ({ path, component: TabPage }),
-    );
+    const children = [
+      'summary',
+      'assessment',
+      'reassessment',
+      'body-chart',
+      'timeline',
+      'sessions',
+    ].map((path) => ({ path, component: TabPage }));
     TestBed.configureTestingModule({
       providers: [
         provideRouter(
@@ -79,6 +84,7 @@ describe('PatientRecord (MEJ-10)', () => {
       ['assignment Valoración', '/physio/patients/15/treatments/30/assessment', false],
       ['accessibility_new Mapa del dolor', '/physio/patients/15/treatments/30/body-chart', false],
       ['timeline Sesiones y línea de tiempo', '/physio/patients/15/treatments/30/timeline', false],
+      ['attach_file Exámenes', '/physio/patients/15/treatments/30/exams', false],
     ]);
     // The page of the tab reads the parameters of its parent and knows it is inside the record
     expect(element.querySelector('.tab-page')?.textContent).toBe('30 true');
@@ -91,7 +97,7 @@ describe('PatientRecord (MEJ-10)', () => {
   it('marks the tab of a page that belongs to it', async () => {
     await open('/physio/patients/15/treatments/30/reassessment');
 
-    expect(tabs().map(([, , active]) => active)).toEqual([false, true, false, false]);
+    expect(tabs().map(([, , active]) => active)).toEqual([false, true, false, false, false]);
   });
 
   it('opens the summary of another treatment of the patient', async () => {

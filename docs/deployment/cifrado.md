@@ -16,6 +16,18 @@ Los campos de texto libre con información de salud se guardan cifrados con **AE
 
 Las tablas `_aud` de Hibernate Envers guardan las versiones anteriores, y también están cifradas.
 
+Desde MEJ-08 se cifran además los textos cortos de la valoración estructurada (`ClinicalTextColumns.MEJ_08`) y, desde MEJ-11 (V19), los hallazgos de los exámenes complementarios (`exams.findings` y `exams_aud.findings`) y el nombre original de cada archivo adjunto (`exam_files.original_name`), en `ClinicalTextColumns.MEJ_11`.
+
+### Archivos de los exámenes (MEJ-11)
+
+Los archivos adjuntos (PDF, JPG o PNG) se guardan en la base, en `exam_files.content` (`bytea`), **cifrados con la misma clave y el mismo algoritmo** (`ClinicalDataCipher.encryptBytes`). Nunca se escriben en el disco del servidor ni se envían a otro servicio. Cada archivo cifrado se guarda así:
+
+```
+enc1 <id de la clave, 8 caracteres> <IV de 12 bytes> <contenido cifrado y etiqueta GCM>
+```
+
+Antes de cifrarlo, la aplicación quita los metadatos del archivo (EXIF, comentarios, información del documento y XMP del PDF) y reduce las imágenes grandes a 2000 px en su lado mayor. Una base respaldada con estos archivos es ilegible sin la clave, como el resto de los textos clínicos.
+
 **No se cifran:**
 
 - el código CIE-10 del diagnóstico, porque lo usan los reportes y su descripción es un dato del catálogo;
@@ -77,6 +89,12 @@ La aplicación cifra siempre con `CLINICAL_DATA_KEY` y descifra con cualquiera d
 
    ```sql
    SELECT count(*) FROM clinical_records WHERE habits LIKE 'enc:v1:<id>:%';
+   ```
+
+   Para los archivos de los exámenes (MEJ-11), el id va en los bytes 5 a 12:
+
+   ```sql
+   SELECT count(*) FROM exam_files WHERE substring(content FROM 5 FOR 8) = convert_to('<id>', 'UTF8');
    ```
 
 **Limitación conocida:** todavía no existe un proceso que vuelva a cifrar con la clave nueva los valores que ya estaban cifrados. Un valor cambia de clave solo cuando se edita. Mientras tanto, la clave anterior debe quedarse en `CLINICAL_DATA_PREVIOUS_KEYS`.

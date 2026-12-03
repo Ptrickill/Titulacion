@@ -15,6 +15,7 @@ import { OperationsReport } from './operations-report';
 import { ReportSummary, ReportTreatment } from './report-api';
 import {
   FAKE_PHYSIOTHERAPISTS,
+  fakeExamStorage,
   fakeReportTreatment,
   fakeSummary,
   fakeTreatmentPage,
@@ -41,13 +42,15 @@ describe('OperationsReport', () => {
     fixture.detectChanges();
   }
 
-  /** Opens the page; its three requests stay pending. */
+  /** Opens the page; its three requests stay pending (the storage card of MEJ-11 is answered at once). */
   function open(): void {
     logInForTest('OPERATIONS_DIRECTOR');
     fixture = TestBed.createComponent(OperationsReport);
     loader = TestbedHarnessEnvironment.loader(fixture);
     element = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
+    TestBed.tick();
+    backend.expectOne('/api/operations/exam-storage').flush(fakeExamStorage());
   }
 
   function one(url: string): TestRequest {
