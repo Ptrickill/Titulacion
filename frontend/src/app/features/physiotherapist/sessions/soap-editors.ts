@@ -5,6 +5,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import type { EquipmentUnitSummary } from '../../../shared/equipment/equipment-api';
 import { ClinicalCatalog, Option } from '../assessment/assessment-api';
 import { MEASUREMENT_KIND_LABELS, MEASUREMENT_SIDE_LABELS } from './session-labels';
 import {
@@ -224,7 +225,7 @@ export class SessionMeasurements {
  */
 @Component({
   selector: 'app-session-interventions',
-  imports: [MatChipsModule, MatFormFieldModule, MatIconModule, MatInputModule],
+  imports: [MatChipsModule, MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule],
   template: `
     <mat-chip-listbox
       multiple
@@ -250,19 +251,39 @@ export class SessionMeasurements {
     @if (interventions().length > 0) {
       <div class="durations">
         @for (item of interventions(); track item.intervention; let index = $index) {
-          <mat-form-field appearance="fill" subscriptSizing="dynamic">
-            <mat-label>{{ labelOf(item.intervention) }} (min)</mat-label>
-            <input
-              matInput
-              type="number"
-              inputmode="numeric"
-              min="1"
-              max="120"
-              [value]="item.durationMinutes"
-              [disabled]="!editable()"
-              (input)="setDuration(index, $any($event.target).value)"
-            />
-          </mat-form-field>
+          <div class="intervention">
+            <mat-form-field appearance="fill" subscriptSizing="dynamic">
+              <mat-label>{{ labelOf(item.intervention) }} (min)</mat-label>
+              <input
+                matInput
+                type="number"
+                inputmode="numeric"
+                min="1"
+                max="120"
+                [value]="item.durationMinutes"
+                [disabled]="!editable()"
+                (input)="setDuration(index, $any($event.target).value)"
+              />
+            </mat-form-field>
+            @if (unitsFor(item.intervention); as units) {
+              @if (units.length > 0) {
+                <mat-form-field appearance="fill" subscriptSizing="dynamic">
+                  <mat-label>Equipo usado (opcional)</mat-label>
+                  <mat-select
+                    [value]="item.equipmentUnitId ?? null"
+                    [disabled]="!editable()"
+                    [aria-label]="'Equipo usado en ' + labelOf(item.intervention)"
+                    (valueChange)="setUnit(index, $event)"
+                  >
+                    <mat-option [value]="null">Sin indicar</mat-option>
+                    @for (unit of units; track unit.id) {
+                      <mat-option [value]="unit.id">{{ unit.name }} · {{ unit.code }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+              }
+            }
+          </div>
         }
       </div>
     }
@@ -273,6 +294,10 @@ export class SessionInterventions {
   readonly catalog = input.required<ClinicalCatalog>();
   readonly editable = input(true);
   readonly interventions = model<AppliedIntervention[]>([]);
+  /** MEJ-12: the units of equipment, to say which one an intervention used. */
+  readonly units = input<EquipmentUnitSummary[]>([]);
+  /** MEJ-12: by type, the unit reserved for the appointment: an intervention of that type starts with it. */
+  readonly reservedUnits = input<Partial<Record<string, number>>>({});
 
   protected readonly selectedCodes = computed(() => this.interventions().map((item) => item.intervention));
   protected readonly invasiveChosen = computed(() =>
@@ -285,13 +310,36 @@ export class SessionInterventions {
     return this.catalog().interventions.find((option) => option.code === code)?.label ?? code;
   }
 
-  /** The chosen ones in the order of the catalog, keeping the duration of those already chosen. */
+  /** MEJ-12: the units of the type of equipment of an intervention; none for one without equipment. */
+  protected unitsFor(code: string): EquipmentUnitSummary[] {
+    const type = this.catalog().interventions.find((option) => option.code === code)?.equipmentType;
+    return type ? this.units().filter((unit) => unit.type === type) : [];
+  }
+
+  /**
+   * The chosen ones in the order of the catalog, keeping the duration and the unit of those already chosen. A new one
+   * that uses equipment starts with the unit reserved for the appointment, if any.
+   */
   protected choose(codes: string[]): void {
-    const current = new Map(this.interventions().map((item) => [item.intervention, item.durationMinutes]));
+    const current = new Map(this.interventions().map((item) => [item.intervention, item]));
     this.interventions.set(
       this.catalog()
         .interventions.filter((option) => codes.includes(option.code))
-        .map((option) => ({ intervention: option.code, durationMinutes: current.get(option.code) ?? 10 })),
+        .map((option) => {
+          const chosen = current.get(option.code);
+          const reserved = option.equipmentType ? this.reservedUnits()[option.equipmentType] : undefined;
+          return {
+            intervention: option.code,
+            durationMinutes: chosen?.durationMinutes ?? 10,
+            equipmentUnitId: chosen ? (chosen.equipmentUnitId ?? null) : (reserved ?? null),
+          };
+        }),
+    );
+  }
+
+  protected setUnit(index: number, unitId: number | null): void {
+    this.interventions.update((items) =>
+      items.map((item, position) => (position === index ? { ...item, equipmentUnitId: unitId } : item)),
     );
   }
 

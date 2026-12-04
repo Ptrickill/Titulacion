@@ -40,9 +40,17 @@ mat-chip-listbox {
 
 .durations {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  // 260 px fits "Equipo usado (opcional)" and a unit's name and code (MEJ-12)
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
   gap: 8px;
   width: 100%;
+}
+
+// MEJ-12: the duration and, for an intervention with equipment, the unit used below it
+.intervention {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 // On a phone each row stacks: the code on its own line, the numbers below

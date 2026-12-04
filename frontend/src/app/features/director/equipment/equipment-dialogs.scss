@@ -1,0 +1,35 @@
+@use '../../../shared/ui/dialog';
+
+.fields mat-form-field {
+  width: 100%;
+}
+
+.window {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.3fr) minmax(110px, 1fr) minmax(110px, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.warning {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--re-warning);
+  font-size: 13px;
+  background: var(--re-warning-bg);
+  border: 1px solid var(--re-warning-border);
+  border-radius: var(--re-radius-sm);
+
+  mat-icon {
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 559.98px) {
+  .window {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

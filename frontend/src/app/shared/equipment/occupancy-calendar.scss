@@ -1,0 +1,304 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.note {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--re-info);
+  font-size: 13px;
+  background: var(--re-info-bg);
+  border: 1px solid var(--re-info-border);
+  border-radius: var(--re-radius-sm);
+
+  mat-icon {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+  }
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+
+.navigator {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+}
+
+.range {
+  min-width: 170px;
+  color: var(--re-text);
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.type-filter {
+  width: 220px;
+}
+
+.legend {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--re-text-muted);
+  font-size: 12px;
+
+  .swatch:not(:first-child) {
+    margin-left: 10px;
+  }
+}
+
+.swatch {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.swatch.reservation,
+.block {
+  background: var(--re-teal-100);
+  border: 1px solid var(--re-teal-600);
+}
+
+// Maintenance is told apart by its stripes and its text, not only by the color
+.swatch.maintenance,
+.block.maintenance {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--re-warning-bg),
+    var(--re-warning-bg) 4px,
+    var(--re-warning-border) 4px,
+    var(--re-warning-border) 8px
+  );
+  border: 1px solid var(--re-warning);
+}
+
+.unit-name {
+  display: block;
+  color: var(--re-text);
+  font-size: 13px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.unit-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  align-items: center;
+  color: var(--re-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+// ---- Day: a timeline per unit
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px;
+  background: var(--re-card);
+  border: 1px solid var(--re-gray-200);
+  border-radius: var(--re-radius-lg);
+}
+
+.scale,
+.timeline-row {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.track {
+  position: relative;
+  min-height: 34px;
+}
+
+.scale .track {
+  min-height: 18px;
+}
+
+.timeline-row .track {
+  background: var(--re-field);
+  border-radius: var(--re-radius-sm);
+}
+
+.hour {
+  position: absolute;
+  transform: translateX(-50%);
+  color: var(--re-text-muted);
+  font-size: 11px;
+}
+
+.gridline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--re-gray-300);
+}
+
+.block {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  box-sizing: border-box;
+  min-width: 6px;
+  padding: 0 4px;
+  overflow: hidden;
+  color: var(--re-navy);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 24px;
+  white-space: nowrap;
+  border-radius: 4px;
+}
+
+// ---- Week: a grid of units and days
+.grid-wrapper {
+  overflow-x: auto;
+  background: var(--re-card);
+  border: 1px solid var(--re-gray-200);
+  border-radius: var(--re-radius-lg);
+}
+
+.week {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+
+  th,
+  td {
+    padding: 8px;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--re-gray-200);
+  }
+
+  thead th {
+    color: var(--re-text-muted);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  thead th:first-child,
+  tbody th {
+    width: 170px;
+  }
+
+  tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+}
+
+.chip {
+  display: block;
+  margin-bottom: 4px;
+  padding: 3px 6px;
+  color: var(--re-navy);
+  font-size: 11px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  background: var(--re-teal-50);
+  border-left: 3px solid var(--re-teal-600);
+  border-radius: 4px;
+
+  &.maintenance {
+    border-left-color: var(--re-warning);
+  }
+}
+
+.free {
+  color: var(--re-gray-400);
+  font-size: 12px;
+}
+
+// ---- Narrow screens: a list per unit
+.compact {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.compact-unit {
+  padding: 12px 14px;
+  background: var(--re-card);
+  border: 1px solid var(--re-gray-200);
+  border-radius: var(--re-radius-md);
+}
+
+.compact-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  margin: 0 0 6px;
+  color: var(--re-text);
+  font-size: 14px;
+}
+
+.compact-day {
+  margin: 8px 0 4px;
+  color: var(--re-text-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.compact-items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    padding: 4px 8px;
+    color: var(--re-navy);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    background: var(--re-teal-50);
+    border-left: 3px solid var(--re-teal-600);
+    border-radius: 4px;
+
+    &.maintenance {
+      border-left-color: var(--re-warning);
+    }
+
+    &.free {
+      color: var(--re-gray-500);
+      background: var(--re-field);
+      border-left-color: var(--re-gray-300);
+    }
+  }
+}
+
+@media (max-width: 719.98px) {
+  .timeline,
+  .grid-wrapper {
+    display: none;
+  }
+
+  .compact {
+    display: flex;
+  }
+
+  .type-filter {
+    width: 100%;
+  }
+}

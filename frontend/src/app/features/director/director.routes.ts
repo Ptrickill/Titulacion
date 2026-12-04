@@ -23,6 +23,12 @@ export const DIRECTOR_ROUTES: Routes = [
     title: 'Horarios y asignaciones | Rehab Elite',
     loadComponent: () => import('./schedules/schedules-page').then((m) => m.SchedulesPage),
   },
+  // MEJ-12: the catalog, the maintenance, the occupancy and the usage of the equipment
+  {
+    path: 'equipment',
+    title: 'Equipos | Rehab Elite',
+    loadComponent: () => import('./equipment/equipment-page').then((m) => m.EquipmentPage),
+  },
   // MEJ-06: the erasure requests of the data subjects, which only the operations director accepts
   {
     path: 'data-requests',

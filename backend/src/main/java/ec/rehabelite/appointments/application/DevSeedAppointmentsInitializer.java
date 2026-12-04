@@ -36,6 +36,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.annotation.Order;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -50,7 +51,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @Profile("dev")
+@Order(DevSeedAppointmentsInitializer.ORDER)
 class DevSeedAppointmentsInitializer implements ApplicationRunner {
+
+    /** Before the equipment's seed (MEJ-12), which reserves units in these appointments. */
+    static final int ORDER = 100;
 
     private static final Logger log = LoggerFactory.getLogger(DevSeedAppointmentsInitializer.class);
 

@@ -177,6 +177,25 @@ Fuente: **criterio del proyecto**. Las plantillas de ejercicios son genéricas y
 | Reevaluación | Cada **6** sesiones realizadas desde la última valoración (valor de la clínica, `app.assessments.reassessment-every`); cada plan puede fijar de 1 a 30 | |
 | Sugerencia de "Logrado" de un objetivo | EVA: la actual en la meta o por debajo. Grados: el mejor rango (activo, o pasivo sin activo, de cualquier lado) de la valoración más reciente que midió el movimiento, en la meta o por encima. Escala: el último puntaje en la meta o por debajo si un puntaje mayor es peor (Oswestry, NDI, QuickDASH) y en la meta o por encima si no (Lysholm, LEFS). Otra métrica: nunca se sugiere. El fisioterapeuta confirma cada objetivo. | |
 
+## 12. Contraindicaciones por tipo de equipo (MEJ-12)
+
+Fuente: **criterio del proyecto, a validar por la clínica** (D73). Cruza las cinco contraindicaciones de los antecedentes (sección 7) con los siete tipos de equipo. Al reservar un equipo, si el paciente tiene alguna de las contraindicaciones marcadas para su tipo, el sistema **avisa** y el fisioterapeuta confirma que las revisó; **nunca bloquea** la reserva. La confirmación queda registrada (quién y cuándo) y auditada. Código: `equipment.domain.ContraindicationMatrix`.
+
+| Tipo de equipo | Marcapasos | Embarazo | Implantes metálicos | Cáncer activo | Sensibilidad alterada | Validado por la clínica (Sí/No, fecha) |
+|---|---|---|---|---|---|---|
+| Electroterapia (TENS) | x | x | | x | x | |
+| Ultrasonido | x | x | x | x | x | |
+| Láser | | x | | x | | |
+| Magnetoterapia | x | x | x | x | | |
+| Termoterapia | | x | | x | x | |
+| Crioterapia | | | | | x | |
+| Tracción | | x | x | x | | |
+
+| Ítem | Valor | Validado por la clínica (Sí/No, fecha) |
+|---|---|---|
+| Efecto del aviso | Solo avisa; el fisioterapeuta marca "Revisé las contraindicaciones y decido usar el equipo" para reservar | |
+| Ventana de una reserva | Dentro del horario de la cita, en pasos de 5 minutos; el formulario propone la cita entera | |
+
 ## Catálogo CIF
 
 El diagnóstico fisioterapéutico usa un subconjunto de 29 categorías de la Clasificación Internacional del Funcionamiento, de la Discapacidad y de la Salud (CIF) de la Organización Mundial de la Salud (OMS, 2001), con licencia CC BY-NC-SA 3.0 IGO, para uso académico no comercial (atribución en `docs/compliance/lopdp.md`). Código: `PlanCatalog.IcfItem`.

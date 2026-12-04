@@ -211,6 +211,40 @@ class DevSeedIntegrationTests {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM appointments", Integer.class)).isEqualTo(appointments);
     }
 
+    /**
+     * MEJ-12 (D80): eight units of the seven types, the magnetotherapy one in maintenance, a maintenance block and
+     * reservations inside the appointments of the week, never two of a unit at the same time; starting again changes
+     * nothing.
+     */
+    @Test
+    void seedsTheEquipmentAndReservationsInsideTheAppointmentsOfTheWeek() throws Exception {
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM equipment_units", Integer.class)).isEqualTo(8);
+        assertThat(jdbc.queryForObject("SELECT count(DISTINCT equipment_type) FROM equipment_units", Integer.class))
+                .isEqualTo(7);
+        assertThat(jdbc.queryForObject("SELECT status FROM equipment_units WHERE code = 'MAG-01'", String.class))
+                .isEqualTo("MAINTENANCE");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM equipment_maintenance_blocks", Integer.class))
+                .isEqualTo(1);
+        Integer reservations = jdbc.queryForObject("SELECT count(*) FROM equipment_reservations", Integer.class);
+        assertThat(reservations).isPositive();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM equipment_reservations r JOIN appointments a ON a.id = r.appointment_id
+                WHERE r.staff_record_id <> a.staff_record_id OR r.reservation_date <> a.appointment_date
+                   OR r.start_time < a.start_time OR r.end_time > a.end_time""", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM equipment_reservations r JOIN equipment_units u ON u.id = r.unit_id
+                WHERE u.status <> 'AVAILABLE'""", Integer.class)).isZero();
+        String counts = jdbc.queryForObject("""
+                SELECT (SELECT count(*) FROM equipment_units) || '|' || (SELECT count(*) FROM equipment_maintenance_blocks)
+                       || '|' || (SELECT count(*) FROM equipment_reservations)""", String.class);
+
+        applicationContext.getBean("devSeedEquipmentInitializer", ApplicationRunner.class).run(null);
+
+        assertThat(jdbc.queryForObject("""
+                SELECT (SELECT count(*) FROM equipment_units) || '|' || (SELECT count(*) FROM equipment_maintenance_blocks)
+                       || '|' || (SELECT count(*) FROM equipment_reservations)""", String.class)).isEqualTo(counts);
+    }
+
     /** Slots, clinical records, treatments, responsible assignments and status changes (MEJ-04). */
     private String clinicalCounts() {
         return jdbc.queryForObject("""

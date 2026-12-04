@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTabsModule } from '@angular/material/tabs';
@@ -22,10 +23,17 @@ import {
   weekDates,
 } from '../../../shared/appointments/appointment-labels';
 import { WeekNavigator } from '../../../shared/appointments/week-navigator';
+import {
+  EquipmentApi,
+  EquipmentReservation,
+  WeekReservations,
+} from '../../../shared/equipment/equipment-api';
+import { openConfirmDialog } from '../../../shared/ui/confirm-dialog';
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { BadgeTone, StatusBadge } from '../../../shared/ui/status-badge';
 import { MySchedule } from '../schedule/my-schedule';
+import { openReserveEquipmentDialog } from './reserve-equipment-dialog';
 import { recordOf, sessionFromAppointment } from './session-link';
 
 interface AgendaDay {
@@ -42,6 +50,10 @@ interface AgendaDay {
  *
  * MEJ-10: "Registrar sesión" opens the session form of the patient's active treatment from the appointment (D61);
  * once registered, "Ver sesión". "Mi horario" is the second tab (`?tab=schedule` opens it).
+ *
+ * MEJ-12: a scheduled appointment that has not ended offers "Reservar equipo"; each one shows its reservations, the
+ * active ones with "Liberar" and those the system released with their reason. The reservations load on their own:
+ * if they fail, the agenda still shows.
  */
 @Component({
   selector: 'app-my-agenda',
@@ -79,6 +91,27 @@ export class MyAgenda {
   private readonly loaded = computed<PhysioAgenda | undefined>(() =>
     this.agenda.hasValue() ? this.agenda.value() : undefined,
   );
+
+  private readonly equipmentApi = inject(EquipmentApi);
+  private readonly dialog = inject(MatDialog);
+  /** MEJ-12: the equipment reservations of the week, by appointment. */
+  protected readonly reservations = rxResource({
+    params: () => this.weekStart(),
+    stream: ({ params }) => this.equipmentApi.ownWeek(params),
+  });
+  private readonly reservationsByAppointment = computed(() => {
+    const week: WeekReservations | undefined = this.reservations.hasValue()
+      ? this.reservations.value()
+      : undefined;
+    const byAppointment = new Map<number, EquipmentReservation[]>();
+    for (const reservation of week?.reservations ?? []) {
+      byAppointment.set(reservation.appointmentId, [
+        ...(byAppointment.get(reservation.appointmentId) ?? []),
+        reservation,
+      ]);
+    }
+    return byAppointment;
+  });
 
   protected readonly notFound = computed(() => {
     const error = this.agenda.error();
@@ -163,6 +196,60 @@ export class MyAgenda {
     );
   }
 
+  /** MEJ-12: the reservations of an appointment, the active ones and those the system released. */
+  protected reservationsOf(appointment: PhysioAppointment): EquipmentReservation[] {
+    return this.reservationsByAppointment().get(appointment.id) ?? [];
+  }
+
+  /** MEJ-12: a scheduled appointment that has not ended (the API checks it again). */
+  protected offersReservation(appointment: PhysioAppointment): boolean {
+    const agenda = this.loaded();
+    if (!agenda || appointment.status !== 'SCHEDULED' || appointment.date < agenda.today) {
+      return false;
+    }
+    return appointment.date > agenda.today || appointment.end > currentTime();
+  }
+
+  protected reserveEquipment(appointment: PhysioAppointment): void {
+    openReserveEquipmentDialog(this.dialog, { appointment }).subscribe((reservation) => {
+      if (reservation) {
+        this.errorMessage.set(null);
+        this.message.set(
+          `Se reservó ${reservation.unitName} de ${reservation.start} a ${reservation.end} para la cita de ` +
+            `${appointment.patientName}.`,
+        );
+        this.reservations.reload();
+      }
+    });
+  }
+
+  protected releaseReservation(appointment: PhysioAppointment, reservation: EquipmentReservation): void {
+    openConfirmDialog(this.dialog, {
+      title: 'Liberar reserva',
+      message: `Se liberará ${reservation.unitName} de ${reservation.start} a ${reservation.end} para que otro fisioterapeuta lo use.`,
+      confirmLabel: 'Liberar',
+      cancelLabel: 'Volver',
+    }).subscribe((confirmed) => {
+      if (!confirmed) {
+        return;
+      }
+      this.saving.set(appointment.id);
+      this.message.set(null);
+      this.errorMessage.set(null);
+      this.equipmentApi.release(reservation.id).subscribe({
+        next: () => {
+          this.saving.set(null);
+          this.message.set(`Se liberó ${reservation.unitName} de la cita de ${appointment.patientName}.`);
+          this.reservations.reload();
+        },
+        error: (error: unknown) => {
+          this.saving.set(null);
+          this.errorMessage.set(problemDetailMessage(error, 'No se pudo liberar la reserva.'));
+        },
+      });
+    });
+  }
+
   protected record(appointment: PhysioAppointment, status: 'ATTENDED' | 'NO_SHOW'): void {
     if (this.saving() !== null) {
       return;
@@ -188,4 +275,10 @@ export class MyAgenda {
       },
     });
   }
+}
+
+/** The local time of the browser as HH:mm, to hide "Reservar equipo" once an appointment of today has ended. */
+function currentTime(): string {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 }

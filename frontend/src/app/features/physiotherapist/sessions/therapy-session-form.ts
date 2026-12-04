@@ -25,6 +25,7 @@ import { forkJoin, map, Observable, of } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth-service';
 import { problemDetailMessage } from '../../../core/http/problem-detail';
 import { PainZone } from '../../../shared/body-chart/body-zones';
+import { EquipmentApi, EquipmentUnitSummary } from '../../../shared/equipment/equipment-api';
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { StatusBadge } from '../../../shared/ui/status-badge';
@@ -147,6 +148,7 @@ export class TherapySessionForm {
   private readonly auth = inject(AuthService);
   private readonly catalogApi = inject(ClinicalCatalogApi);
   private readonly bodyChartApi = inject(BodyChartApi);
+  private readonly equipmentApi = inject(EquipmentApi);
 
   private readonly params = inject(ActivatedRoute).snapshot.paramMap;
   private readonly query = inject(ActivatedRoute).snapshot.queryParamMap;
@@ -227,6 +229,9 @@ export class TherapySessionForm {
   protected readonly measurementRows = signal<MeasurementRow[]>([]);
   protected readonly interventions = signal<AppliedIntervention[]>([]);
   protected readonly exerciseRows = signal<ExerciseRow[]>([]);
+  /** MEJ-12: the units of equipment, and by type the unit reserved for the appointment the session comes from. */
+  protected readonly equipmentUnits = signal<EquipmentUnitSummary[]>([]);
+  protected readonly reservedUnits = signal<Partial<Record<string, number>>>({});
   protected readonly submitting = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
 
@@ -266,6 +271,7 @@ export class TherapySessionForm {
     });
     // The catalogs of the SOAP blocks (and of the pain map), asked once per session of the application
     this.loadCatalog();
+    this.loadEquipment();
     if (this.appointmentId !== null) {
       // The day and the time are the appointment's: the server takes them anyway
       this.form.controls.sessionDate.disable();
@@ -392,6 +398,30 @@ export class TherapySessionForm {
     });
   }
 
+  /**
+   * MEJ-12: the units, to say which one each intervention used, and the units reserved for the appointment, which an
+   * intervention of their type starts with. Both are a help: without them the session is registered all the same.
+   */
+  private loadEquipment(): void {
+    const equipment = this.equipmentApi;
+    equipment.physioUnits().subscribe({
+      next: (units) => this.equipmentUnits.set(units),
+      error: () => undefined,
+    });
+    if (this.appointmentId !== null) {
+      equipment.ofAppointment(this.appointmentId).subscribe({
+        next: (reservations) => {
+          const byType: Partial<Record<string, number>> = {};
+          for (const reservation of reservations) {
+            byType[reservation.type] ??= reservation.unitId;
+          }
+          this.reservedUnits.set(byType);
+        },
+        error: () => undefined,
+      });
+    }
+  }
+
   /** The SOAP details of the session being corrected. */
   private applySoap(session: TherapySession): void {
     const soap = session.soap;
@@ -404,7 +434,11 @@ export class TherapySessionForm {
       soap.measurements.map((m) => ({ kind: m.kind, code: m.code, side: m.side, value: m.value })),
     );
     this.interventions.set(
-      soap.interventions.map((i) => ({ intervention: i.code, durationMinutes: i.durationMinutes })),
+      soap.interventions.map((i) => ({
+        intervention: i.code,
+        durationMinutes: i.durationMinutes,
+        equipmentUnitId: i.equipmentUnitId ?? null,
+      })),
     );
     this.exerciseRows.set(
       soap.homeExercises.map((e) => ({

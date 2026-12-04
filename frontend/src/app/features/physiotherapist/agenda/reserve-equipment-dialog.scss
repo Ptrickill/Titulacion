@@ -1,0 +1,70 @@
+@use '../../../shared/ui/dialog';
+
+.label {
+  margin: 0 0 6px;
+  color: var(--re-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+// A block with side margins fills the dialog and keeps the thumbs inside it (100% plus Material's margins overflowed)
+.slider {
+  display: block;
+  margin: 0 10px;
+}
+
+.hint,
+.empty {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin: 6px 0 0;
+  color: var(--re-text-muted);
+  font-size: 12px;
+
+  mat-icon {
+    width: 16px;
+    height: 16px;
+    font-size: 16px;
+  }
+}
+
+.units {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.unit-name {
+  color: var(--re-text);
+  font-size: 13px;
+}
+
+.unit-reason {
+  display: block;
+  color: var(--re-text-muted);
+  font-size: 12px;
+}
+
+.warning {
+  padding: 10px 12px;
+  color: var(--re-warning);
+  font-size: 13px;
+  background: var(--re-warning-bg);
+  border: 1px solid var(--re-warning-border);
+  border-radius: var(--re-radius-sm);
+
+  ul {
+    margin: 4px 0 6px;
+    padding-left: 22px;
+    color: var(--re-text);
+  }
+}
+
+.warning-title {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0;
+  font-weight: 700;
+}

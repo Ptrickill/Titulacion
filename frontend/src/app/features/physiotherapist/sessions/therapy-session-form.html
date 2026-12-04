@@ -252,7 +252,13 @@
       @if (completed) {
         @if (catalog(); as catalog) {
           <h4>Intervenciones aplicadas</h4>
-          <app-session-interventions [catalog]="catalog" [editable]="editable" [(interventions)]="interventions" />
+          <app-session-interventions
+            [catalog]="catalog"
+            [editable]="editable"
+            [units]="equipmentUnits()"
+            [reservedUnits]="reservedUnits()"
+            [(interventions)]="interventions"
+          />
           <h4>Ejercicios para casa</h4>
           <app-session-exercises [catalog]="catalog" [editable]="editable" [(rows)]="exerciseRows" />
         } @else if (catalogError()) {

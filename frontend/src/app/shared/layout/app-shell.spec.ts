@@ -33,11 +33,11 @@ describe('AppShell', () => {
 
   afterEach(() => fixture.destroy());
 
-  it('shows the physiotherapist menu: the day, the agenda and the patients (MEJ-10)', async () => {
+  it('shows the physiotherapist menu: the day, the agenda, the patients (MEJ-10) and the equipment (MEJ-12)', async () => {
     await renderAs('PHYSIOTHERAPIST');
 
-    // "Equipos" arrives with MEJ-12 and "Asistente Clínico IA" with HU-16: no entry opens an empty page
-    expect(menuLabels()).toEqual(['Inicio', 'Mi Agenda', 'Mis Pacientes']);
+    // "Asistente Clínico IA" arrives with HU-16: no entry opens an empty page
+    expect(menuLabels()).toEqual(['Inicio', 'Mi Agenda', 'Mis Pacientes', 'Equipos']);
     expect(element.querySelector('.panel-label')?.textContent?.trim()).toBe(
       'Panel de especialistas',
     );
@@ -58,7 +58,13 @@ describe('AppShell', () => {
   it('shows the administrator, director and patient menus', async () => {
     await renderAs('ADMINISTRATOR');
     // MEJ-05: the reception registers patients; the director manages the staff
-    expect(menuLabels()).toEqual(['Inicio', 'Registro de Pacientes', 'Agenda', 'Auditoría']);
+    expect(menuLabels()).toEqual([
+      'Inicio',
+      'Registro de Pacientes',
+      'Agenda',
+      'Equipos',
+      'Auditoría',
+    ]);
     fixture.destroy();
 
     await renderAs('OPERATIONS_DIRECTOR');
@@ -66,6 +72,7 @@ describe('AppShell', () => {
       'Reportes Consolidados',
       'Gestión de Personal',
       'Horarios y asignaciones',
+      'Equipos',
       'Eliminación de datos',
       'Auditoría',
     ]);

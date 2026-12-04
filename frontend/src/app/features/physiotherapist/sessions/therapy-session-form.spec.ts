@@ -9,6 +9,7 @@ import { fakeTreatment } from '../clinical-records/treatment-testing';
 import { fakeCatalog, fakePainZone } from '../assessment/assessment-testing';
 import { fakeSession, fakeSoap, pageOf } from './session-testing';
 import { ACTIVITIES_OR_INTERVENTIONS, TherapySessionForm } from './therapy-session-form';
+import { fakeReservation, fakeUnitSummary } from '../../../shared/equipment/equipment-testing';
 
 describe('TherapySessionForm', () => {
   let harness: RouterTestingHarness;
@@ -40,6 +41,11 @@ describe('TherapySessionForm', () => {
     );
     element = harness.routeNativeElement as HTMLElement;
     backend.expectOne('/api/clinical-catalogs').flush(fakeCatalog());
+    backend.expectOne('/api/physio/equipment-units').flush([fakeUnitSummary()]);
+    // MEJ-12: the units reserved for the appointment the session comes from
+    for (const reserved of backend.match((r) => /\/api\/physio\/appointments\/\d+\/equipment-reservations/.test(r.url))) {
+      reserved.flush([fakeReservation({ appointmentId: 501 })]);
+    }
     backend.expectOne('/api/patients/15').flush(fakePatient(15));
     backend.expectOne('/api/treatments/30').flush(fakeTreatment(30, { status: treatmentStatus }));
     const count = backend.expectOne((r) => r.url === '/api/treatments/30/therapy-sessions');
@@ -56,6 +62,7 @@ describe('TherapySessionForm', () => {
     );
     element = harness.routeNativeElement as HTMLElement;
     backend.expectOne('/api/clinical-catalogs').flush(fakeCatalog());
+    backend.expectOne('/api/physio/equipment-units').flush([fakeUnitSummary()]);
     backend.expectOne('/api/patients/15').flush(fakePatient(15));
     backend.expectOne('/api/treatments/30').flush(fakeTreatment(30));
     backend.expectOne('/api/therapy-sessions/90').flush(
@@ -306,7 +313,7 @@ describe('TherapySessionForm', () => {
     ).toBe('Columna lumbar (espalda), EVA 7');
     expect(component['comparison']()).toBe('BETTER');
     expect(component['interventions']()).toEqual([
-      { intervention: 'MANUAL_THERAPY', durationMinutes: 15 },
+      { intervention: 'MANUAL_THERAPY', durationMinutes: 15, equipmentUnitId: null },
     ]);
     expect(component['exerciseRows']()).toEqual([
       { exercise: 'QUADRICEPS_SET', sets: 3, repetitions: 10, timesPerDay: 2 },
@@ -461,6 +468,7 @@ describe('TherapySessionForm', () => {
     await harness.navigateByUrl('/physio/patients/15/treatments/30/sessions/90/edit');
     element = harness.routeNativeElement as HTMLElement;
     backend.expectOne('/api/clinical-catalogs').flush(fakeCatalog());
+    backend.expectOne('/api/physio/equipment-units').flush([fakeUnitSummary()]);
     backend.expectOne('/api/patients/15').flush(fakePatient(15));
     backend.expectOne('/api/treatments/30').flush(fakeTreatment(30));
     backend.expectOne('/api/therapy-sessions/90').flush(fakeSession(90, { treatmentId: 31 }));

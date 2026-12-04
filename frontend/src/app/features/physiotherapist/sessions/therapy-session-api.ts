@@ -29,6 +29,8 @@ export interface SessionMeasurement {
 export interface AppliedIntervention {
   intervention: string;
   durationMinutes: number;
+  /** MEJ-12, optional: the unit used, only for an intervention that uses equipment, of its type. */
+  equipmentUnitId?: number | null;
 }
 
 /** MEJ-10, P: a home exercise of a template with its dose. */
@@ -44,7 +46,14 @@ export interface SoapDetails {
   comparedToPrevious: SessionComparison | null;
   tolerance: Tolerance | null;
   measurements: Required<SessionMeasurement>[];
-  interventions: { code: string; label: string; durationMinutes: number }[];
+  interventions: {
+    code: string;
+    label: string;
+    durationMinutes: number;
+    /** MEJ-12: the unit used, and its "name · code", or null. */
+    equipmentUnitId?: number | null;
+    equipmentLabel?: string | null;
+  }[];
   homeExercises: {
     code: string;
     label: string;

@@ -201,6 +201,46 @@
         }
         <a mat-button [routerLink]="recordOf(appointment)">Expediente</a>
       }
+      @if (offersReservation(appointment)) {
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="saving() !== null"
+          (click)="reserveEquipment(appointment)"
+        >
+          <mat-icon aria-hidden="true">precision_manufacturing</mat-icon>
+          Reservar equipo
+        </button>
+      }
     </div>
+    @if (reservationsOf(appointment); as reservations) {
+      @if (reservations.length > 0) {
+        <ul class="reservations" [attr.aria-label]="'Equipos de la cita de ' + appointment.patientName">
+          @for (reservation of reservations; track reservation.id) {
+            <li class="reservation" [class.released]="reservation.status === 'RELEASED'">
+              <mat-icon aria-hidden="true">precision_manufacturing</mat-icon>
+              <span class="reservation-text">
+                <span class="unit">{{ reservation.unitName }} · {{ reservation.unitCode }}</span>
+                {{ reservation.start }}–{{ reservation.end }}
+                @if (reservation.status === 'RELEASED') {
+                  · Liberada: {{ reservation.releaseReasonLabel }}
+                }
+              </span>
+              @if (reservation.status === 'ACTIVE' && offersReservation(appointment)) {
+                <button
+                  mat-button
+                  type="button"
+                  [disabled]="saving() !== null"
+                  [attr.aria-label]="'Liberar ' + reservation.unitName"
+                  (click)="releaseReservation(appointment, reservation)"
+                >
+                  Liberar
+                </button>
+              }
+            </li>
+          }
+        </ul>
+      }
+    }
   </article>
 </ng-template>

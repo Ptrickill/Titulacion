@@ -256,8 +256,16 @@ export class AgendaPage {
       this.rebooking.set(null);
       this.errorMessage.set(null);
       const what = moving ? 'Cita reprogramada' : rebook ? 'Cita reagendada' : 'Cita agendada';
+      // MEJ-12: a new time or physiotherapist may release equipment reservations that no longer fit
+      const released = saved.releasedEquipmentReservations ?? 0;
+      const equipment =
+        released === 0
+          ? ''
+          : released === 1
+            ? ' Se liberó 1 reserva de equipos que ya no coincidía con la cita.'
+            : ` Se liberaron ${released} reservas de equipos que ya no coincidían con la cita.`;
       this.message.set(
-        `${what} para el ${dayHeading(saved.date).toLowerCase()} a las ${saved.start}.`,
+        `${what} para el ${dayHeading(saved.date).toLowerCase()} a las ${saved.start}.${equipment}`,
       );
       this.agenda.reload();
     });

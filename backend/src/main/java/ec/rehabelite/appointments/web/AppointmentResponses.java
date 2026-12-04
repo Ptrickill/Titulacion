@@ -1,6 +1,7 @@
 package ec.rehabelite.appointments.web;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import ec.rehabelite.appointments.AppointmentStatus;
 import ec.rehabelite.appointments.AppointmentType;
 import ec.rehabelite.appointments.CancellationReason;
@@ -42,14 +43,21 @@ final class AppointmentResponses {
             AppointmentType type,
             AppointmentStatus status,
             @Schema(description = "Motivo de la cancelación del sistema (TEC-17); null si no la canceló el sistema",
-                    nullable = true) CancellationReason cancellationReason) {
+                    nullable = true) CancellationReason cancellationReason,
+            @Schema(description = "MEJ-12: solo al reprogramar, las reservas de equipos que se liberaron porque no "
+                    + "pudieron seguir a la cita", nullable = true)
+            @JsonInclude(JsonInclude.Include.NON_NULL) Integer releasedEquipmentReservations) {
 
         static AppointmentResponse of(AppointmentView view) {
+            return of(view, null);
+        }
+
+        static AppointmentResponse of(AppointmentView view, Integer releasedEquipmentReservations) {
             Appointment appointment = view.appointment();
             return new AppointmentResponse(appointment.getId(), appointment.getPatientId(), view.patientName(),
                     appointment.getStaffRecordId(), view.physiotherapistName(), appointment.getAppointmentDate(),
                     appointment.getStartTime(), appointment.getEndTime(), appointment.getType(),
-                    appointment.getStatus(), appointment.getCancellationReason());
+                    appointment.getStatus(), appointment.getCancellationReason(), releasedEquipmentReservations);
         }
 
     }

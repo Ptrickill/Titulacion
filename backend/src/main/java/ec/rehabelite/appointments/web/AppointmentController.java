@@ -1,6 +1,7 @@
 package ec.rehabelite.appointments.web;
 
 import ec.rehabelite.appointments.application.AppointmentService;
+import ec.rehabelite.appointments.application.AppointmentService.RescheduledView;
 import ec.rehabelite.appointments.application.SystemCancellationService;
 import ec.rehabelite.appointments.AppointmentType;
 import ec.rehabelite.appointments.web.AppointmentRequests.BookAppointmentRequest;
@@ -176,7 +177,8 @@ class AppointmentController {
     @Operation(summary = "Reprogramar una cita",
             description = "Solo una cita agendada que aún no empieza. Vuelve a comprobar todas las reglas de la "
                     + "reserva. Enviar los mismos datos no cambia ni audita nada; un cambio real queda auditado como "
-                    + "UPDATE Appointment.")
+                    + "UPDATE Appointment. MEJ-12: las reservas de equipos se mueven con la cita o se liberan; "
+                    + "releasedEquipmentReservations dice cuántas se liberaron.")
     @ApiResponse(responseCode = "200", description = "Cita reprogramada")
     @ApiResponse(responseCode = "404", description = "La cita o el fisioterapeuta no existe", content = @Content(
             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
@@ -186,7 +188,8 @@ class AppointmentController {
             + "reserva", content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemDetail.class)))
     AppointmentResponse reschedule(@PathVariable Long id, @Valid @RequestBody RescheduleAppointmentRequest request) {
-        return AppointmentResponse.of(appointmentService.reschedule(id, request.toCommand()));
+        RescheduledView rescheduled = appointmentService.reschedule(id, request.toCommand());
+        return AppointmentResponse.of(rescheduled.view(), rescheduled.releasedEquipmentReservations());
     }
 
     @PatchMapping(path = "/{id}/status", consumes = MediaType.APPLICATION_JSON_VALUE)

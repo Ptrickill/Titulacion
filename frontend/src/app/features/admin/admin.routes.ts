@@ -22,6 +22,15 @@ export const ADMIN_ROUTES: Routes = [
     title: 'Agenda | Rehab Elite',
     loadComponent: () => import('./agenda/agenda-page').then((m) => m.AgendaPage),
   },
+  // MEJ-12: the occupancy calendar of the equipment, read only
+  {
+    path: 'equipment',
+    title: 'Equipos | Rehab Elite',
+    loadComponent: () =>
+      import('../../shared/equipment/equipment-occupancy-page').then(
+        (m) => m.EquipmentOccupancyPage,
+      ),
+  },
   {
     path: 'patients/:id',
     title: 'Paciente | Rehab Elite',

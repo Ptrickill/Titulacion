@@ -118,6 +118,13 @@ public class AppointmentService {
     }
 
     /**
+     * A rescheduled appointment and how many things tied to it were released because they could not follow it
+     * (MEJ-12: the equipment reservations), for the reception's notice.
+     */
+    public record RescheduledView(AppointmentView view, int releasedEquipmentReservations) {
+    }
+
+    /**
      * The reception's week: the active physiotherapists shown (all, or the one chosen) with their schedules, the
      * appointments of the week, the free slots of the shown physiotherapists and, when asked for, the appointments
      * the system cancelled that week (TEC-17; empty otherwise).
@@ -301,7 +308,9 @@ public class AppointmentService {
 
     /**
      * Moves a future scheduled appointment to another slot or physiotherapist, or changes its type, checking every
-     * rule of the booking again. The same values change nothing; a real change is audited as UPDATE Appointment.
+     * rule of the booking again. The same values change nothing; a real change is audited as UPDATE Appointment. The
+     * extensions of the lifecycle follow the change (MEJ-12: the equipment reservations move or are released) and the
+     * answer says how many were released.
      *
      * @throws ResourceNotFoundException if the appointment or the physiotherapist does not exist
      * @throws BusinessRuleException if the appointment is not scheduled or already started, or a rule of the booking
@@ -309,7 +318,7 @@ public class AppointmentService {
      * @throws ConflictException if the physiotherapist already has an appointment then
      */
     @Transactional
-    public AppointmentView reschedule(Long id, AppointmentCommand command) {
+    public RescheduledView reschedule(Long id, AppointmentCommand command) {
         Appointment appointment = repository.findForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException(APPOINTMENT_NOT_FOUND));
         if (!appointment.isScheduled()
@@ -319,7 +328,8 @@ public class AppointmentService {
         AppointmentSlot requested = new AppointmentSlot(command.staffId(), command.date(), command.start(),
                 command.start().plus(duration()));
         if (requested.equals(appointment.slot()) && command.type() == appointment.getType()) {
-            return view(appointment, schedules.find(appointment.getStaffRecordId()).orElse(null));
+            return new RescheduledView(view(appointment,
+                    schedules.find(appointment.getStaffRecordId()).orElse(null)), 0);
         }
         patientConsents.lockCareAllowed(appointment.getPatientId());
         PhysiotherapistSchedule schedule = lockActivePhysiotherapist(command.staffId());
@@ -331,13 +341,14 @@ public class AppointmentService {
         auditLogService.record(AuditAction.UPDATE, ENTITY, appointment.getId());
         // MEJ-13: the assignment follows the initial assessment to its new physiotherapist
         assignedSpecialists.rescheduled(appointment, schedule);
+        int released = 0;
         if (!previous.equals(slot)) {
             RescheduledAppointment change = new RescheduledAppointment(appointment.getId(), previous.staffId(),
                     previous.date(), previous.start(), previous.end(), slot.staffId(), slot.date(), slot.start(),
                     slot.end());
-            lifecycle.orderedStream().forEach(extension -> extension.rescheduled(change));
+            released = lifecycle.orderedStream().mapToInt(extension -> extension.rescheduled(change)).sum();
         }
-        return view(appointment, schedule);
+        return new RescheduledView(view(appointment, schedule), released);
     }
 
     /**

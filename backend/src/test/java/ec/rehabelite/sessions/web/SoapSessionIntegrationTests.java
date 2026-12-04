@@ -166,6 +166,40 @@ class SoapSessionIntegrationTests extends AbstractIntegrationTest {
                 treatmentId)).isZero();
     }
 
+    /** MEJ-12: an intervention that needs equipment records the unit used, of its type; the response names it. */
+    @Test
+    void anInterventionRecordsTheUnitOfEquipmentUsed() throws Exception {
+        String code = "US-" + TestUnique.letters(8).toUpperCase();
+        Long ultrasound = jdbc.queryForObject("""
+                INSERT INTO equipment_units (name, equipment_type, code) VALUES ('Ultrasonido terapéutico',
+                'ULTRASOUND', ?) RETURNING id""", Long.class, code);
+        String withUnit = "\"interventions\":[{\"intervention\":\"%s\",\"durationMinutes\":10,"
+                + "\"equipmentUnitId\":%d}],";
+
+        Long sessionId = idOf(register(session("COMPLETED", withUnit.formatted("ULTRASOUND", ultrasound)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.soap.interventions[0].equipmentUnitId").value(ultrasound))
+                .andExpect(jsonPath("$.soap.interventions[0].equipmentLabel")
+                        .value("Ultrasonido terapéutico (" + code + ")"))
+                .andReturn().getResponse().getContentAsString());
+        perform(physio, get("/api/treatments/{id}/timeline", treatmentId))
+                .andExpect(jsonPath("$.sessions[0].soap.interventions[0].equipmentLabel")
+                        .value("Ultrasonido terapéutico (" + code + ")"));
+        assertThat(jdbc.queryForObject("SELECT equipment_unit_id FROM therapy_session_interventions "
+                + "WHERE therapy_session_id = ?", Long.class, sessionId)).isEqualTo(ultrasound);
+
+        register(session("COMPLETED", withUnit.formatted("LASER", ultrasound)))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("Ultrasonido terapéutico (" + code + ") no es un equipo de "
+                        + "láser."));
+        register(session("COMPLETED", withUnit.formatted("MANUAL_THERAPY", ultrasound)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Terapia manual no usa un equipo."));
+        register(session("COMPLETED", withUnit.formatted("ULTRASOUND", 0L)))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("El equipo elegido no existe."));
+    }
+
     @Test
     void dryNeedlingNeedsTheConsentOfTheProcedure() throws Exception {
         String needling = "\"interventions\":[{\"intervention\":\"DRY_NEEDLING\",\"durationMinutes\":10}],";
