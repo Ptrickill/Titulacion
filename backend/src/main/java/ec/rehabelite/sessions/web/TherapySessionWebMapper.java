@@ -35,7 +35,7 @@ interface TherapySessionWebMapper {
     default TherapySessionResponse toResponse(NamedSession named) {
         TherapySession session = named.session();
         return toResponse(session, new StaffResponse(session.getResponsibleId(), named.responsibleName()),
-                PainZoneResponse.of(named.painMap()), SoapResponse.of(named.soap()));
+                PainZoneResponse.of(named.painMap()), SoapResponse.of(named.soap(), named.equipmentLabels()));
     }
 
     /** A session of a page: without its pain map nor its SOAP details, so a page reads no child rows. */
@@ -54,7 +54,7 @@ interface TherapySessionWebMapper {
         List<TherapySessionResponse> sessions = timeline.sessions().stream()
                 .map(session -> toResponse(session,
                         new StaffResponse(session.getResponsibleId(), timeline.nameOf(session.getResponsibleId())),
-                        null, SoapResponse.of(timeline.soapOf(session.getId()))))
+                        null, SoapResponse.of(timeline.soapOf(session.getId()), timeline.equipmentLabels())))
                 .toList();
         List<PainPointResponse> painCurve = timeline.painCurve().stream()
                 .map(point -> new PainPointResponse(point.label(), point.date(), point.painScore(), point.sessionId(),
@@ -77,7 +77,8 @@ interface TherapySessionWebMapper {
                 new StaffResponse(session.getResponsibleId(), versions.nameOf(session.getResponsibleId()));
         return new TherapySessionVersionResponse(version.revision(), version.type(), version.changedAt(), changedBy,
                 toResponse(session, responsible, PainZoneResponse.of(versions.painMapOf(version.revision())),
-                        SoapResponse.of(versions.soapOf(version.revision()))));
+                        SoapResponse.of(versions.soapOf(version.revision()),
+                                versions.equipmentLabels())));
     }
 
 }

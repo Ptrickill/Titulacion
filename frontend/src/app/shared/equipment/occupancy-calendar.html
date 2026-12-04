@@ -1,0 +1,205 @@
+@if (note(); as text) {
+  <p class="note">
+    <mat-icon aria-hidden="true">info</mat-icon>
+    <span>{{ text }}</span>
+  </p>
+}
+
+<div class="toolbar">
+  <mat-button-toggle-group
+    hideSingleSelectionIndicator
+    aria-label="Vista del calendario"
+    [value]="view()"
+    (change)="setView($event.value)"
+  >
+    <mat-button-toggle value="DAY">Día</mat-button-toggle>
+    <mat-button-toggle value="WEEK">Semana</mat-button-toggle>
+  </mat-button-toggle-group>
+
+  <div class="navigator" role="group" [attr.aria-label]="view() === 'DAY' ? 'Día' : 'Semana'">
+    <button
+      mat-icon-button
+      type="button"
+      [attr.aria-label]="view() === 'DAY' ? 'Día anterior' : 'Semana anterior'"
+      [disabled]="!occupancy.hasValue() || occupancy.isLoading()"
+      (click)="previous()"
+    >
+      <mat-icon>chevron_left</mat-icon>
+    </button>
+    <span class="range" aria-live="polite">{{ rangeLabel() }}</span>
+    <button
+      mat-icon-button
+      type="button"
+      [attr.aria-label]="view() === 'DAY' ? 'Día siguiente' : 'Semana siguiente'"
+      [disabled]="!occupancy.hasValue() || occupancy.isLoading()"
+      (click)="next()"
+    >
+      <mat-icon>chevron_right</mat-icon>
+    </button>
+    <button
+      mat-stroked-button
+      type="button"
+      [disabled]="date() === null || occupancy.isLoading()"
+      (click)="current()"
+    >
+      Hoy
+    </button>
+  </div>
+
+  @if (types().length > 1) {
+    <mat-form-field appearance="fill" subscriptSizing="dynamic" class="type-filter">
+      <mat-label>Tipo de equipo</mat-label>
+      <mat-select [value]="typeFilter()" (valueChange)="typeFilter.set($event)">
+        <mat-option value="">Todos</mat-option>
+        @for (type of types(); track type) {
+          <mat-option [value]="type">{{ typeLabels[type] }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  }
+</div>
+
+<div class="legend" aria-hidden="true">
+  <span class="swatch reservation"></span> Reservado
+  <span class="swatch maintenance"></span> Mantenimiento
+</div>
+
+@if (occupancy.isLoading()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Cargando la ocupación de los equipos" />
+}
+
+@if (occupancy.error() && !occupancy.isLoading()) {
+  <app-empty-state
+    icon="cloud_off"
+    title="No se pudo cargar la ocupación"
+    message="Revise su conexión e intente nuevamente."
+  >
+    <button mat-stroked-button type="button" (click)="occupancy.reload()">Reintentar</button>
+  </app-empty-state>
+} @else if (occupancy.hasValue()) {
+  @if (rows().length === 0) {
+    <app-empty-state
+      icon="precision_manufacturing"
+      title="No hay equipos registrados"
+      message="La dirección operativa registra los equipos en su catálogo."
+    />
+  } @else if (view() === 'DAY') {
+    <!-- Wide screens: a timeline per unit over the clinic's hours -->
+    <div class="timeline" role="list" aria-label="Ocupación del día por equipo">
+      <div class="scale" aria-hidden="true">
+        <span class="unit-cell"></span>
+        <div class="track">
+          @for (hour of hours(); track hour.label) {
+            <span class="hour" [style.left.%]="hour.left">{{ hour.label }}</span>
+          }
+        </div>
+      </div>
+      @for (row of rows(); track row.unit.id) {
+        <div class="timeline-row" role="listitem">
+          <div class="unit-cell">
+            <span class="unit-name">{{ row.unit.name }}</span>
+            <span class="unit-meta">
+              {{ row.unit.code }}
+              @if (row.unit.status !== 'AVAILABLE') {
+                <app-status-badge [label]="row.unit.statusLabel" [tone]="statusTones[row.unit.status]" />
+              }
+            </span>
+          </div>
+          <div class="track">
+            @for (hour of hours(); track hour.label) {
+              <span class="gridline" aria-hidden="true" [style.left.%]="hour.left"></span>
+            }
+            @for (item of row.days[0].items; track item.id) {
+              <span
+                class="block"
+                [class.maintenance]="item.kind === 'maintenance'"
+                [style.left.%]="item.left"
+                [style.width.%]="item.width"
+                [attr.title]="item.text"
+                [attr.aria-label]="item.text"
+                >{{ item.width >= minLabelWidth ? item.start : '' }}</span
+              >
+            }
+            @if (row.days[0].items.length === 0) {
+              <span class="re-visually-hidden">Libre todo el día</span>
+            }
+          </div>
+        </div>
+      }
+    </div>
+  } @else {
+    <!-- Wide screens: a grid of units and days -->
+    <div class="grid-wrapper">
+      <table class="week">
+        <caption class="re-visually-hidden">
+          Ocupación de la semana por equipo
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Equipo</th>
+            @for (date of dates(); track date) {
+              <th scope="col">{{ shortDayHeading(date) }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.unit.id) {
+            <tr>
+              <th scope="row">
+                <span class="unit-name">{{ row.unit.name }}</span>
+                <span class="unit-meta">
+                  {{ row.unit.code }}
+                  @if (row.unit.status !== 'AVAILABLE') {
+                    <app-status-badge
+                      [label]="row.unit.statusLabel"
+                      [tone]="statusTones[row.unit.status]"
+                    />
+                  }
+                </span>
+              </th>
+              @for (day of row.days; track day.date) {
+                <td>
+                  @for (item of day.items; track item.id) {
+                    <span class="chip" [class.maintenance]="item.kind === 'maintenance'">{{
+                      item.text
+                    }}</span>
+                  } @empty {
+                    <span class="free">Libre</span>
+                  }
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  <!-- Narrow screens: the same items as a list per unit -->
+  @if (rows().length > 0) {
+    <div class="compact">
+      @for (row of rows(); track row.unit.id) {
+        <section class="compact-unit" [attr.aria-label]="row.unit.name">
+          <h3 class="compact-title">
+            {{ row.unit.name }} <span class="unit-meta">{{ row.unit.code }}</span>
+            @if (row.unit.status !== 'AVAILABLE') {
+              <app-status-badge [label]="row.unit.statusLabel" [tone]="statusTones[row.unit.status]" />
+            }
+          </h3>
+          @for (day of row.days; track day.date) {
+            @if (view() === 'WEEK') {
+              <p class="compact-day">{{ dayHeading(day.date) }}</p>
+            }
+            <ul class="compact-items">
+              @for (item of day.items; track item.id) {
+                <li [class.maintenance]="item.kind === 'maintenance'">{{ item.text }}</li>
+              } @empty {
+                <li class="free">Libre</li>
+              }
+            </ul>
+          }
+        </section>
+      }
+    </div>
+  }
+}

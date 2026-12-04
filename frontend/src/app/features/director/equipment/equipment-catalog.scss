@@ -1,0 +1,148 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.caption {
+  margin: 0;
+  color: var(--re-text-muted);
+  font-size: 13px;
+}
+
+.message {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--re-success);
+  font-size: 13px;
+  background: var(--re-success-bg);
+  border: 1px solid var(--re-success-border);
+  border-radius: var(--re-radius-sm);
+
+  &.error {
+    color: var(--re-danger);
+    background: var(--re-danger-bg);
+    border-color: var(--re-danger-border);
+  }
+
+  mat-icon {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+  }
+}
+
+.units {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.unit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  background: var(--re-card);
+  border: 1px solid var(--re-gray-200);
+  border-radius: var(--re-radius-lg);
+  box-shadow: var(--re-shadow-sm);
+}
+
+.unit-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.unit-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  color: var(--re-text);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.code {
+  color: var(--re-text-muted);
+  font-size: 12px;
+}
+
+.upcoming {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0;
+  color: var(--re-gray-600);
+  font-size: 13px;
+
+  mat-icon {
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+  }
+}
+
+.blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.block {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 2px 4px 2px 8px;
+  color: var(--re-warning);
+  font-size: 12px;
+  background: var(--re-warning-bg);
+  border: 1px solid var(--re-warning-border);
+  border-radius: var(--re-radius-sm);
+
+  mat-icon {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    font-size: 16px;
+  }
+}
+
+.block-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 479.98px) {
+  .units {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .toolbar button {
+    width: 100%;
+  }
+}

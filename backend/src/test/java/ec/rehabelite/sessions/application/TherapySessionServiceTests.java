@@ -21,6 +21,7 @@ import ec.rehabelite.auth.CurrentUserProvider;
 import ec.rehabelite.auth.StaffDirectory;
 import ec.rehabelite.clinicalrecords.TreatmentQueryPort;
 import ec.rehabelite.clinicalrecords.TreatmentSummary;
+import ec.rehabelite.equipment.EquipmentUnits;
 import ec.rehabelite.patients.PatientConsents;
 import ec.rehabelite.sessions.application.TherapySessionService.NamedSession;
 import ec.rehabelite.sessions.application.TherapySessionService.SessionVersions;
@@ -70,7 +71,7 @@ class TherapySessionServiceTests {
 
     private final TherapySessionService service = new TherapySessionService(sessionRepository, treatmentQuery,
             patientConsents, staffDirectory, currentUserProvider, auditLogService, versionHistory,
-            appointmentAttendance, Clock.fixed(NOW, ZoneOffset.UTC));
+            appointmentAttendance, mock(EquipmentUnits.class), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void setUp() {

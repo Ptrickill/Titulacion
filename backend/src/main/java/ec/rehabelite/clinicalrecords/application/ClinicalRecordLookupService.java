@@ -6,9 +6,14 @@ import ec.rehabelite.clinicalrecords.domain.ClinicalRecordRepository;
 import ec.rehabelite.clinicalrecords.domain.TreatmentRepository;
 import ec.rehabelite.clinicalrecords.domain.TreatmentRepository.OpenTreatmentRow;
 import ec.rehabelite.clinicalrecords.domain.TreatmentStatus;
+import ec.rehabelite.clinicalrecords.domain.assessment.PlanCatalog.Intervention;
+import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentPlanRepository;
+import ec.rehabelite.shared.domain.EquipmentType;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +27,7 @@ class ClinicalRecordLookupService implements ClinicalRecordLookup {
 
     private final ClinicalRecordRepository recordRepository;
     private final TreatmentRepository treatmentRepository;
+    private final TreatmentPlanRepository planRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -42,6 +48,17 @@ class ClinicalRecordLookupService implements ClinicalRecordLookup {
                 .collect(Collectors.toMap(OpenTreatmentRow::getPatientId, row -> new OpenTreatment(
                         row.getTreatmentId(), row.getStatus() == TreatmentStatus.IN_ASSESSMENT,
                         row.getResponsibleId())));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<EquipmentType> plannedEquipmentTypes(Long patientId) {
+        Set<EquipmentType> types = EnumSet.noneOf(EquipmentType.class);
+        planRepository.findPlannedInterventionsOfOpenTreatment(patientId).stream()
+                .map(Intervention::equipmentType)
+                .filter(Objects::nonNull)
+                .forEach(types::add);
+        return types;
     }
 
 }

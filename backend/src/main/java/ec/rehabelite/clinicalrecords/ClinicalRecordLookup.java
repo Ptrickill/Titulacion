@@ -1,5 +1,6 @@
 package ec.rehabelite.clinicalrecords;
 
+import ec.rehabelite.shared.domain.EquipmentType;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
@@ -20,5 +21,12 @@ public interface ClinicalRecordLookup {
      * registry and the suggested one of a follow-up), in one statement; only ids.
      */
     Map<Long, OpenTreatment> openTreatments(Collection<Long> patientIds);
+
+    /**
+     * MEJ-12: the types of equipment that the interventions planned for the patient's open treatment need, in the
+     * order of the catalog, so the reservation of an appointment suggests them; one statement, empty without a plan.
+     * It does not audit: the caller audits the clinical read.
+     */
+    Set<EquipmentType> plannedEquipmentTypes(Long patientId);
 
 }

@@ -26,6 +26,11 @@ export interface Appointment {
   type: AppointmentType;
   status: AppointmentStatus;
   cancellationReason: CancellationReason | null;
+  /**
+   * MEJ-12, only in the answer of a reschedule: the equipment reservations released because they no longer fit the
+   * appointment (the others moved with it).
+   */
+  releasedEquipmentReservations?: number;
 }
 
 /** An active physiotherapist of the agenda, with its weekly schedule. */

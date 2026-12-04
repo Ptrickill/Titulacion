@@ -129,6 +129,60 @@
   justify-content: flex-end;
 }
 
+// MEJ-12: the equipment reservations of an appointment, under it
+.reservations {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reservation {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 2px 4px 2px 8px;
+  color: var(--re-navy);
+  font-size: 12px;
+  background: var(--re-teal-50);
+  border: 1px solid var(--re-teal-100);
+  border-radius: var(--re-radius-sm);
+
+  mat-icon {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    color: var(--re-text-teal);
+    font-size: 16px;
+  }
+
+  .unit {
+    font-weight: 700;
+  }
+
+  &.released {
+    padding-right: 8px;
+    color: var(--re-gray-600);
+    background: var(--re-field);
+    border-color: var(--re-gray-200);
+
+    mat-icon {
+      color: var(--re-gray-500);
+    }
+
+    .unit {
+      text-decoration: line-through;
+    }
+  }
+}
+
+.reservation-text {
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 719.98px) {
   .card {
     padding: 14px;

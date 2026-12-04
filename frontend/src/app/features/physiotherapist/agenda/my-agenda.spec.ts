@@ -1,13 +1,17 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 import { PhysioAgenda } from '../../../shared/appointments/appointment-api';
 import {
   fakePhysioAgenda,
   fakePhysioAppointment,
   WEEK_START,
 } from '../../../shared/appointments/appointment-testing';
+import { WeekReservations } from '../../../shared/equipment/equipment-api';
+import { fakeReservation } from '../../../shared/equipment/equipment-testing';
 import { MyAgenda } from './my-agenda';
 
 describe('MyAgenda (MEJ-07)', () => {
@@ -33,8 +37,21 @@ describe('MyAgenda (MEJ-07)', () => {
     } else {
       request.flush(agenda);
     }
+    // MEJ-12: the equipment reservations of the week load on their own
+    for (const pending of backend.match('/api/physio/equipment-reservations')) {
+      pending.flush(reservationsWeek);
+    }
     await fixture.whenStable();
   }
+
+  let reservationsWeek: WeekReservations = {
+    weekStart: WEEK_START,
+    weekEnd: '2026-12-05',
+    reservations: [],
+  };
+  beforeEach(() => {
+    reservationsWeek = { weekStart: WEEK_START, weekEnd: '2026-12-05', reservations: [] };
+  });
 
   async function open(agenda: PhysioAgenda | null, error?: number): Promise<void> {
     TestBed.configureTestingModule({
@@ -256,6 +273,9 @@ describe('MyAgenda (MEJ-07)', () => {
     const request = backend.expectOne((req) => req.url === '/api/physio/appointments');
     expect(request.request.params.get('weekStart')).toBe('2026-12-07');
     request.flush(fakePhysioAgenda({ weekStart: '2026-12-07', weekEnd: '2026-12-12' }));
+    const reservations = backend.expectOne((req) => req.url === '/api/physio/equipment-reservations');
+    expect(reservations.request.params.get('weekStart')).toBe('2026-12-07');
+    reservations.flush({ weekStart: '2026-12-07', weekEnd: '2026-12-12', reservations: [] });
     await fixture.whenStable();
 
     expect(element.querySelector('.today')).toBeNull();
@@ -267,5 +287,102 @@ describe('MyAgenda (MEJ-07)', () => {
     await open(null, 404);
 
     expect(element.textContent).toContain('Su cuenta no tiene un registro del personal');
+  });
+  describe('equipment (MEJ-12)', () => {
+    const future = { date: '2026-12-02', start: '09:00', end: '09:45' };
+
+    it('shows the reservations of each appointment, the released ones with their reason', async () => {
+      reservationsWeek = {
+        weekStart: WEEK_START,
+        weekEnd: '2026-12-05',
+        reservations: [
+          fakeReservation({ appointmentId: 1, date: future.date, start: '09:00', end: '09:20' }),
+          fakeReservation({
+            id: 31,
+            appointmentId: 1,
+            unitName: 'Ultrasonido terapéutico',
+            unitCode: 'US-01',
+            date: future.date,
+            start: '09:20',
+            end: '09:40',
+            status: 'RELEASED',
+            releaseReason: 'MAINTENANCE',
+            releaseReasonLabel: 'Mantenimiento del equipo',
+          }),
+        ],
+      };
+      await open(fakePhysioAgenda({ appointments: [fakePhysioAppointment(1, future)] }));
+
+      const items = Array.from(element.querySelectorAll('.reservation')).map(clean);
+      expect(items[0]).toContain('Electroestimulador TENS · TENS-01 09:00–09:20');
+      expect(items[0]).toContain('Liberar');
+      expect(items[1]).toContain('Liberada: Mantenimiento del equipo');
+      expect(items[1]).not.toContain('Liberar ');
+      expect(element.querySelector('.reservation.released')).not.toBeNull();
+    });
+
+    it('offers "Reservar equipo" only in a scheduled appointment that has not ended', async () => {
+      await open(
+        fakePhysioAgenda({
+          appointments: [
+            fakePhysioAppointment(1, future),
+            fakePhysioAppointment(2, { ...future, start: '10:00', end: '10:45', status: 'ATTENDED' }),
+            fakePhysioAppointment(3, { date: '2026-11-28', start: '08:00', end: '08:45' }),
+          ],
+        }),
+      );
+
+      const reserveButtons = Array.from(element.querySelectorAll('button')).filter((b) =>
+        b.textContent?.includes('Reservar equipo'),
+      );
+      expect(reserveButtons.length).toBe(1);
+    });
+
+    it('reserves a unit from the dialog and reloads the reservations', async () => {
+      await open(fakePhysioAgenda({ appointments: [fakePhysioAppointment(1, future)] }));
+      const reservation = fakeReservation({ appointmentId: 1, date: future.date, start: '09:00', end: '09:45' });
+      const opened = vi
+        .spyOn(TestBed.inject(MatDialog), 'open')
+        .mockReturnValue({ afterClosed: () => of(reservation) } as never);
+
+      button('Reservar equipo')!.click();
+      expect(opened.mock.calls[0][1]?.data).toEqual({ appointment: fakePhysioAppointment(1, future) });
+      TestBed.tick();
+      backend.expectOne((req) => req.url === '/api/physio/equipment-reservations').flush({
+        ...reservationsWeek,
+        reservations: [reservation],
+      });
+      await fixture.whenStable();
+
+      expect(element.textContent).toContain(
+        'Se reservó Electroestimulador TENS de 09:00 a 09:45 para la cita de Rosa Elena Ortiz Vega.',
+      );
+      expect(clean(element.querySelector('.reservation'))).toContain('09:00–09:45');
+    });
+
+    it('releases an active reservation after confirming', async () => {
+      reservationsWeek = {
+        ...reservationsWeek,
+        reservations: [fakeReservation({ appointmentId: 1, date: future.date, start: '09:00', end: '09:20' })],
+      };
+      await open(fakePhysioAgenda({ appointments: [fakePhysioAppointment(1, future)] }));
+      vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
+        afterClosed: () => of(true),
+      } as never);
+
+      element.querySelector<HTMLButtonElement>('[aria-label="Liberar Electroestimulador TENS"]')!.click();
+      const release = backend.expectOne('/api/physio/equipment-reservations/30/release');
+      expect(release.request.method).toBe('POST');
+      release.flush(fakeReservation({ status: 'RELEASED', releaseReason: 'PHYSIOTHERAPIST' }));
+      TestBed.tick();
+      backend.expectOne((req) => req.url === '/api/physio/equipment-reservations').flush({
+        ...reservationsWeek,
+        reservations: [],
+      });
+      await fixture.whenStable();
+
+      expect(element.textContent).toContain('Se liberó Electroestimulador TENS de la cita de Rosa Elena Ortiz Vega.');
+      expect(element.querySelector('.reservation')).toBeNull();
+    });
   });
 });

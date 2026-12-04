@@ -111,7 +111,8 @@ export function measurementText(measurement: SoapDetails['measurements'][number]
 
 /** "Terapia manual (15 min)". */
 export function interventionText(intervention: SoapDetails['interventions'][number]): string {
-  return `${intervention.label} (${intervention.durationMinutes} min)`;
+  const equipment = intervention.equipmentLabel ? `, ${intervention.equipmentLabel}` : '';
+  return `${intervention.label} (${intervention.durationMinutes} min${equipment})`;
 }
 
 /** Whether the session recorded any SOAP detail (a session before MEJ-10 has none). */

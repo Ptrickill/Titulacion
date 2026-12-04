@@ -22,8 +22,9 @@ public class RecordingAppointmentLifecycle implements AppointmentLifecycle {
     }
 
     @Override
-    public void rescheduled(RescheduledAppointment change) {
+    public int rescheduled(RescheduledAppointment change) {
         rescheduled.add(change);
+        return 0;
     }
 
     public List<Long> cancelled() {

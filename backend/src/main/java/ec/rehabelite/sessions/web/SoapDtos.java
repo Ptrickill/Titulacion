@@ -15,6 +15,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The SOAP details of a therapy session (MEJ-10) in the requests and the responses: codes of the catalogs of
@@ -38,7 +39,9 @@ final class SoapDtos {
     @Schema(description = "Intervención aplicada, del catálogo del plan, y su duración")
     record InterventionRequest(
             @Schema(example = "MANUAL_THERAPY") @NotBlank @Size(max = 40) String intervention,
-            @Schema(example = "15") @NotNull @Min(1) @Max(120) Integer durationMinutes) {
+            @Schema(example = "15") @NotNull @Min(1) @Max(120) Integer durationMinutes,
+            @Schema(nullable = true, description = "MEJ-12: equipo usado, solo en una intervención que lo necesita")
+            Long equipmentUnitId) {
     }
 
     @Schema(description = "Ejercicio para casa de una plantilla, con su dosis")
@@ -56,7 +59,9 @@ final class SoapDtos {
                 measurements == null ? List.of() : measurements.stream()
                         .map(m -> new Measurement(m.kind(), m.code(), m.side(), m.value())).toList(),
                 interventions == null ? List.of() : interventions.stream()
-                        .map(i -> new AppliedIntervention(i.intervention(), i.durationMinutes())).toList(),
+                        .map(i -> new AppliedIntervention(i.intervention(), i.durationMinutes(),
+                                i.equipmentUnitId()))
+                        .toList(),
                 homeExercises == null ? List.of() : homeExercises.stream()
                         .map(e -> new HomeExercisePrescription(e.exercise(), e.sets(), e.repetitions(),
                                 e.timesPerDay()))
@@ -73,12 +78,14 @@ final class SoapDtos {
             List<InterventionResponse> interventions,
             List<HomeExerciseResponse> homeExercises) {
 
-        static SoapResponse of(SoapDetails soap) {
+        static SoapResponse of(SoapDetails soap, Map<Long, String> equipmentLabels) {
             return new SoapResponse(soap.comparedToPrevious(), soap.tolerance(),
                     soap.measurements().stream().map(m -> new MeasurementResponse(m.kind(), m.code(), m.label(),
                             m.side(), m.value())).toList(),
                     soap.interventions().stream().map(i -> new InterventionResponse(i.code(), i.label(),
-                            i.durationMinutes())).toList(),
+                            i.durationMinutes(), i.equipmentUnitId(),
+                            i.equipmentUnitId() == null ? null : equipmentLabels.get(i.equipmentUnitId())))
+                            .toList(),
                     soap.homeExercises().stream().map(e -> new HomeExerciseResponse(e.code(), e.label(), e.sets(),
                             e.repetitions(), e.timesPerDay(), e.dosage())).toList());
         }
@@ -87,7 +94,9 @@ final class SoapDtos {
     record MeasurementResponse(MeasurementKind kind, String code, String label, MeasurementSide side, int value) {
     }
 
-    record InterventionResponse(String code, String label, int durationMinutes) {
+    record InterventionResponse(String code, String label, int durationMinutes,
+            @Schema(nullable = true, description = "MEJ-12: equipo usado") Long equipmentUnitId,
+            @Schema(nullable = true, example = "Ultrasonido terapéutico (US-01)") String equipmentLabel) {
     }
 
     record HomeExerciseResponse(String code, String label, int sets, int repetitions, int timesPerDay,

@@ -4,6 +4,7 @@ import ec.rehabelite.clinicalrecords.domain.assessment.ExaminationCatalog.Muscle
 import ec.rehabelite.clinicalrecords.domain.assessment.ExaminationCatalog.RomMovement;
 import ec.rehabelite.clinicalrecords.domain.assessment.PlanCatalog.HomeExercise;
 import ec.rehabelite.clinicalrecords.domain.assessment.PlanCatalog.Intervention;
+import ec.rehabelite.shared.domain.EquipmentType;
 import java.util.Arrays;
 import java.util.Optional;
 
@@ -27,8 +28,12 @@ public final class SessionCatalog {
     public record Entry(String code, String label, int position, boolean sided) {
     }
 
-    /** An intervention, and whether it is invasive (it needs the clinical consent of the procedure). */
-    public record InterventionEntry(String code, String label, int position, boolean invasive) {
+    /**
+     * An intervention, whether it is invasive (it needs the clinical consent of the procedure) and the type of equipment
+     * it uses, or null (MEJ-12: the unit used in the session must be of that type).
+     */
+    public record InterventionEntry(String code, String label, int position, boolean invasive,
+            EquipmentType equipmentType) {
     }
 
     /** A movement of the goniometry, e.g. KNEE_FLEXION, with its region in the label ("Rodilla · Flexión"). */
@@ -45,7 +50,7 @@ public final class SessionCatalog {
 
     public static Optional<InterventionEntry> intervention(String code) {
         return Arrays.stream(Intervention.values()).filter(i -> i.name().equals(code)).findFirst()
-                .map(i -> new InterventionEntry(i.name(), i.label(), i.ordinal(), i.invasive()));
+                .map(i -> new InterventionEntry(i.name(), i.label(), i.ordinal(), i.invasive(), i.equipmentType()));
     }
 
     /** A template of a home exercise, e.g. GLUTE_BRIDGE ("Puente de glúteos"). */

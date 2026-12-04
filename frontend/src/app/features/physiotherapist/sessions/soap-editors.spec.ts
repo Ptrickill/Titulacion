@@ -1,7 +1,9 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatChipOption } from '@angular/material/chips';
+import { MatSelect } from '@angular/material/select';
 import { By } from '@angular/platform-browser';
+import { fakeUnitSummary } from '../../../shared/equipment/equipment-testing';
 import { fakeCatalog } from '../assessment/assessment-testing';
 import {
   ExerciseRow,
@@ -19,7 +21,12 @@ import { AppliedIntervention } from './therapy-session-api';
   imports: [SessionMeasurements, SessionInterventions, SessionExercises],
   template: `
     <app-session-measurements [catalog]="catalog" [(rows)]="measurements" />
-    <app-session-interventions [catalog]="catalog" [(interventions)]="interventions" />
+    <app-session-interventions
+      [catalog]="catalog"
+      [units]="units"
+      [reservedUnits]="reservedUnits()"
+      [(interventions)]="interventions"
+    />
     <app-session-exercises [catalog]="catalog" [(rows)]="exercises" />
   `,
 })
@@ -28,6 +35,12 @@ class Host {
   readonly measurements = signal<MeasurementRow[]>([]);
   readonly interventions = signal<AppliedIntervention[]>([]);
   readonly exercises = signal<ExerciseRow[]>([]);
+  readonly units = [
+    fakeUnitSummary(),
+    fakeUnitSummary({ id: 3, name: 'Electroestimulador portátil', code: 'TENS-02' }),
+    fakeUnitSummary({ id: 2, name: 'Ultrasonido', code: 'US-01', type: 'ULTRASOUND' }),
+  ];
+  readonly reservedUnits = signal<Partial<Record<string, number>>>({});
 }
 
 describe('SOAP editors (MEJ-10)', () => {
@@ -125,6 +138,33 @@ describe('SOAP editors (MEJ-10)', () => {
       duration.dispatchEvent(new Event('input'));
       await settle();
       expect(host.interventions()[0].durationMinutes).toBe(25);
+    });
+    it('offers the units of the type of an intervention with equipment, starting with the reserved one (MEJ-12)', async () => {
+      host.reservedUnits.set({ ELECTROTHERAPY: 3 });
+      await settle();
+      const chips = fixture.debugElement.queryAll(By.directive(MatChipOption));
+      const tens = chips.find((chip) => chip.nativeElement.textContent.includes('TENS'))!;
+      const manual = chips.find((chip) => chip.nativeElement.textContent.includes('Terapia manual'))!;
+      (tens.componentInstance as MatChipOption).selectViaInteraction();
+      (manual.componentInstance as MatChipOption).selectViaInteraction();
+      await settle();
+
+      expect(host.interventions()).toEqual([
+        { intervention: 'MANUAL_THERAPY', durationMinutes: 10, equipmentUnitId: null },
+        { intervention: 'TENS', durationMinutes: 10, equipmentUnitId: 3 },
+      ]);
+      // Only the intervention with equipment asks for its unit, and only among those of its type
+      const selects = element.querySelectorAll('.intervention mat-select');
+      expect(selects.length).toBe(1);
+      expect(selects[0].getAttribute('aria-label')).toBe('Equipo usado en TENS / electroterapia');
+      const select = fixture.debugElement.query(By.css('.intervention mat-select'))
+        .componentInstance as MatSelect;
+      expect(select.value).toBe(3);
+      expect(select.options.map((option) => option.viewValue)).toEqual([
+        'Sin indicar',
+        'Electroestimulador TENS · TENS-01',
+        'Electroestimulador portátil · TENS-02',
+      ]);
     });
   });
 });

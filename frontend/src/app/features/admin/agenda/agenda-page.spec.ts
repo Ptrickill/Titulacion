@@ -181,6 +181,31 @@ describe('AgendaPage (MEJ-07)', () => {
     expect(element.querySelector('.message')?.textContent).toContain('Cita reprogramada');
   });
 
+  it('says how many equipment reservations a reschedule released (MEJ-12)', async () => {
+    await open();
+    element
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Acciones de la cita de Rosa Elena Ortiz Vega"]',
+      )!
+      .click();
+    await fixture.whenStable();
+    button('Reprogramar').click();
+    await fixture.whenStable();
+
+    dialog.open.mockReturnValue({
+      afterClosed: () =>
+        of(fakeAppointment(1, { start: '09:30', end: '10:15', releasedEquipmentReservations: 2 })),
+    });
+    element
+      .querySelector<HTMLButtonElement>('[aria-label^="Mover la cita al lunes 30/11 a las 09:30"]')!
+      .click();
+    await answer();
+
+    expect(element.querySelector('.message')?.textContent).toContain(
+      'Se liberaron 2 reservas de equipos que ya no coincidían con la cita.',
+    );
+  });
+
   it('cancels an appointment after the confirmation', async () => {
     await open();
     dialog.open.mockReturnValue({ afterClosed: () => of(true) });
