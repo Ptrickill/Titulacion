@@ -15,7 +15,10 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.envers.Audited;
 
-/** An intervention applied in a SOAP session (MEJ-10), from the catalog of the plan, with its duration. */
+/**
+ * An intervention applied in a SOAP session (MEJ-10), from the catalog of the plan, with its duration and, since
+ * MEJ-12, the unit of equipment used.
+ */
 @Entity
 @Table(name = "therapy_session_interventions")
 @Audited
@@ -37,14 +40,19 @@ public class TherapySessionIntervention {
     @Column(name = "duration_minutes", nullable = false)
     private int durationMinutes;
 
+    /** MEJ-12: the unit of equipment used, or null; an id of the {@code equipment} module, without a JPA relation. */
+    @Column(name = "equipment_unit_id")
+    private Long equipmentUnitId;
+
     TherapySessionIntervention(TherapySession session, AppliedIntervention intervention) {
         this.session = session;
         this.interventionCode = intervention.code();
         this.durationMinutes = intervention.durationMinutes();
+        this.equipmentUnitId = intervention.equipmentUnitId();
     }
 
     AppliedIntervention data() {
-        return new AppliedIntervention(interventionCode, durationMinutes);
+        return new AppliedIntervention(interventionCode, durationMinutes, equipmentUnitId);
     }
 
 }

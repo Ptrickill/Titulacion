@@ -63,6 +63,23 @@ class ModularityTests {
         assertThat(module("appointments").getDirectDependencies(modules).containsModuleNamed("sessions")).isFalse();
     }
 
+    /**
+     * MEJ-12: the equipment learns about cancelled and rescheduled appointments through AppointmentLifecycle, which
+     * appointments declares and equipment implements, and reads the patient's contraindications and the plan through
+     * clinicalrecords; sessions reads the units through EquipmentUnits. None of appointments, clinicalrecords, staff,
+     * auth nor patients depends on equipment.
+     */
+    @Test
+    void theEquipmentDependsOnTheAppointmentsNeverTheOtherWayRound() {
+        assertThat(module("equipment").getDirectDependencies(modules).containsModuleNamed("appointments")).isTrue();
+        assertThat(module("sessions").getDirectDependencies(modules).containsModuleNamed("equipment")).isTrue();
+        for (String module : List.of("appointments", "clinicalrecords", "staff", "auth", "patients")) {
+            assertThat(module(module).getDirectDependencies(modules).containsModuleNamed("equipment"))
+                    .as("%s must not depend on equipment", module)
+                    .isFalse();
+        }
+    }
+
     @Test
     void writesModuleDocumentation() {
         new Documenter(modules).writeDocumentation();

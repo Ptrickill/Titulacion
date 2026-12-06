@@ -12,6 +12,8 @@ import ec.rehabelite.clinicalrecords.PainZone;
 import ec.rehabelite.clinicalrecords.SessionCatalog;
 import ec.rehabelite.clinicalrecords.TreatmentQueryPort;
 import ec.rehabelite.clinicalrecords.TreatmentSummary;
+import ec.rehabelite.equipment.EquipmentUnitSummary;
+import ec.rehabelite.equipment.EquipmentUnits;
 import ec.rehabelite.patients.PatientConsents;
 import ec.rehabelite.sessions.domain.PainPoint;
 import ec.rehabelite.sessions.domain.SessionStatus;
@@ -25,9 +27,11 @@ import ec.rehabelite.shared.domain.InvalidRequestException;
 import ec.rehabelite.shared.domain.ResourceNotFoundException;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -62,6 +66,8 @@ public class TherapySessionService {
     static final String ONLY_THE_AUTHOR_CORRECTS = "Solo el fisioterapeuta que registró la sesión puede corregirla.";
     static final String INVALID_RANGE = "La fecha inicial no puede ser posterior a la fecha final.";
     static final String APPOINTMENT_HAS_SESSION = "Esa cita ya tiene una sesión registrada.";
+    static final String UNIT_NOT_FOUND = "El equipo elegido no existe.";
+    static final String UNIT_OF_ANOTHER_TYPE = "%s no es un equipo de %s.";
     static final String CONSENT_REQUIRED = "%s necesita el consentimiento del procedimiento: regístrelo en el plan de "
             + "la valoración antes de aplicarla.";
 
@@ -76,15 +82,16 @@ public class TherapySessionService {
     private final AuditLogService auditLogService;
     private final EntityVersionHistory versionHistory;
     private final AppointmentAttendance appointmentAttendance;
+    private final EquipmentUnits equipmentUnits;
     private final Clock clock;
 
     /**
      * A session with the name of its responsible (null if the account no longer exists), its pain map (MEJ-09) and its
      * SOAP details (MEJ-10), read inside the transaction: the zones of the map, empty when nothing hurts, or null when
-     * it was not recorded.
+     * it was not recorded. Since MEJ-12, the labels of the units of equipment used, by id.
      */
     public record NamedSession(TherapySession session, String responsibleName, List<PainZone> painMap,
-            SoapDetails soap) {
+            SoapDetails soap, Map<Long, String> equipmentLabels) {
     }
 
     /** A page of sessions with the names of their responsibles. */
@@ -101,7 +108,7 @@ public class TherapySessionService {
      * map of each version (MEJ-09) by revision, read inside the transaction; a version without a map is not a key.
      */
     public record SessionVersions(List<EntityVersion<TherapySession>> versions, Map<Long, String> userNames,
-            Map<Long, List<PainZone>> painMaps, Map<Long, SoapDetails> soaps) {
+            Map<Long, List<PainZone>> painMaps, Map<Long, SoapDetails> soaps, Map<Long, String> equipmentLabels) {
 
         public String nameOf(Long userId) {
             return userId == null ? null : userNames.get(userId);
@@ -126,9 +133,11 @@ public class TherapySessionService {
      * @param sessions          sessions of the range, in chronological order
      * @param painCurve         initial evaluation followed by the COMPLETED sessions of the range
      * @param soaps             MEJ-10: the SOAP details of each session, by id, read inside the transaction
+     * @param equipmentLabels   MEJ-12: the labels of the units of equipment used, by id
      */
     public record Timeline(TreatmentSummary treatment, long completedSessions, List<TherapySession> sessions,
-            List<PainPoint> painCurve, Map<Long, String> userNames, Map<Long, SoapDetails> soaps) {
+            List<PainPoint> painCurve, Map<Long, String> userNames, Map<Long, SoapDetails> soaps,
+            Map<Long, String> equipmentLabels) {
 
         public String nameOf(Long userId) {
             return userNames.get(userId);
@@ -186,6 +195,7 @@ public class TherapySessionService {
         }
         requireNotBeforeStart(treatment, registered);
         requireProcedureConsents(treatmentId, registered);
+        requireEquipmentOfItsType(registered.soap());
         Long userId = currentUserId();
         int sequenceNumber = sessionRepository.maxSequenceNumber(treatmentId) + 1;
         TherapySession session = sessionRepository.save(TherapySession.register(treatmentId, sequenceNumber, userId,
@@ -244,7 +254,8 @@ public class TherapySessionService {
 
         auditLogService.record(AuditAction.READ, TREATMENT_ENTITY, treatmentId);
         return new Timeline(treatment, completedSessions, sessions,
-                PainPoint.curveOf(treatment.startDate(), treatment.initialPainScore(), sessions), names, soaps);
+                PainPoint.curveOf(treatment.startDate(), treatment.initialPainScore(), sessions), names, soaps,
+                equipmentLabels(soaps.values()));
     }
 
     /**
@@ -286,6 +297,7 @@ public class TherapySessionService {
                 : data.at(session.getSessionDate(), session.getSessionTime());
         requireNotBeforeStart(treatment, corrected);
         requireProcedureConsents(session.getTreatmentId(), corrected);
+        requireEquipmentOfItsType(corrected.soap());
 
         if (session.correct(corrected, userId, clock.instant())) {
             auditLogService.record(AuditAction.UPDATE, SESSION_ENTITY, sessionId);
@@ -323,7 +335,7 @@ public class TherapySessionService {
 
         auditLogService.record(AuditAction.READ, SESSION_ENTITY, sessionId);
         return new SessionVersions(versions, userIds.isEmpty() ? Map.of() : staffDirectory.fullNames(userIds),
-                painMaps, soaps);
+                painMaps, soaps, equipmentLabels(soaps.values()));
     }
 
     private static void requireNotBeforeStart(TreatmentSummary treatment, TherapySessionData data) {
@@ -349,10 +361,36 @@ public class TherapySessionService {
         });
     }
 
+    /**
+     * MEJ-12: the unit of an intervention must exist and be of the type the intervention needs. Only with units, so a
+     * session without them reads nothing more.
+     */
+    private void requireEquipmentOfItsType(SoapDetails soap) {
+        for (SoapDetails.AppliedIntervention intervention : soap.interventions()) {
+            if (intervention.equipmentUnitId() == null) {
+                continue;
+            }
+            EquipmentUnitSummary unit = equipmentUnits.find(intervention.equipmentUnitId())
+                    .orElseThrow(() -> new BusinessRuleException(UNIT_NOT_FOUND));
+            if (unit.type() != intervention.equipmentType()) {
+                throw new BusinessRuleException(UNIT_OF_ANOTHER_TYPE.formatted(unit.label(),
+                        intervention.equipmentType().label().toLowerCase(Locale.ROOT)));
+            }
+        }
+    }
+
+    /** MEJ-12: the labels of the units used in these SOAP details; no statement without units. */
+    private Map<Long, String> equipmentLabels(Collection<SoapDetails> soaps) {
+        Set<Long> ids = new HashSet<>();
+        soaps.forEach(soap -> ids.addAll(soap.equipmentUnitIds()));
+        return ids.isEmpty() ? Map.of() : equipmentUnits.labels(ids);
+    }
+
     private NamedSession named(TherapySession session) {
         Long responsibleId = session.getResponsibleId();
+        SoapDetails soap = session.soap();
         return new NamedSession(session, staffDirectory.fullNames(Set.of(responsibleId)).get(responsibleId),
-                session.painMap().orElse(null), session.soap());
+                session.painMap().orElse(null), soap, equipmentLabels(List.of(soap)));
     }
 
     private Long currentUserId() {

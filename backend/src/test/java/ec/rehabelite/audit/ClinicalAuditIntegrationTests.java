@@ -14,6 +14,7 @@ import ec.rehabelite.TestClinicalRecords;
 import ec.rehabelite.TestExamFiles;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestSessions;
+import ec.rehabelite.TestStaff;
 import ec.rehabelite.TestTreatments;
 import ec.rehabelite.TestUnique;
 import ec.rehabelite.auth.Role;
@@ -23,9 +24,11 @@ import ec.rehabelite.auth.domain.UserRepository;
 import ec.rehabelite.shared.domain.ClinicCalendar;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -707,6 +710,47 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
 
         User director = createUser(Role.OPERATIONS_DIRECTOR);
         perform(director, get("/api/operations/exam-storage")).andExpect(status().isOk());
+        assertThat(entriesOf(director)).isEmpty();
+    }
+
+    /**
+     * MEJ-12: the options of a reservation read the patient's contraindications and its plan, so they are audited as
+     * READ of the clinical record; a reservation and its release are audited by reservation, and the occupancy holds no
+     * patient and is not audited.
+     */
+    @Test
+    void theEquipmentOptionsAreAuditedAsReadOfTheClinicalRecordAndTheReservationByReservation() throws Exception {
+        ClinicalData data = createRecord();
+        Long staffId = TestStaff.insertRecord(jdbc, physio.getId(), "Fisio", "Auditoría "
+                + TestUnique.letters(8));
+        LocalDate monday = ClinicCalendar.today(Clock.systemUTC())
+                .with(TemporalAdjusters.next(DayOfWeek.MONDAY)).plusWeeks(1);
+        Long appointment = jdbc.queryForObject("""
+                INSERT INTO appointments (patient_id, staff_record_id, appointment_date, start_time, end_time,
+                                          appointment_type, status)
+                VALUES (?, ?, ?, TIME '08:00', TIME '08:45', 'FOLLOW_UP', 'SCHEDULED') RETURNING id""", Long.class,
+                data.patientId(), staffId, monday);
+        Long unit = jdbc.queryForObject("""
+                INSERT INTO equipment_units (name, equipment_type, code) VALUES ('Compresero', 'THERMOTHERAPY', ?)
+                RETURNING id""", Long.class, "TER-" + TestUnique.letters(8).toUpperCase());
+
+        perform(physio, get("/api/physio/appointments/{id}/equipment-options", appointment))
+                .andExpect(status().isOk());
+        assertSingleEntry(physio, "READ", "ClinicalRecord", data.recordId());
+        String created = perform(physio, post("/api/physio/appointments/{id}/equipment-reservations", appointment)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"unitId\":%d,\"start\":\"08:00\",\"end\":\"08:20\"}".formatted(unit)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Long reservation = ((Number) JsonPath.read(created, "$.id")).longValue();
+        assertSingleEntry(physio, "CREATE", "EquipmentReservation", reservation);
+        perform(physio, post("/api/physio/equipment-reservations/{id}/release", reservation))
+                .andExpect(status().isOk());
+        assertSingleEntry(physio, "STATUS_CHANGE", "EquipmentReservation", reservation);
+
+        User director = createUser(Role.OPERATIONS_DIRECTOR);
+        perform(director, get("/api/equipment/occupancy")).andExpect(status().isOk());
+        perform(director, get("/api/equipment/usage")).andExpect(status().isOk());
         assertThat(entriesOf(director)).isEmpty();
     }
 

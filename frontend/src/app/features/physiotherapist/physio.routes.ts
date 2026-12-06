@@ -6,7 +6,8 @@ import type { ClinicalRecordFormData } from './clinical-records/clinical-record-
  * "Mis Pacientes", which opens the patient record: one page per treatment with the tabs "Resumen", "Valoración",
  * "Mapa del dolor" and "Sesiones y línea de tiempo" (child routes, see record/patient-record-context.ts). The former
  * entries "Historial Clínico" and "Línea de Tiempo" go to "Mis Pacientes", and "Mi Horario" to "Mi Agenda". No route
- * shows an empty placeholder: the AI assistant arrives with HU-16 and the equipment with MEJ-12.
+ * shows an empty placeholder: the AI assistant arrives with HU-16. Since MEJ-12, "Equipos" shows the occupancy of the
+ * units.
  */
 export const PHYSIO_ROUTES: Routes = [
   {
@@ -116,6 +117,15 @@ export const PHYSIO_ROUTES: Routes = [
     path: 'agenda',
     title: 'Mi Agenda | Rehab Elite',
     loadComponent: () => import('./agenda/my-agenda').then((m) => m.MyAgenda),
+  },
+  // MEJ-12: the occupancy calendar of the equipment; the reservations are made from "Mi agenda"
+  {
+    path: 'equipment',
+    title: 'Equipos | Rehab Elite',
+    loadComponent: () =>
+      import('../../shared/equipment/equipment-occupancy-page').then(
+        (m) => m.EquipmentOccupancyPage,
+      ),
   },
   // MEJ-10: the former menu entries open their new place
   { path: 'schedule', redirectTo: 'agenda' },

@@ -3,6 +3,7 @@ package ec.rehabelite.sessions.domain;
 import ec.rehabelite.clinicalrecords.SessionCatalog;
 import ec.rehabelite.clinicalrecords.SessionCatalog.Entry;
 import ec.rehabelite.clinicalrecords.SessionCatalog.InterventionEntry;
+import ec.rehabelite.shared.domain.EquipmentType;
 import ec.rehabelite.shared.domain.InvalidRequestException;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -50,6 +51,17 @@ public record SoapDetails(SessionComparison comparedToPrevious, Tolerance tolera
     /** The invasive interventions applied (MEJ-10, D64: they need the clinical consent of the procedure). */
     public List<String> invasiveInterventions() {
         return interventions.stream().filter(AppliedIntervention::invasive).map(AppliedIntervention::code).toList();
+    }
+
+    /** The units of equipment used in the interventions (MEJ-12). */
+    public Set<Long> equipmentUnitIds() {
+        Set<Long> ids = new HashSet<>();
+        interventions.forEach(intervention -> {
+            if (intervention.equipmentUnitId() != null) {
+                ids.add(intervention.equipmentUnitId());
+            }
+        });
+        return ids;
     }
 
     private static <T> List<T> normalize(List<T> items, Function<T, Integer> position, Function<T, String> key,
@@ -108,14 +120,28 @@ public record SoapDetails(SessionComparison comparedToPrevious, Tolerance tolera
         }
     }
 
-    /** An intervention of the catalog of the plan, applied for 1 to 120 minutes. */
-    public record AppliedIntervention(String code, int durationMinutes) {
+    /**
+     * An intervention of the catalog of the plan, applied for 1 to 120 minutes and, since MEJ-12, optionally with the
+     * unit of equipment used (only an intervention that needs equipment; the unit's type is checked by the service).
+     */
+    public record AppliedIntervention(String code, int durationMinutes, Long equipmentUnitId) {
 
         public AppliedIntervention {
             require(code != null, "Elija la intervención aplicada.");
-            entry(code);
+            InterventionEntry entry = entry(code);
             require(durationMinutes >= 1 && durationMinutes <= 120,
                     "La duración de una intervención va de 1 a 120 minutos.");
+            require(equipmentUnitId == null || entry.equipmentType() != null,
+                    entry.label() + " no usa un equipo.");
+        }
+
+        public AppliedIntervention(String code, int durationMinutes) {
+            this(code, durationMinutes, null);
+        }
+
+        /** The type of equipment the intervention needs, or null. */
+        public EquipmentType equipmentType() {
+            return entry(code).equipmentType();
         }
 
         private static InterventionEntry entry(String code) {

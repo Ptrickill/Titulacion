@@ -32,6 +32,18 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     Optional<Appointment> findForUpdate(@Param("id") Long id);
 
     /**
+     * MEJ-12: the appointment locked in share mode ({@code FOR SHARE}) until the transaction ends: an equipment
+     * reservation waits for a cancellation or a rescheduling of it, which lock it for update.
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("SELECT a FROM Appointment a WHERE a.id = :id")
+    Optional<Appointment> findForShare(@Param("id") Long id);
+
+    /** MEJ-12: the ids among these of the appointments with that status. */
+    @Query("SELECT a.id FROM Appointment a WHERE a.id IN :ids AND a.status = :status")
+    List<Long> findIdsWithStatus(@Param("ids") Collection<Long> ids, @Param("status") AppointmentStatus status);
+
+    /**
      * Whether a busy appointment of the physiotherapist on that day overlaps the range; {@code excludedId} is the
      * appointment being rescheduled (0 when booking).
      */

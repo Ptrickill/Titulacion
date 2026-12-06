@@ -52,10 +52,10 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void appliesV1ToV19() {
+    void appliesV1ToV20() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
                 .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17", "18", "19");
+                        "17", "18", "19", "20");
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -922,6 +922,96 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
                     .rootCause().hasMessageContaining("ck_exam_files_size");
             assertThatThrownBy(() -> other.update(file, examId, "image/png", 10, 9))
                     .rootCause().hasMessageContaining("ck_exam_files_orientation");
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
+        }
+    }
+
+    /**
+     * MEJ-12: V20 on a database at V19 with an appointment and a SOAP session. Nothing existing changes (the session's
+     * intervention keeps no unit); a code is unique and in upper case, a maintenance block falls on a clinic day within
+     * its hours, a released reservation has its reason, and two active reservations of a unit never overlap, while a
+     * released one frees its time and back-to-back ones are allowed.
+     */
+    @Test
+    void v20AddsTheEquipmentWithoutChangingTheExistingRows() {
+        String database = "mej12_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE DATABASE " + database);
+        try {
+            String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+            DriverManagerDataSource dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                    POSTGRES.getPassword());
+            JdbcTemplate other = new JdbcTemplate(dataSource);
+            configure(dataSource).target("19").load().migrate();
+            Long physio = other.queryForObject("""
+                    INSERT INTO users (email, password_hash, full_name, role, email_verified_at)
+                    VALUES ('fisio@rehabelite.test', '$2a$10$hash', 'Fisio Uno', 'PHYSIOTHERAPIST', now())
+                    RETURNING id""", Long.class);
+            Long staff = other.queryForObject("""
+                    INSERT INTO staff_records (user_id, first_name, last_name, email)
+                    VALUES (?, 'Fisio', 'Uno', 'fisio@rehabelite.test') RETURNING id""", Long.class, physio);
+            Long patient = other.queryForObject("""
+                    INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex)
+                    VALUES ('1710034065', '1710034065', 'Rosa', 'Ortiz', DATE '1968-04-12', 'FEMALE')
+                    RETURNING id""", Long.class);
+            // 2026-11-30 is a Monday
+            Long appointment = other.queryForObject("""
+                    INSERT INTO appointments (patient_id, staff_record_id, appointment_date, start_time, end_time,
+                                              appointment_type, status)
+                    VALUES (?, ?, DATE '2026-11-30', TIME '08:00', TIME '08:45', 'FOLLOW_UP', 'ATTENDED')
+                    RETURNING id""", Long.class, patient, staff);
+            Long record = other.queryForObject("INSERT INTO clinical_records (patient_id) VALUES (?) RETURNING id",
+                    Long.class, patient);
+            Long treatment = other.queryForObject("""
+                    INSERT INTO treatments (clinical_record_id, chief_complaint, start_date, status)
+                    VALUES (?, 'enc:v1:m', DATE '2026-11-01', 'IN_ASSESSMENT') RETURNING id""", Long.class, record);
+            Long session = other.queryForObject("""
+                    INSERT INTO therapy_sessions (treatment_id, sequence_number, session_date, session_time,
+                                                  session_type, clinical_observations, pain_score, progress_status,
+                                                  status, responsible_id)
+                    VALUES (?, 1, DATE '2026-11-30', TIME '08:00', 'Control', 'enc:v1:o', 4, 'STABLE', 'COMPLETED', ?)
+                    RETURNING id""", Long.class, treatment, physio);
+            other.update("""
+                    INSERT INTO therapy_session_interventions (therapy_session_id, intervention_code, duration_minutes)
+                    VALUES (?, 'TENS', 10)""", session);
+
+            configure(dataSource).load().migrate();
+
+            assertThat(other.queryForObject("""
+                    SELECT count(*) FROM therapy_session_interventions WHERE equipment_unit_id IS NULL""",
+                    Integer.class)).isEqualTo(1);
+            String unit = "INSERT INTO equipment_units (name, equipment_type, code) VALUES (?, ?, ?) RETURNING id";
+            Long tens = other.queryForObject(unit, Long.class, "TENS", "ELECTROTHERAPY", "TENS-01");
+            assertThatThrownBy(() -> other.queryForObject(unit, Long.class, "Otro TENS", "ELECTROTHERAPY",
+                    "TENS-01")).rootCause().hasMessageContaining("uq_equipment_units_code");
+            assertThatThrownBy(() -> other.queryForObject(unit, Long.class, "Láser", "LASER", "las-01"))
+                    .rootCause().hasMessageContaining("ck_equipment_units_code");
+            assertThatThrownBy(() -> other.queryForObject(unit, Long.class, "Rayos X", "XRAY", "RX-01"))
+                    .rootCause().hasMessageContaining("ck_equipment_units_type");
+            other.update("UPDATE therapy_session_interventions SET equipment_unit_id = ?", tens);
+
+            String block = """
+                    INSERT INTO equipment_maintenance_blocks (unit_id, block_date, start_time, end_time, reason)
+                    VALUES (?, CAST(? AS date), CAST(? AS time), CAST(? AS time), 'Calibración')""";
+            other.update(block, tens, "2026-12-05", "13:00", "15:00");
+            // 2026-12-06 is a Sunday
+            assertThatThrownBy(() -> other.update(block, tens, "2026-12-06", "13:00", "15:00"))
+                    .rootCause().hasMessageContaining("ck_equipment_maintenance_blocks_day");
+            assertThatThrownBy(() -> other.update(block, tens, "2026-12-05", "19:00", "20:30"))
+                    .rootCause().hasMessageContaining("ck_equipment_maintenance_blocks_clinic_hours");
+
+            String reservation = """
+                    INSERT INTO equipment_reservations (unit_id, appointment_id, staff_record_id, reservation_date,
+                                                        start_time, end_time, status, release_reason, released_at)
+                    VALUES (?, ?, ?, DATE '2026-11-30', CAST(? AS time), CAST(? AS time), ?, ?, ?)""";
+            other.update(reservation, tens, appointment, staff, "08:00", "08:20", "ACTIVE", null, null);
+            other.update(reservation, tens, appointment, staff, "08:20", "08:40", "ACTIVE", null, null);
+            assertThatThrownBy(() -> other.update(reservation, tens, appointment, staff, "08:10", "08:30", "ACTIVE",
+                    null, null)).rootCause().hasMessageContaining("ex_equipment_reservations_overlap");
+            other.update(reservation, tens, appointment, staff, "08:10", "08:30", "RELEASED", "MAINTENANCE",
+                    java.sql.Timestamp.from(java.time.Instant.now()));
+            assertThatThrownBy(() -> other.update(reservation, tens, appointment, staff, "08:40", "08:45",
+                    "RELEASED", null, null)).rootCause().hasMessageContaining("ck_equipment_reservations_release");
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
         }

@@ -46,6 +46,11 @@ final class RoleAccessRules {
             new Rule("/api/operations/**", Role.OPERATIONS_DIRECTOR),
             // Erasure requests (MEJ-06): only the operations director accepts them
             new Rule("/api/data-requests/**", Role.OPERATIONS_DIRECTOR),
+            // Equipment (MEJ-12): everyone of the staff reads the occupancy (never a patient); before /api/equipment/**
+            new Rule(HttpMethod.GET, "/api/equipment/occupancy", Role.ADMINISTRATOR, Role.PHYSIOTHERAPIST,
+                    Role.OPERATIONS_DIRECTOR),
+            // Catalog, status, maintenance and usage of the equipment (MEJ-12)
+            new Rule("/api/equipment/**", Role.OPERATIONS_DIRECTOR),
             // Agenda (MEJ-07): the reception cancels and the appointment's physiotherapist records the attendance
             // (AppointmentService checks who may set each status); before /api/appointments/**
             new Rule(HttpMethod.PATCH, "/api/appointments/*/status", Role.ADMINISTRATOR, Role.PHYSIOTHERAPIST),

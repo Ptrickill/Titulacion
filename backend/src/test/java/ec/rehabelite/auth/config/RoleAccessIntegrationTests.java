@@ -96,6 +96,14 @@ class RoleAccessIntegrationTests extends AbstractIntegrationTest {
             new Area("/api/patients/12/clinical-record/exams", "patients", 12L, PHYSIOTHERAPIST),
             new Area("/api/patients/12/clinical-record/exams/4/files/5", "patients", 12L, PHYSIOTHERAPIST),
             new Area("/api/data-requests/erasures", "data-requests", null, OPERATIONS_DIRECTOR),
+            // MEJ-12: the director's equipment; the occupancy for the whole staff (never a patient); the
+            // physiotherapist's reservations
+            new Area("/api/equipment/units", "equipment", null, OPERATIONS_DIRECTOR),
+            new Area("/api/equipment/usage", "equipment", null, OPERATIONS_DIRECTOR),
+            new Area("/api/equipment/occupancy", "equipment", null, ADMINISTRATOR, PHYSIOTHERAPIST,
+                    OPERATIONS_DIRECTOR),
+            new Area("/api/physio/equipment-units", "physio", null, PHYSIOTHERAPIST),
+            new Area("/api/physio/equipment-reservations", "physio", null, PHYSIOTHERAPIST),
             // MEJ-07: the reception's agenda, "Mi agenda" of the physiotherapist and the patient's upcoming appointments
             new Area("/api/appointments/agenda", "appointments", null, ADMINISTRATOR),
             // MEJ-13: the guided booking of the reception
