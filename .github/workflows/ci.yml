@@ -154,13 +154,15 @@ jobs:
           path: frontend/coverage
 
       # The Java analysis needs the dependencies to resolve the types; without them it
-      # warns that the analysis is less precise. They come from the Maven cache.
+      # warns that the analysis is less precise. They come from the Maven cache. The plugin
+      # goes by its full coordinates: the job does not build the project, and the "dependency"
+      # prefix is not resolved there.
       - name: Resolve the Java libraries
         if: env.SONAR_TOKEN != ''
         working-directory: backend
         run: |
-          ./mvnw -B -ntp -q dependency:build-classpath -Dmdep.includeScope=compile -Dmdep.outputFile=target/main-classpath.txt
-          ./mvnw -B -ntp -q dependency:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=target/test-classpath.txt
+          ./mvnw -B -ntp -q org.apache.maven.plugins:maven-dependency-plugin:build-classpath -Dmdep.includeScope=compile -Dmdep.outputFile=target/main-classpath.txt
+          ./mvnw -B -ntp -q org.apache.maven.plugins:maven-dependency-plugin:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=target/test-classpath.txt
           echo "JAVA_LIBRARIES=$(tr ':' ',' < target/main-classpath.txt)" >> "$GITHUB_ENV"
           echo "JAVA_TEST_LIBRARIES=$(tr ':' ',' < target/test-classpath.txt)" >> "$GITHUB_ENV"
 
