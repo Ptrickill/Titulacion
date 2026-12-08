@@ -98,8 +98,14 @@ app:
     password: ${INITIAL_DIRECTOR_PASSWORD:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200}
+  # HU-16: AI summaries of the sessions. Without ANTHROPIC_API_KEY the assistant says it is not available and no data
+  # ever leaves; over 16000 max-tokens the request streams. The SDK retries a failed request once.
   ai:
     anthropic-api-key: ${ANTHROPIC_API_KEY:}
+    model: claude-opus-5-5
+    timeout: 90s
+    max-tokens: 8000
+    effort: medium
   # MEJ-01: base URL of the public pages linked from the account emails (/activar-cuenta, /restablecer-contrasena)
   frontend-url: ${APP_FRONTEND_URL:http://localhost:4200}
   mail:

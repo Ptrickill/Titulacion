@@ -53,4 +53,11 @@ public interface TherapySessionQueryPort {
      */
     List<SessionPainMap> painMaps(Long treatmentId);
 
+    /**
+     * The sessions of the treatment as coded data only (HU-16: the input of an AI summary), in chronological order
+     * (date, time and sequence number) and whatever their status: never a free text. A fixed number of statements
+     * (the sessions and one per SOAP collection), whatever the number of sessions.
+     */
+    List<CodedSessionView> codedView(Long treatmentId);
+
 }

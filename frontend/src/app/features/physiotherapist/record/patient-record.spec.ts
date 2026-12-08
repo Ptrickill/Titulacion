@@ -85,6 +85,7 @@ describe('PatientRecord (MEJ-10)', () => {
       ['accessibility_new Mapa del dolor', '/physio/patients/15/treatments/30/body-chart', false],
       ['timeline Sesiones y línea de tiempo', '/physio/patients/15/treatments/30/timeline', false],
       ['attach_file Exámenes', '/physio/patients/15/treatments/30/exams', false],
+      ['auto_awesome Resúmenes IA', '/physio/patients/15/treatments/30/ai-summaries', false],
     ]);
     // The page of the tab reads the parameters of its parent and knows it is inside the record
     expect(element.querySelector('.tab-page')?.textContent).toBe('30 true');
@@ -97,7 +98,7 @@ describe('PatientRecord (MEJ-10)', () => {
   it('marks the tab of a page that belongs to it', async () => {
     await open('/physio/patients/15/treatments/30/reassessment');
 
-    expect(tabs().map(([, , active]) => active)).toEqual([false, true, false, false, false]);
+    expect(tabs().map(([, , active]) => active)).toEqual([false, true, false, false, false, false]);
   });
 
   it('opens the summary of another treatment of the patient', async () => {

@@ -1,5 +1,6 @@
 package ec.rehabelite;
 
+import ec.rehabelite.aisummary.application.RecordingSummaryGenerator;
 import ec.rehabelite.appointments.RecordingAppointmentLifecycle;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -18,10 +19,11 @@ import org.testcontainers.utility.DockerImageName;
  * <p>
  * Emails are never sent: {@link RecordingMailSender} keeps them in memory (MEJ-01).
  * {@link RecordingAppointmentLifecycle} records what the appointments' extension point hears (TEC-17).
+ * The Claude API is never called: {@link RecordingSummaryGenerator} answers the AI summaries (HU-16).
  */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import({RecordingMailSender.class, RecordingAppointmentLifecycle.class})
+@Import({RecordingMailSender.class, RecordingAppointmentLifecycle.class, RecordingSummaryGenerator.class})
 public abstract class AbstractIntegrationTest {
 
     /** Same major version as production and as docker-compose.yml. */

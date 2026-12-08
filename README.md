@@ -93,7 +93,7 @@ Architecture overview (C4 Level 2, containers):
    | `POSTGRES_DB` | Database name of the optional Docker PostgreSQL (`docker-compose.yml`) |
    | `JWT_SECRET`, `JWT_EXPIRATION_MINUTES` | Token signing key (≥ 32 chars) and lifetime |
    | `INITIAL_DIRECTOR_EMAIL`, `INITIAL_DIRECTOR_PASSWORD` | Initial operations director account, created only while no active director exists (MEJ-05) |
-   | `ANTHROPIC_API_KEY` | Claude API key (AI summaries) |
+   | `ANTHROPIC_API_KEY` | Claude API key for the AI session summaries (HU-16). Optional: when empty, the assistant shows as unavailable and nothing is sent. Model, effort, timeout and token limit are `app.ai.*` in `application.yml` |
    | `CORS_ALLOWED_ORIGINS` | Comma-separated allowed origins |
    | `DEV_SEED_PASSWORD` | Password of the synthetic seed accounts (dev profile only, see [Development data](#development-data-dev-profile)) |
    | `MAIL_FROM`, `APP_FRONTEND_URL` | Sender of the account emails and the public frontend URL their links point to |

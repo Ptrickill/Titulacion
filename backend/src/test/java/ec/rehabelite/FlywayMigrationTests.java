@@ -52,10 +52,10 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void appliesV1ToV20() {
+    void appliesV1ToV21() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
                 .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17", "18", "19", "20");
+                        "17", "18", "19", "20", "21");
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -1012,6 +1012,68 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
                     java.sql.Timestamp.from(java.time.Instant.now()));
             assertThatThrownBy(() -> other.update(reservation, tens, appointment, staff, "08:40", "08:45",
                     "RELEASED", null, null)).rootCause().hasMessageContaining("ck_equipment_reservations_release");
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
+        }
+    }
+
+    /**
+     * HU-16: V21 on a database at V20 with a summary written before it. The existing summary keeps the new columns
+     * empty; a treatment has at most one pending summary (an approved one does not count), the sessions are at least
+     * one, and only a discarded summary has a reason, one of the three codes.
+     */
+    @Test
+    void v21AddsWhatASummaryCoversAndOnePendingSummaryPerTreatment() {
+        String database = "hu16_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE DATABASE " + database);
+        try {
+            String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+            DriverManagerDataSource dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                    POSTGRES.getPassword());
+            JdbcTemplate other = new JdbcTemplate(dataSource);
+            configure(dataSource).target("20").load().migrate();
+            Long physio = other.queryForObject("""
+                    INSERT INTO users (email, password_hash, full_name, role, email_verified_at)
+                    VALUES ('fisio@rehabelite.test', '$2a$10$hash', 'Fisio Uno', 'PHYSIOTHERAPIST', now())
+                    RETURNING id""", Long.class);
+            Long patient = other.queryForObject("""
+                    INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex)
+                    VALUES ('1710034065', '1710034065', 'Rosa', 'Ortiz', DATE '1968-04-12', 'FEMALE')
+                    RETURNING id""", Long.class);
+            Long record = other.queryForObject("INSERT INTO clinical_records (patient_id) VALUES (?) RETURNING id",
+                    Long.class, patient);
+            Long treatment = other.queryForObject("""
+                    INSERT INTO treatments (clinical_record_id, chief_complaint, start_date, status)
+                    VALUES (?, 'enc:v1:m', DATE '2026-11-01', 'IN_ASSESSMENT') RETURNING id""", Long.class, record);
+            other.update("""
+                    INSERT INTO ai_summaries (treatment_id, generated_by_id, generated_content, status, reviewed_by_id,
+                                              reviewed_at)
+                    VALUES (?, ?, 'enc:v1:a', 'APPROVED', ?, now())""", treatment, physio, physio);
+
+            configure(dataSource).load().migrate();
+
+            assertThat(other.queryForObject("""
+                    SELECT count(*) FROM ai_summaries
+                    WHERE model IS NULL AND sessions_included IS NULL AND last_session_sequence IS NULL
+                      AND discard_reason IS NULL""", Integer.class)).isEqualTo(1);
+            String pending = """
+                    INSERT INTO ai_summaries (treatment_id, generated_by_id, generated_content, model,
+                                              sessions_included, last_session_sequence)
+                    VALUES (?, ?, 'enc:v1:b', 'claude-opus-5-5', ?, 3)""";
+            other.update(pending, treatment, physio, 3);
+            assertThatThrownBy(() -> other.update(pending, treatment, physio, 3))
+                    .rootCause().hasMessageContaining("uq_ai_summaries_pending");
+            other.update("UPDATE ai_summaries SET status = 'DISCARDED', reviewed_by_id = ?, reviewed_at = now(), "
+                    + "discard_reason = 'OUTDATED' WHERE status = 'PENDING_REVIEW'", physio);
+            assertThatThrownBy(() -> other.update(pending, treatment, physio, 0))
+                    .rootCause().hasMessageContaining("ck_ai_summaries_sessions");
+            other.update(pending, treatment, physio, 3);
+            assertThatThrownBy(() -> other.update("UPDATE ai_summaries SET discard_reason = 'INACCURATE' "
+                    + "WHERE status = 'PENDING_REVIEW'")).rootCause()
+                    .hasMessageContaining("ck_ai_summaries_discard_reason");
+            assertThatThrownBy(() -> other.update("UPDATE ai_summaries SET discard_reason = 'OTHER' "
+                    + "WHERE status = 'DISCARDED'")).rootCause()
+                    .hasMessageContaining("ck_ai_summaries_discard_reason");
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
         }

@@ -198,14 +198,15 @@ final class AssessmentDocument {
         String text = goal.getDescription() != null ? goal.getDescription() : goal.getTemplate().label();
         String target = goal.getMetric() == GoalMetric.OTHER || goal.getTargetValue() == null ? ""
                 : " · meta " + goal.getTargetValue().stripTrailingZeros().toPlainString() + " ("
-                        + goal.getMetric().label() + reference(goal.getMetricReference()) + ")";
+                        + goal.getMetric().label() + metricReference(goal.getMetricReference()) + ")";
         String status = goal.getStatus() == GoalStatus.ACHIEVED
                 ? "logrado el " + goal.getAchievedOn().format(DATE)
                 : goal.getStatus().label().toLowerCase();
         return text + target + " · " + goal.getTargetWeeks() + " semanas · " + status;
     }
 
-    private static String reference(String code) {
+    /** ": Rodilla flexión" or ": Oswestry" for the movement or scale a goal measures; also for HU-16. */
+    static String metricReference(String code) {
         if (code == null) {
             return "";
         }

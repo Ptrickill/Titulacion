@@ -18,6 +18,7 @@ import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
 import ec.rehabelite.auth.domain.UserRepository;
+import ec.rehabelite.aisummary.domain.AiSummary;
 import ec.rehabelite.clinicalrecords.domain.ClinicalRecord;
 import ec.rehabelite.clinicalrecords.domain.assessment.AnamnesisFactor;
 import ec.rehabelite.clinicalrecords.domain.assessment.Assessment;
@@ -142,7 +143,7 @@ class ClinicalDataEncryptionIntegrationTests extends AbstractIntegrationTest {
         for (Class<?> entity : List.of(ClinicalRecord.class, Treatment.class, TreatmentStatusChange.class,
                 TherapySession.class, ClinicalBackground.class, BackgroundCondition.class, BackgroundSurgery.class,
                 BackgroundMedication.class, TreatmentAnamnesis.class, AnamnesisFactor.class, Assessment.class,
-                TreatmentPlan.class, TreatmentGoal.class)) {
+                TreatmentPlan.class, TreatmentGoal.class, AiSummary.class)) {
             String table = entity.getAnnotation(Table.class).name();
             List<String> columns = new ArrayList<>();
             for (Field field : entity.getDeclaredFields()) {
@@ -160,9 +161,10 @@ class ClinicalDataEncryptionIntegrationTests extends AbstractIntegrationTest {
         ClinicalTextColumns.ALL.stream().filter(table -> fromEntities.containsKey(table.name()))
                 .forEach(table -> listed.put(table.name(), table.columns()));
         assertThat(listed).isEqualTo(fromEntities);
-        // The versioned entities have their _aud table listed with the same columns; ai_summaries has no entity yet
+        // The versioned entities have their _aud table listed with the same columns; ai_summaries (HU-16) has no Envers
         assertThat(ClinicalTextColumns.ALL.stream().map(ClinicalTextColumns.Table::name))
-                .contains("treatments_aud", "therapy_sessions_aud", "ai_summaries");
+                .contains("treatments_aud", "therapy_sessions_aud", "ai_summaries")
+                .doesNotContain("ai_summaries_aud");
         assertThat(columnsOf("treatments_aud")).isEqualTo(fromEntities.get("treatments"));
         assertThat(columnsOf("therapy_sessions_aud")).isEqualTo(fromEntities.get("therapy_sessions"));
         // MEJ-08: every new table is versioned, so its _aud table is listed too

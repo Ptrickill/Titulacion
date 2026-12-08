@@ -18,8 +18,8 @@ export interface RecordTab {
 }
 
 /**
- * The tabs of the patient record, in their order. HU-16 ("Resúmenes IA") adds its own here, with its child route in
- * physio.routes.ts, as MEJ-11 did with "Exámenes".
+ * The tabs of the patient record, in their order. A new tab goes here, with its child route in physio.routes.ts, as
+ * MEJ-11 did with "Exámenes" and HU-16 with "Resúmenes IA".
  */
 export const RECORD_TABS: readonly RecordTab[] = [
   { label: 'Resumen', icon: 'dashboard', path: 'summary', also: ['plan'] },
@@ -27,4 +27,5 @@ export const RECORD_TABS: readonly RecordTab[] = [
   { label: 'Mapa del dolor', icon: 'accessibility_new', path: 'body-chart' },
   { label: 'Sesiones y línea de tiempo', icon: 'timeline', path: 'timeline', also: ['sessions'] },
   { label: 'Exámenes', icon: 'attach_file', path: 'exams' },
+  { label: 'Resúmenes IA', icon: 'auto_awesome', path: 'ai-summaries' },
 ];

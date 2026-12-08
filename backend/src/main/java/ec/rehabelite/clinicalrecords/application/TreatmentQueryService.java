@@ -8,7 +8,16 @@ import ec.rehabelite.clinicalrecords.RecordedPainMap;
 import ec.rehabelite.clinicalrecords.TreatmentFilter;
 import ec.rehabelite.clinicalrecords.TreatmentQueryPort;
 import ec.rehabelite.clinicalrecords.TreatmentSummary;
+import ec.rehabelite.clinicalrecords.TreatmentSummaryBasis;
 import ec.rehabelite.clinicalrecords.domain.ResponsibleAssignment;
+import ec.rehabelite.clinicalrecords.domain.Severity;
+import ec.rehabelite.clinicalrecords.domain.assessment.CatalogOption;
+import ec.rehabelite.clinicalrecords.domain.assessment.PlanCatalog.GoalMetric;
+import ec.rehabelite.clinicalrecords.domain.assessment.PlanCatalog.GoalStatus;
+import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentGoal;
+import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentGoalRepository;
+import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentPlan;
+import ec.rehabelite.clinicalrecords.domain.assessment.TreatmentPlanRepository;
 import ec.rehabelite.clinicalrecords.domain.ResponsibleAssignmentRepository;
 import ec.rehabelite.clinicalrecords.domain.ResponsibleLoad;
 import ec.rehabelite.clinicalrecords.domain.Treatment;
@@ -52,6 +61,8 @@ class TreatmentQueryService implements TreatmentQueryPort {
     private final ResponsibleAssignmentRepository assignmentRepository;
     private final AssessmentRepository assessmentRepository;
     private final ProcedureConsentRepository procedureConsentRepository;
+    private final TreatmentPlanRepository planRepository;
+    private final TreatmentGoalRepository goalRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -158,6 +169,48 @@ class TreatmentQueryService implements TreatmentQueryPort {
                 .map(ProcedureConsent::getIntervention)
                 .map(Enum::name)
                 .collect(Collectors.toSet());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public TreatmentSummaryBasis summaryBasis(Long treatmentId) {
+        Optional<Treatment> treatment = treatmentRepository.findById(treatmentId);
+        String status = treatment.map(Treatment::getStatus).map(TreatmentQueryService::statusLabel).orElse(null);
+        String severity = treatment.map(Treatment::getSeverity).map(TreatmentQueryService::severityLabel)
+                .orElse(null);
+        Optional<TreatmentPlan> plan = planRepository.findByTreatmentId(treatmentId);
+        return new TreatmentSummaryBasis(status, severity, plan.map(p -> p.data().frequencyPerWeek()).orElse(null),
+                plan.map(p -> p.plannedInterventions().stream().map(CatalogOption::label).toList()).orElse(List.of()),
+                goalRepository.findByTreatmentIdOrderByIdAsc(treatmentId).stream()
+                        .map(TreatmentQueryService::goalLine).toList());
+    }
+
+    private static String statusLabel(TreatmentStatus status) {
+        return switch (status) {
+            case IN_ASSESSMENT -> "En valoración";
+            case ACTIVE -> "En curso";
+            case COMPLETED -> "Finalizado";
+            case ABANDONED -> "Abandonado";
+        };
+    }
+
+    private static String severityLabel(Severity severity) {
+        return switch (severity) {
+            case MILD -> "Leve";
+            case MODERATE -> "Moderada";
+            case SEVERE -> "Severa";
+        };
+    }
+
+    /** HU-16, D98: a custom goal is named as such, never with the text the physiotherapist wrote. */
+    private static String goalLine(TreatmentGoal goal) {
+        String text = goal.getTemplate() != null ? goal.getTemplate().label() : "Objetivo propio del fisioterapeuta";
+        String target = goal.getMetric() == GoalMetric.OTHER || goal.getTargetValue() == null ? ""
+                : " · meta " + goal.getTargetValue().stripTrailingZeros().toPlainString() + " ("
+                        + goal.getMetric().label() + AssessmentDocument.metricReference(goal.getMetricReference())
+                        + ")";
+        String status = goal.getStatus() == GoalStatus.ACHIEVED ? "logrado" : goal.getStatus().label().toLowerCase();
+        return goal.getTerm().label() + ": " + text + target + " · " + goal.getTargetWeeks() + " semanas · " + status;
     }
 
     private static ReportCriteria criteriaOf(TreatmentFilter filter) {
