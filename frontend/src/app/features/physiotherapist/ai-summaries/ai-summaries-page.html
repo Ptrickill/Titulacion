@@ -1,0 +1,145 @@
+@if (!inRecord) {
+  <app-page-header
+    title="Resúmenes IA"
+    subtitle="Resúmenes de las sesiones escritos con inteligencia artificial, pendientes de validación"
+    [backLink]="recordLink"
+  >
+    <a actions mat-stroked-button [routerLink]="recordLink">
+      <mat-icon aria-hidden="true">folder_shared</mat-icon>
+      Expediente
+    </a>
+  </app-page-header>
+}
+
+@if (resource.isLoading() && !list()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Cargando los resúmenes" />
+}
+
+@if (resource.error() && !resource.isLoading()) {
+  <app-empty-state
+    icon="cloud_off"
+    title="No se pudieron cargar los resúmenes"
+    message="No se pudo conectar con el servidor. Intente nuevamente."
+  >
+    <button mat-stroked-button type="button" (click)="resource.reload()">Reintentar</button>
+  </app-empty-state>
+} @else if (list(); as l) {
+  <section class="toolbar">
+    <div>
+      <h2 class="title">Asistente clínico IA</h2>
+      <p class="subtitle">
+        Resume la evolución del tratamiento a partir de sus datos codificados (EVA, intervenciones,
+        asistencia y objetivos). El resumen queda pendiente hasta que un fisioterapeuta lo valide.
+      </p>
+    </div>
+    <div class="actions">
+      <button mat-stroked-button type="button" (click)="showInput()">
+        <mat-icon aria-hidden="true">visibility</mat-icon>
+        Ver datos que se enviarán
+      </button>
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="!canGenerate()"
+        (click)="generate()"
+      >
+        <mat-icon aria-hidden="true">{{ generating() ? 'autorenew' : 'auto_awesome' }}</mat-icon>
+        {{ generating() ? 'Sintetizando…' : 'Generar resumen' }}
+      </button>
+    </div>
+  </section>
+
+  @if (!l.available) {
+    <p class="notice info" role="status">
+      <mat-icon aria-hidden="true">info</mat-icon>
+      <span>
+        El asistente de IA no está disponible en este servidor. Los resúmenes ya generados se pueden
+        consultar.
+      </span>
+    </p>
+  } @else if (l.generationBlocked && !generating()) {
+    <p class="notice warning" role="status">
+      <mat-icon aria-hidden="true">pending_actions</mat-icon>
+      <span>{{ l.generationBlocked }}</span>
+    </p>
+  }
+
+  @if (generating()) {
+    <section class="card working" role="status" aria-live="polite">
+      <div class="working-icon" aria-hidden="true"><mat-icon>psychology</mat-icon></div>
+      <h3>Sintetizando las sesiones…</h3>
+      <p>
+        El asistente está leyendo los datos codificados del tratamiento. Puede tardar hasta un minuto.
+      </p>
+      <mat-progress-bar mode="indeterminate" aria-label="Generando el resumen" />
+    </section>
+  }
+
+  @if (l.summaries.length === 0 && !generating()) {
+    <app-empty-state
+      icon="auto_awesome"
+      title="Aún no hay resúmenes"
+      message="Genere un resumen cuando el tratamiento tenga al menos una sesión realizada. Antes puede revisar los datos que se enviarán."
+    />
+  }
+
+  <div class="summaries">
+    @for (summary of l.summaries; track summary.id) {
+      <article class="card summary" [attr.aria-label]="'Resumen del ' + (summary.generatedAt | date: 'dd/MM/yyyy HH:mm')">
+        <header class="summary-header">
+          <div class="summary-heading">
+            <h3>Resumen del {{ summary.generatedAt | date: "dd/MM/yyyy 'a las' HH:mm" }}</h3>
+            <p class="meta">
+              Generado por {{ summary.generatedBy.fullName ?? 'un fisioterapeuta' }}
+              @if (summary.sessionsIncluded !== null) {
+                · {{ summary.sessionsIncluded }}
+                {{ summary.sessionsIncluded === 1 ? 'sesión' : 'sesiones' }}, hasta la sesión
+                {{ summary.lastSessionSequence }}
+              }
+            </p>
+          </div>
+          <app-status-badge
+            [label]="statusOf(summary).label"
+            [tone]="statusOf(summary).tone"
+          />
+        </header>
+
+        @if (summary.newerSessions) {
+          <p class="notice info compact">
+            <mat-icon aria-hidden="true">update</mat-icon>
+            <span>Hay sesiones registradas después de este resumen: no las incluye.</span>
+          </p>
+        }
+
+        <dl class="sections">
+          @for (section of sections; track section.key) {
+            <div class="section">
+              <dt>
+                <mat-icon aria-hidden="true">{{ section.icon }}</mat-icon>
+                {{ section.label }}
+              </dt>
+              <dd>{{ summary.sections[section.key] }}</dd>
+            </div>
+          }
+        </dl>
+
+        @if (summary.status === 'PENDING_REVIEW') {
+          <p class="pending-note">
+            <mat-icon aria-hidden="true">rule</mat-icon>
+            <span>Sugerencia sin validar: revísela con la historia clínica antes de usarla.</span>
+          </p>
+        }
+      </article>
+    }
+  </div>
+
+  <p class="notice confidentiality">
+    <mat-icon aria-hidden="true">error_outline</mat-icon>
+    <span>
+      <strong>Aviso de confidencialidad e IA:</strong> el resumen es una sugerencia generada con
+      inteligencia artificial a partir de datos codificados, sin datos que identifiquen al paciente. No
+      emite diagnósticos ni reemplaza el criterio del fisioterapeuta, que debe revisarlo y validarlo
+      antes de usarlo.
+    </span>
+  </p>
+}

@@ -77,7 +77,10 @@ class DirectorAccountInitializerTests {
         AppProperties properties = new AppProperties(
                 new AppProperties.Jwt("test-only-secret-for-director-initializer-0123456789", 30),
                 new AppProperties.InitialDirector(email, password),
-                new AppProperties.Cors(List.of("http://localhost:4200")), new AppProperties.Ai(null), null,
+                new AppProperties.Cors(List.of("http://localhost:4200")),
+                new AppProperties.Ai(null, "claude-opus-5-5", "https://api.anthropic.com",
+                        Duration.ofSeconds(90), 8000, "medium"),
+                null,
                 "http://localhost:4200", new AppProperties.Mail("no-reply@rehabelite.test",
                         AppProperties.MailTransport.SMTP, new AppProperties.Brevo(null, "https://api.brevo.com",
                                 Duration.ofSeconds(5), Duration.ofSeconds(10))),

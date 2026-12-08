@@ -143,6 +143,10 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(status().isCreated());
         perform(physio, get("/api/treatments/{id}/assessments/comparison", treatmentId)).andExpect(status().isOk());
         perform(physio, get("/api/physio/home")).andExpect(status().isOk());
+        // HU-16: the data an AI summary sends, the summary and the list
+        perform(physio, get("/api/treatments/{id}/ai-summaries/input", treatmentId)).andExpect(status().isOk());
+        perform(physio, post("/api/treatments/{id}/ai-summaries", treatmentId)).andExpect(status().isCreated());
+        perform(physio, get("/api/treatments/{id}/ai-summaries", treatmentId)).andExpect(status().isOk());
         // MEJ-11: an exam with private findings and a file whose name carries the patient's name and metadata
         String exams = "/api/patients/" + patientId + "/clinical-record/exams";
         String exam = perform(physio, post(exams).contentType(MediaType.APPLICATION_JSON)

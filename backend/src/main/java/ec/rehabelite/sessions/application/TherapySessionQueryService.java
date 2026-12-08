@@ -1,5 +1,7 @@
 package ec.rehabelite.sessions.application;
 
+import ec.rehabelite.sessions.CodedSessionView;
+import ec.rehabelite.sessions.CodedSessionView.CodedDetail;
 import ec.rehabelite.sessions.HomeExerciseView;
 import ec.rehabelite.sessions.PatientSessionView;
 import ec.rehabelite.sessions.SessionCount;
@@ -78,6 +80,17 @@ class TherapySessionQueryService implements TherapySessionQueryPort {
     public List<SessionPainMap> painMaps(Long treatmentId) {
         return sessionRepository.findWithPainMap(treatmentId).stream()
                 .map(TherapySessionQueryService::painMapOf)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CodedSessionView> codedView(Long treatmentId) {
+        return sessionRepository.findTimeline(treatmentId, null, null).stream()
+                .map(session -> new CodedSessionView(session.getSequenceNumber(), session.getSessionDate(),
+                        session.getStatus().name(), session.getStatus() == SessionStatus.COMPLETED,
+                        session.getPainScore(), session.soap().describe().stream()
+                                .map(line -> new CodedDetail(line.get(0), line.get(1))).toList()))
                 .toList();
     }
 

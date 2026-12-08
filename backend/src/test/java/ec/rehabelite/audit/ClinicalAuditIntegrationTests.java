@@ -754,6 +754,35 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
         assertThat(entriesOf(director)).isEmpty();
     }
 
+    // ----- AI summaries (HU-16) -----
+
+    @Test
+    void anAiSummaryIsAuditedAsExportOfTheTreatmentAndCreateAndItsReadsAsRead() throws Exception {
+        Long treatmentId = TestTreatments.insertActive(jdbc);
+        registerSession(treatmentId);
+        User reader = createUser(Role.PHYSIOTHERAPIST);
+
+        perform(reader, get("/api/treatments/{id}/ai-summaries/input", treatmentId)).andExpect(status().isOk());
+        assertSingleEntry(reader, "READ", "Treatment", treatmentId);
+
+        String body = perform(reader, post("/api/treatments/{id}/ai-summaries", treatmentId))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        Long summaryId = ((Number) JsonPath.read(body, "$.id")).longValue();
+        // The data leaves for the processor (EXPORT) and the summary is saved (CREATE)
+        assertSingleEntry(reader, "EXPORT", "Treatment", treatmentId);
+        assertSingleEntry(reader, "CREATE", "AiSummary", summaryId);
+
+        User other = createUser(Role.PHYSIOTHERAPIST);
+        perform(other, get("/api/treatments/{id}/ai-summaries", treatmentId)).andExpect(status().isOk());
+        assertSingleEntry(other, "READ", "AiSummary", summaryId);
+        assertThat(entriesOf(other)).hasSize(1);
+
+        // A rejected generation (a summary already pending) audits nothing
+        perform(other, post("/api/treatments/{id}/ai-summaries", treatmentId))
+                .andExpect(status().isUnprocessableContent());
+        assertThat(entriesOf(other)).hasSize(1);
+    }
+
     // ----- helpers -----
 
     /** A new patient linked to the portal account; returns the patient id. */

@@ -87,6 +87,13 @@ export const PHYSIO_ROUTES: Routes = [
         title: 'Exámenes Complementarios | Rehab Elite',
         loadComponent: () => import('./exams/exams-page').then((m) => m.ExamsPage),
       },
+      // HU-16: the AI summaries of the sessions of the treatment
+      {
+        path: 'ai-summaries',
+        title: 'Resúmenes IA | Rehab Elite',
+        loadComponent: () =>
+          import('./ai-summaries/ai-summaries-page').then((m) => m.AiSummariesPage),
+      },
       {
         path: 'timeline',
         title: 'Línea de Tiempo | Rehab Elite',

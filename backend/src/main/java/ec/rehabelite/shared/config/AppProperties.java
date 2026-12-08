@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
@@ -78,8 +79,32 @@ public record AppProperties(
     public record Cors(@NotEmpty List<String> allowedOrigins) {
     }
 
-    /** Anthropic API key; blank until the AI summary sprint. */
-    public record Ai(String anthropicApiKey) {
+    /**
+     * The AI summaries (HU-16): the Claude API key (ANTHROPIC_API_KEY; blank: the assistant answers that it is not
+     * available, the rest of the application works), the model, the base URL, the timeout of a request, the output
+     * limit (over 16000 tokens the request streams, so a long answer never hits the HTTP timeout) and the effort, sent
+     * explicitly ({@code low}, {@code medium}, {@code high}, {@code xhigh} or {@code max}).
+     */
+    public record Ai(
+            String anthropicApiKey,
+            @DefaultValue("claude-opus-5-5") @NotBlank String model,
+            @DefaultValue("https://api.anthropic.com") @NotBlank String baseUrl,
+            @DefaultValue("90s") @NotNull Duration timeout,
+            @DefaultValue("8000") @Min(1024) @Max(128000) int maxTokens,
+            @DefaultValue("medium") @NotNull @Pattern(regexp = "low|medium|high|xhigh|max") String effort) {
+
+        /** Whether there is a key: without it no request is ever sent. */
+        public boolean configured() {
+            return anthropicApiKey != null && !anthropicApiKey.isBlank();
+        }
+
+        /** Never print the key, e.g. in logs or debugger views. */
+        @Override
+        public String toString() {
+            return "Ai[anthropicApiKey=" + (configured() ? "<set>" : "<blank>") + ", model=" + model + ", baseUrl="
+                    + baseUrl + ", timeout=" + timeout + ", maxTokens=" + maxTokens + ", effort=" + effort + "]";
+        }
+
     }
 
     /**

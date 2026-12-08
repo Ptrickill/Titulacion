@@ -80,6 +80,23 @@ class ModularityTests {
         }
     }
 
+    /**
+     * HU-16 (D97): the AI summaries read the treatment, its sessions and the patient's consent through their public
+     * ports; no module depends on aisummary (HU-17 will show the approved summaries in the clinical export through a
+     * port that sessions declares and aisummary implements).
+     */
+    @Test
+    void nobodyDependsOnTheAiSummaries() {
+        for (String module : List.of("clinicalrecords", "sessions", "patients")) {
+            assertThat(module("aisummary").getDirectDependencies(modules).containsModuleNamed(module))
+                    .as("aisummary reads %s", module).isTrue();
+        }
+        modules.stream().filter(module -> !module.getIdentifier().toString().equals("aisummary")).forEach(module ->
+                assertThat(module.getDirectDependencies(modules).containsModuleNamed("aisummary"))
+                        .as("%s must not depend on aisummary", module.getIdentifier().toString())
+                        .isFalse());
+    }
+
     @Test
     void writesModuleDocumentation() {
         new Documenter(modules).writeDocumentation();

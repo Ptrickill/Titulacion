@@ -38,6 +38,8 @@ Las capturas están en `docs/screenshots/mej-06-lopdp/`. Las pruebas del backend
 | Cada rol ve solo lo que necesita (HU-04, MEJ-05). La recepción no ve datos clínicos. Los reportes de la dirección no llevan cédula ni datos de contacto. La vista de asignaciones no lleva diagnóstico. | `RoleAccessIntegrationTests`; `OperationsIntegrationTests`; `ReportTreatmentsIntegrationTests` |
 | La exportación de la recepción incluye datos personales, consentimientos y solicitudes, nunca datos clínicos. La exportación clínica la hace el fisioterapeuta e identifica al paciente sin sus datos de contacto. | `PatientDataExportIntegrationTests`; `ClinicalRecordExportIntegrationTests` |
 | La dirección solo ve el nombre y la cédula del paciente en una solicitud de eliminación, para confirmarla. | `DataSubjectRequestIntegrationTests`; captura `07` |
+| **Resúmenes de IA (HU-16):** a Anthropic solo se envían datos codificados del tratamiento: diagnóstico CIE-10, estado, severidad, EVA inicial, sesiones planificadas, frecuencia, intervenciones del plan, objetivos de las plantillas y, por sesión, su número, el día relativo al inicio ("día 15 del tratamiento"), el estado, la EVA y los detalles SOAP de los catálogos. **Nunca** se envían nombres, cédula, número de historia, fechas, contacto, textos libres (observaciones, indicaciones, notas, motivo de consulta), la evolución interna de la sesión, banderas amarillas ni archivos. El fisioterapeuta ve antes, en "Ver datos que se enviarán", exactamente el texto que se enviaría. Cada envío audita `EXPORT Treatment`. | `SummaryInputTests`; `AiSummaryIntegrationTests`; `LogPrivacyIntegrationTests`; `SessionsPublicApiPrivacyTests` |
+| El resumen generado es una sugerencia: queda "Pendiente de validación" hasta que un fisioterapeuta lo revise (HU-17), no emite diagnósticos y se guarda cifrado (`ai_summaries.generated_content`). | `ClinicalDataEncryptionIntegrationTests` |
 
 ### 5. Datos sensibles de salud
 
@@ -102,7 +104,7 @@ Las capturas están en `docs/screenshots/mej-06-lopdp/`. Las pruebas del backend
 
 | Medida | Evidencia |
 |---|---|
-| El sistema envía datos a encargados del tratamiento que pueden estar fuera del Ecuador: el alojamiento en Render (backend y base de datos), los correos de la cuenta por Brevo (destinatario, nombre y enlace) y, desde HU-16, Anthropic para los resúmenes de IA. El sistema no puede garantizar las condiciones de esas transferencias: ver responsabilidades de la clínica (**a verificar**: requisitos de la LOPDP para la transferencia internacional). | `docs/deployment/correo.md`; `docs/deployment/base-de-datos.md` |
+| El sistema envía datos a encargados del tratamiento que pueden estar fuera del Ecuador: el alojamiento en Render (backend y base de datos), los correos de la cuenta por Brevo (destinatario, nombre y enlace) y, desde HU-16, Anthropic para los resúmenes de IA (solo los datos codificados de la sección 4, sin identificar al paciente; el plazo de retención de Anthropic y su uso para entrenamiento según el contrato comercial, **a verificar**). Sin `ANTHROPIC_API_KEY` no sale nada: el asistente se muestra como no disponible. El sistema no puede garantizar las condiciones de esas transferencias: ver responsabilidades de la clínica (**a verificar**: requisitos de la LOPDP para la transferencia internacional). | `docs/deployment/correo.md`; `docs/deployment/base-de-datos.md` |
 
 ### 11. Notificación de vulneraciones
 

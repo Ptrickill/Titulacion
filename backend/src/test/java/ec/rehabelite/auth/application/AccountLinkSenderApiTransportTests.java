@@ -65,7 +65,9 @@ class AccountLinkSenderApiTransportTests {
         AppProperties properties = new AppProperties(
                 new AppProperties.Jwt("test-only-secret-for-api-transport-0123456789", 30),
                 new AppProperties.InitialDirector(null, null), new AppProperties.Cors(List.of("http://localhost:4200")),
-                new AppProperties.Ai(null), null, "http://localhost:4200", mail,
+                new AppProperties.Ai(null, "claude-opus-5-5", "https://api.anthropic.com", Duration.ofSeconds(90), 8000,
+                        "medium"),
+                null, "http://localhost:4200", mail,
                 new AppProperties.Tokens(Duration.ofHours(48), Duration.ofHours(1)),
                 new AppProperties.Clinic(LocalTime.of(7, 0), LocalTime.of(20, 0)),
                 new AppProperties.ClinicalData(TestClinicalText.KEY, ""),
