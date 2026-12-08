@@ -84,6 +84,7 @@ Los comentarios `# TODO` de `.env` / `.env.example` son instrucciones para el de
 - **Base de datos:** PostgreSQL 16.
 - **IA:** API de Claude con el SDK oficial `com.anthropic:anthropic-java` 3.18.0 (HU-16, módulo `aisummary`).
 - **Pruebas:** JUnit 5, Mockito, Testcontainers (backend); Vitest y Playwright (frontend).
+- **Calidad (TEC-14, Jira RHE-57):** cobertura con JaCoCo 0.8.16 (backend) y `@vitest/coverage-v8` (frontend), y análisis estático en SonarQube Cloud. Ver "Convenciones de repositorio".
 
 ## Arquitectura backend: monolito modular
 
@@ -1076,7 +1077,17 @@ Se mapean a `app.jwt.secret`, `app.jwt.expiration-minutes`, `app.initial-directo
 - `.editorconfig`: UTF-8, LF, 4 espacios en Java/XML, 2 en TypeScript, HTML, SCSS, YAML y JSON.
 - `README.md` en inglés; documentación funcional en español en `docs/` (`docs/user-stories.md`, evidencias por sprint en `docs/evidence/sprint-N/`).
 - Cada historia es un issue con la plantilla **Historia de usuario** (Como/quiero/para + Dado/Cuando/Entonces); cada PR usa `.github/pull_request_template.md`, lleva la clave `RHE-XX` en el título e incluye en la descripción `Closes #N`, cuando cierra un issue de GitHub, y la lista de verificación de la definición de terminado.
-- CI (`.github/workflows/ci.yml`) corre en push y PR hacia `main` y `develop`: backend `./mvnw -B verify`, frontend `npm ci` + `ng test` + `ng build`. No fusionar con CI en rojo. `backend/mvnw` debe conservar el modo ejecutable en Git (`git update-index --chmod=+x backend/mvnw`).
+- CI (`.github/workflows/ci.yml`) corre en push y PR hacia `main` y `develop`: backend `./mvnw -B verify`, frontend `npm ci` + `ng test --coverage` + `ng build`. No fusionar con CI en rojo. `backend/mvnw` debe conservar el modo ejecutable en Git (`git update-index --chmod=+x backend/mvnw`).
+- **Cobertura y análisis estático (TEC-14, Jira RHE-57, RNF-06, CP-18).** Configuración y pasos de SonarQube Cloud en `docs/deployment/sonarqube.md`; evidencia en `docs/evidence/sprint-5/cp-18-cobertura.md`.
+  - **JaCoCo** (`backend/pom.xml`): `prepare-agent`, y en `verify` el reporte (`target/site/jacoco/`, con `jacoco.xml` para SonarQube) y `check`, que **hace fallar el build si la cobertura de líneas del backend baja de 70 %** (`jacoco.minimum-line-coverage`). Excluye `BackendApplication` y los `*MapperImpl` de MapStruct. Una prueba nueva nunca baja el umbral: si la cobertura cae, se agregan pruebas.
+  - **Frontend:** `ng test --coverage` escribe `frontend/coverage/rehab-elite/lcov.info` (`angular.json`: todos los `.ts` de `src/` sin los `*.spec.ts`, los `*-testing.ts` ni `features/dev/**`). Solo se informa, sin mínimo.
+  - **SonarQube Cloud:** un solo proyecto para el monorepo (`sonar-project.properties` en la raíz). El job **SonarQube** corre después de Backend y Frontend:
+    - descarga sus artefactos (`backend-analysis`, `frontend-coverage`) en las mismas rutas desde la raíz;
+    - hace el checkout con `fetch-depth: 0`;
+    - pasa el classpath de Maven como `sonar.java.libraries` y `sonar.java.test.libraries`;
+    - antepone `frontend/` a las rutas `SF:` del `lcov` y falla si alguna no existe.
+  - **Sin token:** sin el secret `SONAR_TOKEN`, el job copia el secret a `env`, porque un secret no se puede leer en el `if` de un job. Cada paso se salta con `if: env.SONAR_TOKEN != ''` y el resumen dice "SonarQube omitido: falta SONAR_TOKEN".
+  - El quality gate se muestra en el PR, pero **no es un check obligatorio** (los obligatorios siguen siendo Backend y Frontend) hasta revisar el primer análisis.
 
 ## Definición de terminado
 
@@ -1118,7 +1129,7 @@ El autor marca esta lista en la descripción del PR (sección "Definición de te
 ```powershell
 # Backend (desde backend/)
 .\mvnw.cmd -q -DskipTests compile   # compilar
-.\mvnw.cmd clean verify             # pruebas (requiere Docker para Testcontainers)
+.\mvnw.cmd clean verify             # pruebas (requiere Docker para Testcontainers) y cobertura JaCoCo (target/site/jacoco, mínimo 70 %)
 .\mvnw.cmd spring-boot:run          # arrancar sin perfil (lee ../.env; sin datos sintéticos)
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"   # con datos sintéticos (se insertan en la base de DB_URL)
 
@@ -1132,4 +1143,5 @@ docker compose --profile full down          # detener (el volumen se conserva)
 npm start                           # http://localhost:4200 con proxy /api -> :8080
 npx ng build                        # compilar
 npx ng test --watch=false           # pruebas (Vitest)
+npx ng test --watch=false --coverage   # pruebas con cobertura (coverage/rehab-elite/lcov.info)
 ```
