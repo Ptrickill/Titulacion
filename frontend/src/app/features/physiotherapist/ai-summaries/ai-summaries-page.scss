@@ -192,10 +192,35 @@
   }
 }
 
+.reviewed {
+  display: flex;
+  gap: var(--re-space-1);
+  align-items: flex-start;
+  color: var(--re-success);
+
+  mat-icon {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+  }
+}
+
+.review {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--re-space-2) var(--re-space-3);
+  align-items: center;
+  justify-content: space-between;
+  padding-top: var(--re-space-3);
+  border-top: 1px solid var(--re-gray-200);
+}
+
 .pending-note {
   display: flex;
+  flex: 1 1 280px;
   gap: var(--re-space-2);
-  align-items: center;
+  align-items: flex-start;
   margin: 0;
   color: var(--re-text-muted);
   font-size: 13px;
@@ -204,4 +229,15 @@
     flex: none;
     color: var(--re-warning);
   }
+}
+
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--re-space-2);
+  justify-content: flex-end;
+}
+
+.discard {
+  --mat-button-text-label-text-color: var(--re-danger);
 }

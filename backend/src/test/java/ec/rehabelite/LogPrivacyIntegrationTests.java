@@ -145,8 +145,15 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
         perform(physio, get("/api/physio/home")).andExpect(status().isOk());
         // HU-16: the data an AI summary sends, the summary and the list
         perform(physio, get("/api/treatments/{id}/ai-summaries/input", treatmentId)).andExpect(status().isOk());
-        perform(physio, post("/api/treatments/{id}/ai-summaries", treatmentId)).andExpect(status().isCreated());
+        String summary = perform(physio, post("/api/treatments/{id}/ai-summaries", treatmentId))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         perform(physio, get("/api/treatments/{id}/ai-summaries", treatmentId)).andExpect(status().isOk());
+        // HU-17: the summary approved with a section the physiotherapist edited
+        perform(physio, post("/api/ai-summaries/{id}/approve", ((Number) JsonPath.read(summary, "$.id")).longValue())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(("{\"painEvolution\":\"%s\",\"treatmentResponse\":\"Buena\",\"interventions\":\"TENS\","
+                        + "\"attendance\":\"Una\",\"pointsToReview\":\"Ninguno\"}").formatted(OBSERVATION)))
+                .andExpect(status().isOk());
         // MEJ-11: an exam with private findings and a file whose name carries the patient's name and metadata
         String exams = "/api/patients/" + patientId + "/clinical-record/exams";
         String exam = perform(physio, post(exams).contentType(MediaType.APPLICATION_JSON)

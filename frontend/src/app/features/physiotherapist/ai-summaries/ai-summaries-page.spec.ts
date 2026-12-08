@@ -3,16 +3,19 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 import { logInForTest } from '../../../core/auth/auth-testing';
+import { ConfirmDialog } from '../../../shared/ui/confirm-dialog';
 import { PATIENT_RECORD } from '../record/patient-record-context';
 import { AiSummariesPage } from './ai-summaries-page';
 import { AiSummaryList } from './ai-summary-api';
 import { fakeAiSummary, fakeAiSummaryList } from './ai-summary-testing';
+import { DiscardSummaryDialog } from './discard-summary-dialog';
 import { SummaryInputDialog } from './summary-input-dialog';
 
 const LIST = '/api/treatments/30/ai-summaries';
 
-describe('AiSummariesPage (HU-16)', () => {
+describe('AiSummariesPage (HU-16, HU-17)', () => {
   let fixture: ComponentFixture<AiSummariesPage>;
   let backend: HttpTestingController;
   let element: HTMLElement;
@@ -40,8 +43,8 @@ describe('AiSummariesPage (HU-16)', () => {
 
   afterEach(() => backend.verify());
 
-  async function open(list: AiSummaryList = fakeAiSummaryList()): Promise<void> {
-    logInForTest('PHYSIOTHERAPIST');
+  async function open(list: AiSummaryList = fakeAiSummaryList(), userId = 7): Promise<void> {
+    logInForTest('PHYSIOTHERAPIST', 'Fisioterapeuta de prueba', userId);
     fixture = TestBed.createComponent(AiSummariesPage);
     element = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
@@ -167,6 +170,187 @@ describe('AiSummariesPage (HU-16)', () => {
     button('Ver datos que se enviarán').click();
 
     expect(dialog.open).toHaveBeenCalledWith(SummaryInputDialog, expect.objectContaining({ data: 30 }));
+  });
+
+  describe('review (HU-17)', () => {
+    const APPROVE = '/api/ai-summaries/81/approve';
+    const confirmed = () => dialog.open.mockReturnValue({ afterClosed: () => of(true) });
+
+    it('shows who approved a summary, when, and whether it was edited, without review actions', async () => {
+      await open(
+        fakeAiSummaryList({
+          summaries: [
+            fakeAiSummary({
+              status: 'APPROVED',
+              reviewedAt: '2026-12-08T15:00:00Z',
+              reviewedBy: { id: 4, fullName: 'Lucía Andrade' },
+              edited: true,
+              canApprove: false,
+              canDiscard: false,
+            }),
+          ],
+        }),
+      );
+
+      const summary = element.querySelector('.summary')!;
+      expect(summary.textContent).toContain('Validado');
+      const reviewed = summary.querySelector('.reviewed')?.textContent?.replace(/\s+/g, ' ').trim();
+      expect(reviewed).toMatch(/^verified Validado por Lucía Andrade el 08\/12\/2026 a las \d\d:\d\d/);
+      expect(reviewed).toMatch(/· editado por el fisioterapeuta$/);
+      expect(summary.querySelector('.review')).toBeNull();
+    });
+
+    it('approves the summary as it came after confirming that it joins the record', async () => {
+      await open(fakeAiSummaryList({ summaries: [fakeAiSummary()] }));
+      confirmed();
+
+      button('Validar').click();
+      fixture.detectChanges();
+
+      expect(dialog.open).toHaveBeenCalledWith(
+        ConfirmDialog,
+        expect.objectContaining({
+          data: expect.objectContaining({ title: 'Validar el resumen', confirmLabel: 'Validar' }),
+        }),
+      );
+      const request = backend.expectOne(APPROVE);
+      expect(request.request.method).toBe('POST');
+      expect(request.request.body).toEqual(fakeAiSummary().sections);
+      request.flush(fakeAiSummary({ status: 'APPROVED', canApprove: false, canDiscard: false }));
+      TestBed.tick();
+      backend.expectOne(LIST).flush(fakeAiSummaryList());
+      await settle();
+
+      expect(document.body.textContent).toContain('Resumen validado y anexado a la historia clínica.');
+    });
+
+    it('edits the sections before approving them', async () => {
+      await open(fakeAiSummaryList({ summaries: [fakeAiSummary()] }));
+      confirmed();
+
+      button('Editar').click();
+      await settle();
+      const fields = element.querySelectorAll<HTMLTextAreaElement>('app-summary-editor textarea');
+      expect(fields).toHaveLength(5);
+      expect(fields[0].value).toBe(fakeAiSummary().sections.painEvolution);
+      fields[0].value = '  La EVA bajó a 4/10 según lo registrado.  ';
+      fields[0].dispatchEvent(new Event('input'));
+      button('Validar con estos cambios').click();
+      fixture.detectChanges();
+
+      const request = backend.expectOne(APPROVE);
+      expect(request.request.body).toEqual({
+        ...fakeAiSummary().sections,
+        painEvolution: 'La EVA bajó a 4/10 según lo registrado.',
+      });
+      request.flush(fakeAiSummary({ status: 'APPROVED', edited: true }));
+      TestBed.tick();
+      backend.expectOne(LIST).flush(fakeAiSummaryList());
+      await settle();
+      expect(element.querySelector('app-summary-editor')).toBeNull();
+    });
+
+    it('does not approve a section left empty', async () => {
+      await open(fakeAiSummaryList({ summaries: [fakeAiSummary()] }));
+
+      button('Editar').click();
+      await settle();
+      const field = element.querySelector<HTMLTextAreaElement>('app-summary-editor textarea')!;
+      field.value = '   ';
+      field.dispatchEvent(new Event('input'));
+      button('Validar con estos cambios').click();
+      await settle();
+
+      expect(element.querySelector('app-summary-editor')?.textContent).toContain(
+        'Escriba el texto de la sección.',
+      );
+      expect(dialog.open).not.toHaveBeenCalled();
+      button('Cancelar').click();
+      await settle();
+      expect(element.querySelector('app-summary-editor')).toBeNull();
+    });
+
+    it('shows the message of the server when the approval is rejected', async () => {
+      await open(fakeAiSummaryList({ summaries: [fakeAiSummary()] }));
+      confirmed();
+
+      button('Validar').click();
+      fixture.detectChanges();
+      backend
+        .expectOne(APPROVE)
+        .flush(
+          { detail: 'El resumen ya fue revisado: solo se valida o se descarta un resumen pendiente.' },
+          { status: 422, statusText: 'Unprocessable Content' },
+        );
+      TestBed.tick();
+      backend.expectOne(LIST).flush(fakeAiSummaryList());
+      await settle();
+
+      expect(document.body.textContent).toContain('El resumen ya fue revisado');
+    });
+
+    it('lets the responsible discard but not approve the summary of another physiotherapist', async () => {
+      await open(
+        fakeAiSummaryList({
+          summaries: [fakeAiSummary({ generatedBy: { id: 9, fullName: 'Andrés Cevallos' }, canApprove: false })],
+        }),
+      );
+
+      const review = element.querySelector('.review')!;
+      expect(review.textContent).toContain(
+        'Solo Andrés Cevallos puede validarlo. Como responsable del tratamiento, usted puede descartarlo.',
+      );
+      expect(button('Descartar')).toBeDefined();
+      expect(review.textContent).not.toContain('Editar');
+      expect(
+        Array.from(review.querySelectorAll('button')).map((b) =>
+          b.textContent?.replace(/\s+/g, ' ').trim(),
+        ),
+      ).toEqual(['delete_outline Descartar']);
+    });
+
+    it('only says who may approve it when the physiotherapist can do nothing with it', async () => {
+      await open(
+        fakeAiSummaryList({
+          summaries: [
+            fakeAiSummary({
+              generatedBy: { id: 9, fullName: 'Andrés Cevallos' },
+              canApprove: false,
+              canDiscard: false,
+            }),
+          ],
+        }),
+      );
+
+      const review = element.querySelector('.review')!;
+      expect(review.textContent).toContain('solo Andrés Cevallos puede validarla');
+      expect(review.querySelectorAll('button')).toHaveLength(0);
+    });
+
+    it('tells the author why a summary cannot be approved while the patient cannot receive care', async () => {
+      await open(fakeAiSummaryList({ summaries: [fakeAiSummary({ canApprove: false })] }), 4);
+
+      expect(element.querySelector('.review')?.textContent).toContain(
+        'No se puede validar mientras el paciente no pueda recibir atención',
+      );
+    });
+
+    it('discards the summary with the dialog and reloads the list', async () => {
+      await open(fakeAiSummaryList({ summaries: [fakeAiSummary()] }));
+      confirmed();
+
+      button('Descartar').click();
+      expect(dialog.open).toHaveBeenCalledWith(
+        DiscardSummaryDialog,
+        expect.objectContaining({ data: { summary: fakeAiSummary() } }),
+      );
+      TestBed.tick();
+      backend.expectOne(LIST).flush(fakeAiSummaryList());
+      await settle();
+
+      expect(document.body.textContent).toContain('Resumen descartado. Solo queda en la auditoría.');
+      expect(element.textContent).toContain('Aún no hay resúmenes');
+    });
   });
 
   it('offers to retry when the list cannot be loaded', async () => {

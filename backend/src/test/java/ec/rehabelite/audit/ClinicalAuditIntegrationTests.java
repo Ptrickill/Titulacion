@@ -783,6 +783,48 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
         assertThat(entriesOf(other)).hasSize(1);
     }
 
+    @Test
+    void reviewingAnAiSummaryIsAuditedAsAStatusChangeAndAStrangerAsAccessDenied() throws Exception {
+        Long treatmentId = TestTreatments.insertActive(jdbc);
+        registerSession(treatmentId);
+        User author = createUser(Role.PHYSIOTHERAPIST);
+        Long approved = generateSummary(author, treatmentId);
+
+        // Someone who neither wrote it nor is responsible of the treatment: 403, audited
+        User stranger = createUser(Role.PHYSIOTHERAPIST);
+        perform(stranger, post("/api/ai-summaries/{id}/discard", approved)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"INACCURATE\"}"))
+                .andExpect(status().isForbidden());
+        assertSingleEntry(stranger, "ACCESS_DENIED", "ai-summaries", approved);
+
+        perform(author, post("/api/ai-summaries/{id}/approve", approved).contentType(MediaType.APPLICATION_JSON)
+                .content(APPROVED_SECTIONS)).andExpect(status().isOk());
+        assertSingleEntry(author, "STATUS_CHANGE", "AiSummary", approved);
+
+        Long discarded = generateSummary(author, treatmentId);
+        perform(author, post("/api/ai-summaries/{id}/discard", discarded)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"OUTDATED\"}"))
+                .andExpect(status().isNoContent());
+        assertSingleEntry(author, "STATUS_CHANGE", "AiSummary", discarded);
+
+        // A rejected review (already reviewed) audits nothing
+        int before = entriesOf(author).size();
+        perform(author, post("/api/ai-summaries/{id}/discard", approved)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"OUTDATED\"}"))
+                .andExpect(status().isUnprocessableContent());
+        assertThat(entriesOf(author)).hasSize(before);
+    }
+
+    private static final String APPROVED_SECTIONS = """
+            {"painEvolution":"La EVA bajó.","treatmentResponse":"Buena tolerancia.","interventions":"TENS.",
+             "attendance":"Una sesión.","pointsToReview":"Ninguno."}""";
+
+    private Long generateSummary(User author, Long treatmentId) throws Exception {
+        String body = perform(author, post("/api/treatments/{id}/ai-summaries", treatmentId))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return ((Number) JsonPath.read(body, "$.id")).longValue();
+    }
+
     // ----- helpers -----
 
     /** A new patient linked to the portal account; returns the patient id. */

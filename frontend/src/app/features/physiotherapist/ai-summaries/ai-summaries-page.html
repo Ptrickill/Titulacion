@@ -29,7 +29,8 @@
       <h2 class="title">Asistente clínico IA</h2>
       <p class="subtitle">
         Resume la evolución del tratamiento a partir de sus datos codificados (EVA, intervenciones,
-        asistencia y objetivos). El resumen queda pendiente hasta que un fisioterapeuta lo valide.
+        asistencia y objetivos). El resumen queda pendiente hasta que quien lo generó lo valide; solo
+        el validado se anexa a la historia clínica.
       </p>
     </div>
     <div class="actions">
@@ -97,6 +98,20 @@
                 {{ summary.lastSessionSequence }}
               }
             </p>
+            @if (summary.status === 'APPROVED') {
+              <p class="meta reviewed">
+                <mat-icon aria-hidden="true">verified</mat-icon>
+                <span>
+                  Validado por {{ summary.reviewedBy?.fullName ?? 'un fisioterapeuta' }}
+                  @if (summary.reviewedAt) {
+                    el {{ summary.reviewedAt | date: "dd/MM/yyyy 'a las' HH:mm" }}
+                  }
+                  @if (summary.edited) {
+                    · editado por el fisioterapeuta
+                  }
+                </span>
+              </p>
+            }
           </div>
           <app-status-badge
             [label]="statusOf(summary).label"
@@ -111,23 +126,70 @@
           </p>
         }
 
-        <dl class="sections">
-          @for (section of sections; track section.key) {
-            <div class="section">
-              <dt>
-                <mat-icon aria-hidden="true">{{ section.icon }}</mat-icon>
-                {{ section.label }}
-              </dt>
-              <dd>{{ summary.sections[section.key] }}</dd>
-            </div>
-          }
-        </dl>
+        @if (editingId() === summary.id) {
+          <app-summary-editor
+            [sections]="summary.sections"
+            [saving]="reviewing() === summary.id"
+            (saved)="approve(summary, $event)"
+            (cancelled)="editingId.set(null)"
+          />
+        } @else {
+          <dl class="sections">
+            @for (section of sections; track section.key) {
+              <div class="section">
+                <dt>
+                  <mat-icon aria-hidden="true">{{ section.icon }}</mat-icon>
+                  {{ section.label }}
+                </dt>
+                <dd>{{ summary.sections[section.key] }}</dd>
+              </div>
+            }
+          </dl>
+        }
 
-        @if (summary.status === 'PENDING_REVIEW') {
-          <p class="pending-note">
-            <mat-icon aria-hidden="true">rule</mat-icon>
-            <span>Sugerencia sin validar: revísela con la historia clínica antes de usarla.</span>
-          </p>
+        @if (summary.status === 'PENDING_REVIEW' && editingId() !== summary.id) {
+          <footer class="review">
+            <p class="pending-note">
+              <mat-icon aria-hidden="true">rule</mat-icon>
+              <span>{{ reviewNote(summary) }}</span>
+            </p>
+            @if (summary.canApprove || summary.canDiscard) {
+              <div class="review-actions">
+                @if (summary.canDiscard) {
+                  <button
+                    mat-button
+                    type="button"
+                    class="discard"
+                    [disabled]="reviewing() !== null"
+                    (click)="discard(summary)"
+                  >
+                    <mat-icon aria-hidden="true">delete_outline</mat-icon>
+                    Descartar
+                  </button>
+                }
+                @if (summary.canApprove) {
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    [disabled]="reviewing() !== null"
+                    (click)="editingId.set(summary.id)"
+                  >
+                    <mat-icon aria-hidden="true">edit</mat-icon>
+                    Editar
+                  </button>
+                  <button
+                    mat-flat-button
+                    type="button"
+                    [disabled]="reviewing() !== null"
+                    (click)="approve(summary, summary.sections)"
+                  >
+                    <mat-icon aria-hidden="true">task_alt</mat-icon>
+                    Validar
+                  </button>
+                }
+              </div>
+            }
+          </footer>
         }
       </article>
     }

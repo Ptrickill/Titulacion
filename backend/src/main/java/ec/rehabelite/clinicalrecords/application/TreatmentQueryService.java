@@ -77,6 +77,14 @@ class TreatmentQueryService implements TreatmentQueryPort {
         return treatmentRepository.findForUpdate(treatmentId).map(TreatmentQueryService::summaryOf);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Long> currentResponsible(Long treatmentId) {
+        return assignmentRepository.findCurrentByTreatmentIds(List.of(treatmentId)).stream()
+                .map(ResponsibleAssignment::getPhysiotherapistId)
+                .findFirst();
+    }
+
     /** The treatments with their diagnosis, and the current responsible of all of them in one IN query. */
     @Override
     @Transactional(readOnly = true)

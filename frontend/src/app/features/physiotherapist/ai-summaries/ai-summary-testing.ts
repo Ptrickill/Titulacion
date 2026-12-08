@@ -19,6 +19,10 @@ export function fakeAiSummary(overrides: Partial<AiSummary> = {}): AiSummary {
       pointsToReview: 'Revisar el objetivo de corto plazo.\nComparar con la próxima reevaluación.',
     },
     reviewedAt: null,
+    reviewedBy: null,
+    edited: false,
+    canApprove: true,
+    canDiscard: true,
     ...overrides,
   };
 }
