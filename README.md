@@ -1,6 +1,9 @@
 # Rehab Elite
 
 [![CI](https://github.com/Ptrickill/Titulacion/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/Ptrickill/Titulacion/actions/workflows/ci.yml)
+<!-- TODO: reemplazar Ptrickill_Titulacion por la clave del proyecto en SonarQube Cloud si es otra (docs/deployment/sonarqube.md) -->
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=Ptrickill_Titulacion&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=Ptrickill_Titulacion)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=Ptrickill_Titulacion&metric=coverage)](https://sonarcloud.io/summary/new_code?id=Ptrickill_Titulacion)
 
 Clinical management and therapy follow-up web system for a physiotherapy clinic in Quito, Ecuador. Capstone project.
 
@@ -17,6 +20,7 @@ The user interface and API error messages are in Spanish; code, database objects
 | Database | PostgreSQL 16 |
 | AI | Claude API (Anthropic) |
 | Testing | JUnit 5, Mockito, Testcontainers, Vitest, Playwright |
+| Quality | JaCoCo and Vitest coverage (v8), SonarQube Cloud |
 
 ## Project structure
 
@@ -238,10 +242,11 @@ Branches `feature/HU-XX-short-description` from `develop`; commits in English fo
 
 | Job | Steps |
 |---|---|
-| Backend | Temurin 21 with Maven cache → `./mvnw -B verify` (Testcontainers uses the Docker engine of `ubuntu-latest`) → uploads `backend/target/surefire-reports` as the `surefire-reports` artifact |
-| Frontend | Node 22 with npm cache → `npm ci` → `npx ng test --watch=false` → `npx ng build` |
+| Backend | Temurin 21 with Maven cache → `./mvnw -B verify` (Testcontainers uses the Docker engine of `ubuntu-latest`; JaCoCo fails the build below 70 % line coverage) → uploads `surefire-reports`, the JaCoCo HTML report (`jacoco-report`) and the analysis inputs |
+| Frontend | Node 22 with npm cache → `npm ci` → `npx ng test --watch=false --coverage` → `npx ng build` → uploads the lcov coverage |
+| SonarQube | After both jobs: SonarQube Cloud analysis of the backend and the frontend with their coverage (`sonar-project.properties`). Skipped with a notice while the `SONAR_TOKEN` secret is not set |
 
-No secrets are needed: the backend tests use the synthetic values in `application-test.yml`. A pull request should only be merged when both jobs are green.
+The tests need no secrets: the backend tests use the synthetic values in `application-test.yml`. A pull request should only be merged when the Backend and Frontend jobs are green; the SonarQube quality gate is shown on the PR. Setup and coverage details in [`docs/deployment/sonarqube.md`](docs/deployment/sonarqube.md) (Spanish, TEC-14).
 
 ## Project documentation
 
@@ -250,4 +255,5 @@ No secrets are needed: the backend tests use the synthetic values in `applicatio
 - [`docs/compliance/lopdp.md`](docs/compliance/lopdp.md) — data protection (LOPDP) compliance matrix and the clinic's responsibilities (Spanish, MEJ-06)
 - [`docs/clinical/validacion-clinica.md`](docs/clinical/validacion-clinica.md) — clinical reference values (normal ranges, scale bands, MCID, flags, interventions, special tests, body chart zones, home exercises and the reassessment interval) with their sources, to be validated by the clinic (Spanish, MEJ-08 to MEJ-10)
 - [`docs/deployment/cifrado.md`](docs/deployment/cifrado.md) — encryption of the clinical text: the key, its rotation and its backup (Spanish, MEJ-06)
+- [`docs/deployment/sonarqube.md`](docs/deployment/sonarqube.md) — static analysis in SonarQube Cloud and test coverage with JaCoCo and Vitest (Spanish, TEC-14)
 - GitHub templates: [user story issue](.github/ISSUE_TEMPLATE/user-story.md) and [pull request](.github/pull_request_template.md)
