@@ -1,6 +1,7 @@
 package ec.rehabelite.sessions.application;
 
 import ec.rehabelite.clinicalrecords.DocumentSection;
+import ec.rehabelite.sessions.application.ClinicalRecordExporter.AiSummaryExport;
 import ec.rehabelite.sessions.application.ClinicalRecordExporter.ClinicalRecordExport;
 import ec.rehabelite.sessions.application.ClinicalRecordExporter.PatientIdentification;
 import ec.rehabelite.sessions.application.ClinicalRecordExporter.RecordExport;
@@ -154,6 +155,29 @@ final class ClinicalRecordPdf {
                         s.painMap())));
             }
             rows.addAll(s.soapDetails());
+            pdf.table(FIELDS, rows, false);
+            pdf.space(4);
+        }
+        aiSummaries(pdf, t.aiSummaries());
+    }
+
+    /** HU-17 (D110): the approved AI summaries of the treatment, with who generated and who approved each one. */
+    private static void aiSummaries(PdfLayout pdf, List<AiSummaryExport> summaries) {
+        if (summaries.isEmpty()) {
+            return;
+        }
+        pdf.text("Resúmenes IA validados (" + summaries.size() + ")", PdfLayout.BODY);
+        for (AiSummaryExport s : summaries) {
+            List<List<String>> rows = new ArrayList<>(List.of(
+                    List.of("Generado", dateTime(s.generatedAt()) + " por " + name(s.generatedByName())
+                            + (s.model() == null ? "" : " · " + s.model())),
+                    List.of("Validado", dateTime(s.reviewedAt()) + " por " + name(s.reviewedByName())
+                            + (s.edited() ? " · editado por el fisioterapeuta" : ""))));
+            if (s.sessionsIncluded() != null) {
+                rows.add(List.of("Sesiones incluidas", s.sessionsIncluded() + ", hasta la sesión "
+                        + s.lastSessionSequence()));
+            }
+            s.sections().forEach(section -> rows.add(List.of(section.title(), section.text())));
             pdf.table(FIELDS, rows, false);
             pdf.space(4);
         }

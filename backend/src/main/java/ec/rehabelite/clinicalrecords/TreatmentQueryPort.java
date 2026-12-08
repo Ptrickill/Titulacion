@@ -100,4 +100,10 @@ public interface TreatmentQueryPort {
      */
     TreatmentSummaryBasis summaryBasis(Long treatmentId);
 
+    /**
+     * The id of the current responsible of the treatment (HU-17: the responsible may discard a pending AI summary), or
+     * empty when the treatment does not exist or has none. One statement.
+     */
+    Optional<Long> currentResponsible(Long treatmentId);
+
 }

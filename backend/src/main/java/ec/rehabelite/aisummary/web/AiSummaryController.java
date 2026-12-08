@@ -36,9 +36,15 @@ class AiSummaryController {
     record SummariesResponse(boolean available, String generationBlocked, List<SummaryResponse> summaries) {
     }
 
+    /**
+     * @param reviewedBy who approved it (HU-17), or null while pending
+     * @param edited     it was approved with sections different from the ones the model wrote
+     * @param canApprove the authenticated user may approve it now
+     * @param canDiscard the authenticated user may discard it now
+     */
     record SummaryResponse(Long id, String status, Instant generatedAt, PersonResponse generatedBy, String model,
             Integer sessionsIncluded, Integer lastSessionSequence, boolean newerSessions, SectionsResponse sections,
-            Instant reviewedAt) {
+            Instant reviewedAt, PersonResponse reviewedBy, boolean edited, boolean canApprove, boolean canDiscard) {
     }
 
     record PersonResponse(Long id, String fullName) {
@@ -54,8 +60,10 @@ class AiSummaryController {
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Listar los resúmenes IA del tratamiento",
             description = "Los resúmenes del más reciente al más antiguo, sin los descartados, con sus cinco secciones "
-                    + "en texto plano; available dice si el asistente está configurado y generationBlocked, el motivo "
-                    + "por el que no se puede generar otro (o null). Audita READ AiSummary de cada resumen listado.")
+                    + "en texto plano (las validadas, si ya se revisó); available dice si el asistente está "
+                    + "configurado y generationBlocked, el motivo por el que no se puede generar otro (o null). Cada "
+                    + "resumen dice si el usuario puede validarlo (canApprove) o descartarlo (canDiscard). Audita READ "
+                    + "AiSummary de cada resumen listado.")
     @ApiResponse(responseCode = "200", description = "Resúmenes del tratamiento")
     @ApiResponse(responseCode = "404", description = "El tratamiento no existe", content = @Content(
             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
@@ -99,14 +107,16 @@ class AiSummaryController {
                 .body(toResponse(summary));
     }
 
-    private static SummaryResponse toResponse(SummaryView view) {
+    static SummaryResponse toResponse(SummaryView view) {
         SummarySections s = view.sections();
         return new SummaryResponse(view.id(), view.status().name(), view.generatedAt(),
                 new PersonResponse(view.generatedById(), view.generatedByName()), view.model(),
                 view.sessionsIncluded(), view.lastSessionSequence(), view.newerSessions(),
                 new SectionsResponse(s.painEvolution(), s.treatmentResponse(), s.interventions(), s.attendance(),
                         s.pointsToReview()),
-                view.reviewedAt());
+                view.reviewedAt(),
+                view.reviewedById() == null ? null : new PersonResponse(view.reviewedById(), view.reviewedByName()),
+                view.edited(), view.canApprove(), view.canDiscard());
     }
 
 }

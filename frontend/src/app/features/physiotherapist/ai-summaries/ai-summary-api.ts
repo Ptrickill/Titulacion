@@ -29,6 +29,30 @@ export const AI_SUMMARY_STATUS: Record<AiSummaryStatus, { label: string; tone: B
   DISCARDED: { label: 'Descartado', tone: 'neutral' },
 };
 
+/** The longest text of a section the reviewer may leave (HU-17), as the API checks it. */
+export const SECTION_MAX_LENGTH = 4000;
+
+/** Why a pending summary is discarded (HU-17): a coded reason, never a free text. */
+export type DiscardReason = 'OUTDATED' | 'INACCURATE' | 'AUTHOR_UNAVAILABLE';
+
+export const DISCARD_REASONS: readonly { value: DiscardReason; label: string; hint: string }[] = [
+  {
+    value: 'OUTDATED',
+    label: 'Desactualizado',
+    hint: 'Hay sesiones posteriores que el resumen no incluye.',
+  },
+  {
+    value: 'INACCURATE',
+    label: 'No refleja lo registrado',
+    hint: 'El texto no coincide con la historia clínica.',
+  },
+  {
+    value: 'AUTHOR_UNAVAILABLE',
+    label: 'Su autor no puede revisarlo',
+    hint: 'Quien lo generó ya no atiende este tratamiento.',
+  },
+];
+
 export interface AiSummary {
   id: number;
   status: AiSummaryStatus;
@@ -41,8 +65,17 @@ export interface AiSummary {
   lastSessionSequence: number | null;
   /** The treatment has sessions after it. */
   newerSessions: boolean;
+  /** The approved sections or, while pending, the ones the model wrote. */
   sections: SummarySections;
   reviewedAt: string | null;
+  /** HU-17: who approved it, or null while pending. */
+  reviewedBy: { id: number; fullName: string | null } | null;
+  /** It was approved with sections different from the ones the model wrote. */
+  edited: boolean;
+  /** The authenticated user may approve it now (its author, while pending). */
+  canApprove: boolean;
+  /** The authenticated user may discard it now (its author or the current responsible, while pending). */
+  canDiscard: boolean;
 }
 
 export interface AiSummaryList {
@@ -61,7 +94,10 @@ export interface SummaryInput {
   lastSessionSequence: number;
 }
 
-/** AI summaries of a treatment (HU-16): `/api/treatments/{id}/ai-summaries`. */
+/**
+ * AI summaries of a treatment (HU-16): `/api/treatments/{id}/ai-summaries`; their review (HU-17):
+ * `/api/ai-summaries/{id}/approve` and `/discard`.
+ */
 @Injectable({ providedIn: 'root' })
 export class AiSummaryApi {
   private readonly http = inject(HttpClient);
@@ -76,5 +112,15 @@ export class AiSummaryApi {
 
   generate(treatmentId: number): Observable<AiSummary> {
     return this.http.post<AiSummary>(`/api/treatments/${treatmentId}/ai-summaries`, null);
+  }
+
+  /** Approves the summary with its final sections, edited or not; only its author may. */
+  approve(summaryId: number, sections: SummarySections): Observable<AiSummary> {
+    return this.http.post<AiSummary>(`/api/ai-summaries/${summaryId}/approve`, sections);
+  }
+
+  /** Discards the summary: it is never shown again, only the audit keeps it. */
+  discard(summaryId: number, reason: DiscardReason): Observable<void> {
+    return this.http.post<void>(`/api/ai-summaries/${summaryId}/discard`, { reason });
   }
 }

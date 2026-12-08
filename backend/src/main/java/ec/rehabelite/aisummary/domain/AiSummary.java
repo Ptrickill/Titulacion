@@ -93,6 +93,44 @@ public class AiSummary {
         return summary;
     }
 
+    public boolean isPending() {
+        return status == AiSummaryStatus.PENDING_REVIEW;
+    }
+
+    /**
+     * HU-17 (D108): the reviewer approves the summary with its final sections, edited or not; only an approved summary
+     * is part of the clinical record.
+     *
+     * @param content the final sections as JSON
+     * @throws IllegalStateException if it is not pending
+     */
+    public void approve(Long reviewerId, String content, Instant now) {
+        requirePending();
+        status = AiSummaryStatus.APPROVED;
+        finalContent = content;
+        reviewedById = reviewerId;
+        reviewedAt = now;
+    }
+
+    /**
+     * HU-17 (D109): the summary is discarded with a coded reason; it is never shown again, only the audit keeps it.
+     *
+     * @throws IllegalStateException if it is not pending
+     */
+    public void discard(Long reviewerId, DiscardReason reason, Instant now) {
+        requirePending();
+        status = AiSummaryStatus.DISCARDED;
+        discardReason = reason;
+        reviewedById = reviewerId;
+        reviewedAt = now;
+    }
+
+    private void requirePending() {
+        if (!isPending()) {
+            throw new IllegalStateException("Only a pending summary can be reviewed");
+        }
+    }
+
     /** Never print clinical data, e.g. in logs or debugger views. */
     @Override
     public String toString() {

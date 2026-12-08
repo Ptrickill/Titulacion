@@ -11,6 +11,8 @@ import ec.rehabelite.clinicalrecords.ClinicalRecordDocument.TreatmentDocument;
 import ec.rehabelite.clinicalrecords.ClinicalRecordExportPort;
 import ec.rehabelite.patients.PatientDirectory;
 import ec.rehabelite.patients.PatientProfile;
+import ec.rehabelite.sessions.ApprovedSummaries;
+import ec.rehabelite.sessions.ApprovedSummary;
 import ec.rehabelite.sessions.domain.TherapySession;
 import ec.rehabelite.sessions.domain.TherapySessionRepository;
 import ec.rehabelite.shared.domain.ResourceNotFoundException;
@@ -50,6 +52,7 @@ public class ClinicalRecordExporter {
     private final ClinicalRecordExportPort records;
     private final TherapySessionRepository sessionRepository;
     private final StaffDirectory staffDirectory;
+    private final ApprovedSummaries approvedSummaries;
     private final CurrentUserProvider currentUserProvider;
     private final AuditLogService auditLogService;
     private final Clock clock;
@@ -85,7 +88,20 @@ public class ClinicalRecordExporter {
             String currentIllness, String referringPhysician, String complementaryTests, String severity,
             String painType, String painLocation, Integer initialPainScore, String painFrequency,
             String sessionFrequency, String goal, Integer plannedSessions, String status, LocalDate startDate, List<ResponsibleExport> responsibles,
-            List<StatusChangeExport> statusChanges, List<SessionExport> sessions, List<DocumentSection> assessment) {
+            List<StatusChangeExport> statusChanges, List<SessionExport> sessions, List<DocumentSection> assessment,
+            List<AiSummaryExport> aiSummaries) {
+    }
+
+    /**
+     * HU-17 (D110): an AI summary the physiotherapist approved, part of the record; pending and discarded summaries
+     * are never exported.
+     *
+     * @param edited   whether the reviewer changed the text of the model
+     * @param sections each section as its title and its text
+     */
+    public record AiSummaryExport(Instant generatedAt, String generatedByName, Instant reviewedAt,
+            String reviewedByName, String model, Integer sessionsIncluded, Integer lastSessionSequence, boolean edited,
+            List<ApprovedSummary.Section> sections) {
     }
 
     public record ResponsibleExport(Long physiotherapistId, String name, Instant validFrom, Instant validTo) {
@@ -123,7 +139,8 @@ public class ClinicalRecordExporter {
         Map<Long, List<TherapySession>> sessions = treatmentIds.isEmpty() ? Map.of()
                 : sessionRepository.findByTreatmentIdInOrderBySessionDateAscSessionTimeAscSequenceNumberAsc(
                         treatmentIds).stream().collect(Collectors.groupingBy(TherapySession::getTreatmentId));
-        Map<Long, String> names = staffDirectory.fullNames(staffIds(record, sessions));
+        Map<Long, List<ApprovedSummary>> summaries = approvedSummaries.approvedOf(treatmentIds);
+        Map<Long, String> names = staffDirectory.fullNames(staffIds(record, sessions, summaries));
 
         auditLogService.record(AuditAction.EXPORT, AUDITED_ENTITY, record.recordId());
         log.info("Clinical record exported recordId={} patientId={}", record.recordId(), patientId);
@@ -135,7 +152,8 @@ public class ClinicalRecordExporter {
                         record.currentMedication(), record.personalHistory(), record.surgicalHistory(),
                         record.familyHistory(), record.createdAt(), record.updatedAt(),
                         record.treatments().stream()
-                                .map(t -> treatment(t, sessions.getOrDefault(t.id(), List.of()), names))
+                                .map(t -> treatment(t, sessions.getOrDefault(t.id(), List.of()),
+                                        summaries.getOrDefault(t.id(), List.of()), names))
                                 .toList(),
                         record.background(), record.exams()));
     }
@@ -150,13 +168,18 @@ public class ClinicalRecordExporter {
         return ClinicalRecordPdf.render(export(patientId));
     }
 
-    private static Set<Long> staffIds(ClinicalRecordDocument record, Map<Long, List<TherapySession>> sessions) {
+    private static Set<Long> staffIds(ClinicalRecordDocument record, Map<Long, List<TherapySession>> sessions,
+            Map<Long, List<ApprovedSummary>> summaries) {
         Set<Long> ids = new HashSet<>();
         for (TreatmentDocument treatment : record.treatments()) {
             treatment.responsibles().forEach(r -> ids.add(r.physiotherapistId()));
             treatment.statusChanges().forEach(c -> ids.add(c.changedById()));
         }
         sessions.values().forEach(list -> list.forEach(s -> ids.add(s.getResponsibleId())));
+        summaries.values().forEach(list -> list.forEach(s -> {
+            ids.add(s.generatedById());
+            ids.add(s.reviewedById());
+        }));
         return ids;
     }
 
@@ -167,7 +190,7 @@ public class ClinicalRecordExporter {
     }
 
     private static TreatmentExport treatment(TreatmentDocument t, List<TherapySession> sessions,
-            Map<Long, String> names) {
+            List<ApprovedSummary> summaries, Map<Long, String> names) {
         return new TreatmentExport(t.id(), t.diagnosisCode(), t.diagnosisDescription(), t.chiefComplaint(),
                 t.currentIllness(), t.referringPhysician(), t.complementaryTests(), t.severity(), t.painType(),
                 t.painLocation(), t.initialPainScore(), t.painFrequency(), t.sessionFrequency(), t.goal(),
@@ -181,7 +204,10 @@ public class ClinicalRecordExporter {
                         s.getPatientInstructions(), s.getPainScore(), s.getProgressStatus().name(),
                         s.getStatus().name(), names.get(s.getResponsibleId()), painMap(s), s.soap().describe()))
                         .toList(),
-                t.assessment());
+                t.assessment(),
+                summaries.stream().map(s -> new AiSummaryExport(s.generatedAt(), names.get(s.generatedById()),
+                        s.reviewedAt(), names.get(s.reviewedById()), s.model(), s.sessionsIncluded(),
+                        s.lastSessionSequence(), s.edited(), s.sections())).toList());
     }
 
 }
