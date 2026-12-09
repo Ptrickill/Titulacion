@@ -93,7 +93,7 @@
     }
 
     <section class="record" aria-label="Datos del paciente">
-      <app-form-section [step]="1" title="Datos de admisión">
+      <app-form-section [step]="1" title="Datos de admisión" [columns]="4">
         <div class="item">
           <span class="label">N.º de historia clínica</span>
           <span class="value mono">{{ patient.medicalRecordNumber }}</span>
@@ -116,7 +116,7 @@
         </div>
       </app-form-section>
 
-      <app-form-section [step]="2" title="Datos personales">
+      <app-form-section [step]="2" title="Datos personales" [columns]="3">
         <div class="item">
           <span class="label">Cédula</span>
           <span class="value mono">{{ patient.nationalId }}</span>
@@ -156,7 +156,7 @@
             <span class="value empty">Sin correo</span>
           }
         </div>
-        <div class="item">
+        <div class="item wide">
           <span class="label">Dirección</span>
           <span class="value">{{ patient.address.formatted || 'Sin dirección' }}</span>
           @if (!patient.address.complete && !patient.blocked) {

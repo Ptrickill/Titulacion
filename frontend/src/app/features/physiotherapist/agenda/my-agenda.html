@@ -84,21 +84,25 @@
           @if (agenda.value().appointments.length === 0) {
             <p class="nothing">No tiene citas esta semana.</p>
           } @else {
-            @for (day of days(); track day.date) {
-              @if (day.appointments.length > 0) {
-                <h3 class="day-heading">{{ day.heading }}</h3>
-                <ul class="appointments">
-                  @for (appointment of day.appointments; track appointment.id) {
-                    <li>
-                      <ng-container
-                        [ngTemplateOutlet]="row"
-                        [ngTemplateOutletContext]="{ $implicit: appointment }"
-                      />
-                    </li>
-                  }
-                </ul>
+            <div class="week">
+              @for (day of days(); track day.date) {
+                @if (day.appointments.length > 0) {
+                  <div class="day">
+                    <h3 class="day-heading">{{ day.heading }}</h3>
+                    <ul class="appointments">
+                      @for (appointment of day.appointments; track appointment.id) {
+                        <li>
+                          <ng-container
+                            [ngTemplateOutlet]="row"
+                            [ngTemplateOutletContext]="{ $implicit: appointment }"
+                          />
+                        </li>
+                      }
+                    </ul>
+                  </div>
+                }
               }
-            }
+            </div>
           }
         </section>
       }
@@ -215,7 +219,10 @@
     </div>
     @if (reservationsOf(appointment); as reservations) {
       @if (reservations.length > 0) {
-        <ul class="reservations" [attr.aria-label]="'Equipos de la cita de ' + appointment.patientName">
+        <ul
+          class="reservations"
+          [attr.aria-label]="'Equipos de la cita de ' + appointment.patientName"
+        >
           @for (reservation of reservations; track reservation.id) {
             <li class="reservation" [class.released]="reservation.status === 'RELEASED'">
               <mat-icon aria-hidden="true">precision_manufacturing</mat-icon>

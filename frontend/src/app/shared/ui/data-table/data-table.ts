@@ -121,7 +121,7 @@ ows is the
       font-size: 13px;
     }
     th {
-      padding: 12px 20px;
+      padding: var(--re-table-head-y, 12px) 20px;
       color: var(--re-text-muted);
       background: var(--re-gray-50);
       border-bottom: 1px solid var(--re-gray-200);
@@ -135,7 +135,7 @@ ows is the
       white-space: normal;
     }
     td {
-      padding: 14px 20px;
+      padding: var(--re-table-cell-y, 14px) 20px;
       color: var(--re-text);
       border-bottom: 1px solid var(--re-gray-100);
       vertical-align: middle;

@@ -1,11 +1,13 @@
+@use 'breakpoints' as bp;
+
 :host {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
 }
 
 app-page-header {
-  margin-bottom: 4px;
+  margin-bottom: 0;
 }
 
 .filters {
@@ -13,7 +15,7 @@ app-page-header {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: start;
   gap: 12px;
-  padding: 14px;
+  padding: 12px;
   background: var(--re-card);
   border: 1px solid var(--re-gray-200);
   border-radius: var(--re-radius-lg);
@@ -55,13 +57,20 @@ app-page-header {
   font-style: italic;
 }
 
-@media (max-width: 899.98px) {
+// TEC-18: the five filters and "Limpiar" in one row from the large window class
+@include bp.from(large) {
+  .filters {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+  }
+}
+
+@include bp.below(expanded) {
   .filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 599.98px) {
+@include bp.below(medium) {
   .filters {
     grid-template-columns: minmax(0, 1fr);
   }

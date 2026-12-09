@@ -1,3 +1,5 @@
+@use 'breakpoints' as bp;
+
 :host {
   display: flex;
   flex-direction: column;
@@ -9,7 +11,6 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
-  max-width: 840px;
   padding: 24px;
   background: var(--re-card);
   border: 1px solid var(--re-gray-200);
@@ -28,9 +29,36 @@
   }
 }
 
-// With dynamic subscripts a field with an error must not stretch the field next to it
+// With dynamic subscripts a field with an error must not stretch the field next to it.
+// TEC-18: the page is a board, so a field keeps a readable width instead of stretching to the whole column
 mat-form-field {
   align-self: start;
+  max-width: var(--re-field-max-width);
+}
+
+// TEC-18: the data of the session in three columns from the expanded window class (the patient on its own row)
+@include bp.from(expanded) {
+  .session-data {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.soap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px 32px;
+  align-items: start;
+}
+
+// S beside O and A beside P; the body chart editor needs the whole row
+@include bp.from(large) {
+  .soap {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .block.wide {
+    grid-column: 1 / -1;
+  }
 }
 
 .eva {
@@ -44,7 +72,6 @@ mat-form-field {
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: 840px;
   padding: 10px 12px;
   border-radius: var(--re-radius-sm);
   font-size: 13px;
@@ -88,6 +115,7 @@ mat-form-field {
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  container-type: inline-size;
   padding-top: 16px;
   border-top: 1px solid var(--re-gray-200);
 
@@ -141,6 +169,13 @@ mat-form-field {
 
 .notes {
   margin-top: 4px;
+}
+
+// A narrow SOAP block stacks its fields
+@container (max-width: 559.98px) {
+  .block .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .pain-map-head {

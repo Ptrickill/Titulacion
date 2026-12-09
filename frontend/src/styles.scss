@@ -1,6 +1,7 @@
 @use '@angular/material' as mat;
 @use './styles/theme-colors' as theme;
 @use './styles/tokens';
+@use './styles/breakpoints' as bp;
 
 html {
   height: 100%;
@@ -66,6 +67,24 @@ html {
       container-shape: 0,
     )
   );
+}
+
+// TEC-18: compact density (-1) in the data and board pages (tables, fields and lists), only from the medium window
+// class: on compact windows the touch targets keep at least 44 px (docs/frontend/estandar-de-diseno.md)
+@include bp.from(medium) {
+  .layout-data,
+  .layout-board {
+    // Compact rows of app-data-table and a closer page header
+    --re-table-head-y: 8px;
+    --re-table-cell-y: 8px;
+    --re-page-header-gap: 16px;
+
+    @include mat.theme(
+      (
+        density: -1,
+      )
+    );
+  }
 }
 
 body {

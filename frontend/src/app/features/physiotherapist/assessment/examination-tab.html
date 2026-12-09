@@ -1,4 +1,4 @@
-<form class="tab-form" [formGroup]="form" (ngSubmit)="save()" novalidate>
+<form class="tab-form columns" [formGroup]="form" (ngSubmit)="save()" novalidate>
   <section class="block">
     <div class="grid">
       <app-date-field [control]="form.controls.assessedOn" label="Fecha de la valoración" />
@@ -29,7 +29,7 @@
     </mat-form-field>
   </section>
 
-  <section class="block" aria-labelledby="rom-title">
+  <section class="block full" aria-labelledby="rom-title">
     <h3 class="block-title" id="rom-title">Goniometría</h3>
     <p class="block-note">
       Grados por lado, con el rango normal precargado. El porcentaje se calcula sobre el normal; en
@@ -107,7 +107,7 @@
     }
   </section>
 
-  <section class="block" aria-labelledby="strength-title">
+  <section class="block full" aria-labelledby="strength-title">
     <h3 class="block-title" id="strength-title">Fuerza muscular (escala de Daniels)</h3>
     <ul class="rows" formArrayName="strength">
       @for (row of strength.controls; track row; let i = $index) {
@@ -168,7 +168,7 @@
     }
   </section>
 
-  <section class="block" aria-labelledby="tests-title">
+  <section class="block full" aria-labelledby="tests-title">
     <h3 class="block-title" id="tests-title">Pruebas especiales</h3>
     <ul class="rows" formArrayName="specialTests">
       @for (row of specialTests.controls; track row; let i = $index) {

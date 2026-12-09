@@ -110,7 +110,7 @@
 .items {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -150,12 +150,20 @@
   overflow-wrap: anywhere;
 }
 
+// TEC-18: the time and the status share the first row of the appointment
 .appointment-head {
   display: flex;
   gap: 4px;
   align-items: center;
   justify-content: space-between;
   min-height: 28px;
+}
+
+.head-main {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  align-items: center;
 }
 
 .menu-button {
@@ -204,7 +212,7 @@
   gap: 6px;
   align-items: center;
   width: 100%;
-  padding: 6px 8px;
+  padding: 4px 8px;
   color: var(--re-text-teal);
   font: inherit;
   text-align: left;
@@ -256,7 +264,7 @@
 
   .free {
     gap: 4px;
-    padding: 6px;
+    padding: 4px 6px;
   }
 }
 

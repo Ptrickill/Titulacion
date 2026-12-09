@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { layout } from '../../shared/layout/page-layout';
 import type { ClinicalRecordFormData } from './clinical-records/clinical-record-form';
 
 /**
@@ -13,41 +14,48 @@ export const PHYSIO_ROUTES: Routes = [
   {
     path: '',
     title: 'Inicio | Rehab Elite',
+    data: layout('board'),
     loadComponent: () => import('./home/physio-home').then((m) => m.PhysioHome),
   },
   {
     path: 'patients',
     title: 'Mis Pacientes | Rehab Elite',
+    data: layout('data'),
     loadComponent: () => import('./patients/physio-patient-list').then((m) => m.PhysioPatientList),
   },
   {
     path: 'patients/:patientId/clinical-record',
     title: 'Historial Clínico | Rehab Elite',
+    data: layout('form'),
     loadComponent: () =>
       import('./clinical-records/clinical-record-view').then((m) => m.ClinicalRecordView),
   },
   {
     path: 'patients/:patientId/clinical-record/new',
     title: 'Nuevo Historial Clínico | Rehab Elite',
+    data: layout('form'),
     loadComponent: () =>
       import('./clinical-records/clinical-record-form').then((m) => m.ClinicalRecordForm),
   },
   {
     path: 'patients/:patientId/clinical-record/edit',
     title: 'Editar Historial Clínico | Rehab Elite',
-    data: { mode: 'edit' } satisfies ClinicalRecordFormData,
+    data: { mode: 'edit', ...layout('form') } satisfies ClinicalRecordFormData,
     loadComponent: () =>
       import('./clinical-records/clinical-record-form').then((m) => m.ClinicalRecordForm),
   },
   {
     path: 'patients/:patientId/clinical-record/:recordId/treatments/new',
     title: 'Nuevo Tratamiento | Rehab Elite',
+    data: layout('form'),
     loadComponent: () =>
       import('./clinical-records/clinical-record-form').then((m) => m.ClinicalRecordForm),
   },
   // MEJ-10: the patient record of a treatment, with its tabs as child routes
   {
     path: 'patients/:patientId/treatments/:treatmentId',
+    // TEC-18: the record and all its tabs use the whole width
+    data: layout('board'),
     loadComponent: () => import('./record/patient-record').then((m) => m.PatientRecord),
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'summary' },
@@ -123,12 +131,14 @@ export const PHYSIO_ROUTES: Routes = [
   {
     path: 'agenda',
     title: 'Mi Agenda | Rehab Elite',
+    data: layout('board'),
     loadComponent: () => import('./agenda/my-agenda').then((m) => m.MyAgenda),
   },
   // MEJ-12: the occupancy calendar of the equipment; the reservations are made from "Mi agenda"
   {
     path: 'equipment',
     title: 'Equipos | Rehab Elite',
+    data: layout('board'),
     loadComponent: () =>
       import('../../shared/equipment/equipment-occupancy-page').then(
         (m) => m.EquipmentOccupancyPage,

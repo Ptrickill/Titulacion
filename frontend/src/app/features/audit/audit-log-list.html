@@ -80,8 +80,8 @@
       @if (entry.userId === null) {
         <span class="anonymous">Sin sesión</span>
       } @else {
-        <div class="user">{{ entry.userName ?? 'Usuario #' + entry.userId }}</div>
-        <div class="muted">#{{ entry.userId }}</div>
+        <span class="user">{{ entry.userName ?? 'Usuario #' + entry.userId }}</span>
+        <span class="muted"> #{{ entry.userId }}</span>
       }
     </ng-template>
     <ng-template appDataTableCell="action" [appDataTableCellOf]="page.content" let-entry>

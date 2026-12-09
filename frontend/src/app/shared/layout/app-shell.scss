@@ -1,3 +1,5 @@
+@use 'breakpoints' as bp;
+
 .shell {
   height: 100%;
   background: var(--re-page);
@@ -9,7 +11,7 @@
   border-right: none;
 }
 
-// The sidenav wraps its content in an inner container; make it a column so the footer sits at the bottom
+// The sidenav wraps its content in an inner container; make it a column so the menu fills its height
 .sidebar ::ng-deep .mat-drawer-inner-container {
   display: flex;
   flex-direction: column;
@@ -121,47 +123,6 @@
   }
 }
 
-.sidebar-footer {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px;
-  border-top: 1px solid var(--re-navy-800);
-
-  button {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 9px 12px;
-    background: none;
-    border: 1px solid transparent;
-    border-radius: var(--re-radius-sm);
-    font: inherit;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-
-    mat-icon {
-      width: 18px;
-      height: 18px;
-      font-size: 18px;
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--re-teal);
-      outline-offset: 2px;
-    }
-  }
-}
-
-.logout {
-  color: #fb7185;
-
-  &:hover {
-    background: rgb(251 113 133 / 10%) !important;
-  }
-}
-
 // ---------------------------------------------------------------- header
 .content {
   display: flex;
@@ -216,12 +177,39 @@
   }
 }
 
+// TEC-18: the user block is the trigger of the user menu (name, role and "Cerrar sesión")
 .user {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-left: 16px;
+  min-height: 44px;
+  padding: 4px 8px 4px 16px;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: none;
   border-left: 1px solid var(--re-gray-200);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover .user-full-name {
+    color: var(--re-text-teal);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--re-teal);
+    outline-offset: 2px;
+    border-radius: var(--re-radius-sm);
+  }
+}
+
+.user-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.user-caret {
+  color: var(--re-text-muted);
 }
 
 .avatar {
@@ -256,7 +244,8 @@
   background: var(--re-gray-500);
 }
 
-.user-full-name {
+.user-full-name,
+.user-menu-name {
   color: var(--re-text);
   font-size: 13px;
   font-weight: 700;
@@ -274,25 +263,61 @@
   }
 }
 
-// ---------------------------------------------------------------- page
-.page {
-  width: 100%;
-  max-width: var(--re-content-max-width);
-  box-sizing: border-box;
-  margin: 0 auto;
-  padding: 32px 24px 48px;
+// Header of the user menu (rendered in the overlay, but declared in this template)
+.user-menu-header {
+  min-width: 220px;
+  padding: 12px 16px 10px;
+  border-bottom: 1px solid var(--re-gray-200);
 }
 
-@media (max-width: 959.98px) {
+.logout {
+  color: var(--re-danger);
+
+  mat-icon {
+    color: var(--re-danger);
+  }
+}
+
+// ---------------------------------------------------------------- page
+// TEC-18: the width of the content column depends on the layout of the route (docs/frontend/estandar-de-diseno.md)
+.page {
+  width: 100%;
+  max-width: calc(var(--re-layout-data) + 2 * var(--re-page-gutter));
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 24px var(--re-page-gutter) 40px;
+}
+
+.page.layout-form {
+  max-width: calc(var(--re-layout-form) + 2 * var(--re-page-gutter));
+}
+
+.page.layout-board {
+  max-width: var(--re-layout-board);
+}
+
+@include bp.below(expanded) {
   .header {
     padding: 0 12px;
   }
 
+  .page {
+    --re-page-gutter: 16px;
+
+    padding-top: 20px;
+    padding-bottom: 32px;
+  }
+}
+
+// Compact windows: only the avatar is shown; the button keeps its accessible name
+@include bp.below(medium) {
   .user {
-    display: none;
+    padding-left: 8px;
+    border-left: none;
   }
 
-  .page {
-    padding: 20px 16px 32px;
+  .user-text,
+  .user-caret {
+    display: none;
   }
 }

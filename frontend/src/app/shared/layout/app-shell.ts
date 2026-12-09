@@ -1,10 +1,11 @@
 import { BreakpointObserver, Breakpoints } from '@angular/cdk/layout';
 import { DatePipe } from '@angular/common';
-import { Component, computed, DestroyRef, effect, inject, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatSidenavContent, MatSidenavModule } from '@angular/material/sidenav';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -19,11 +20,13 @@ import {
 import { APP_LOCALE } from '../../core/locale';
 import { StatusBadge } from '../ui/status-badge';
 import { IdleWarningChoice, IdleWarningDialog } from './idle-warning-dialog';
+import { layoutOf, PageLayout } from './page-layout';
 import { NAV_ITEMS, PANEL_LABELS, ROLE_TONES } from './nav-items';
 
 /**
- * Authenticated layout: navy sidebar with the role menu, header with user, role and date,
- * and the centered content area where role pages are rendered. MEJ-06: it watches the inactivity of the session and
+ * Authenticated layout: navy sidebar with the role menu, header with the date and the user menu (TEC-18: name, role
+ * and "Cerrar sesión"), and the content area where role pages are rendered, as wide as the layout of the route
+ * ({@link PageLayout}). MEJ-06: it watches the inactivity of the session and
  * shows the warning before closing it ({@link IdleSession}).
  */
 @Component({
@@ -36,6 +39,7 @@ import { NAV_ITEMS, PANEL_LABELS, ROLE_TONES } from './nav-items';
     MatSidenavModule,
     MatIconModule,
     MatButtonModule,
+    MatMenuModule,
     StatusBadge,
   ],
   templateUrl: './app-shell.html',
@@ -61,6 +65,9 @@ export class AppShell {
   protected readonly today = toSignal(timer(0, 60_000).pipe(map(() => new Date())), {
     initialValue: new Date(),
   });
+
+  /** TEC-18: the layout of the current route, which sets the width of the content area. */
+  protected readonly layout = signal<PageLayout>(layoutOf(this.router.routerState.snapshot.root));
 
   protected readonly role = this.auth.role;
   protected readonly userName = computed(() => this.auth.user()?.fullName ?? '');
@@ -112,6 +119,7 @@ export class AppShell {
         takeUntilDestroyed(),
       )
       .subscribe(() => {
+        this.layout.set(layoutOf(this.router.routerState.snapshot.root));
         const content = this.content()?.getElementRef().nativeElement;
         if (content) {
           content.scrollTop = 0;

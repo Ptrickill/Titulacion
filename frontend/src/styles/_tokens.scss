@@ -109,8 +109,15 @@ $spacing: (
   --re-font-sans: 'Plus Jakarta Sans', Roboto, 'Segoe UI', sans-serif;
   --re-font-mono: ui-monospace, 'Cascadia Mono', Consolas, 'Liberation Mono', monospace;
   --re-sidebar-width: 248px;
-  // Content column of the prototype (~840px) plus horizontal padding
-  --re-content-max-width: 900px;
+  // TEC-18: maximum width of the content column by page layout (data: { layout } of the route,
+  // docs/frontend/estandar-de-diseno.md). Board pages use all the available width
+  --re-layout-form: 1100px;
+  --re-layout-data: 1440px;
+  --re-layout-board: none;
+  // Readable maximum of a free-text field inside a wide board form ("Registrar sesión", "Valoración")
+  --re-field-max-width: 760px;
+  // Horizontal padding of the content area
+  --re-page-gutter: 24px;
 
   // Backwards-compatible aliases used since TEC-01
   --re-radius: var(--re-radius-lg);

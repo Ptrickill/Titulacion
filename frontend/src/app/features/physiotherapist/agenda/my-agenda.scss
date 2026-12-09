@@ -1,3 +1,5 @@
+@use 'breakpoints' as bp;
+
 :host {
   display: block;
 }
@@ -33,9 +35,8 @@
 }
 
 .card {
-  max-width: 960px;
-  margin-bottom: 16px;
-  padding: 16px 20px;
+  margin-bottom: 12px;
+  padding: 14px 18px;
   background: var(--re-card);
   border: 1px solid var(--re-gray-200);
   border-radius: var(--re-radius-lg);
@@ -47,14 +48,30 @@
 }
 
 .card-title {
-  margin: 0 0 12px;
+  margin: 0 0 10px;
   color: var(--re-text);
   font-size: 16px;
   font-weight: 700;
 }
 
+// TEC-18: the days of the week share the width of the board
+.week {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px 20px;
+
+  @include bp.from(large) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.day {
+  min-width: 0;
+  container-type: inline-size;
+}
+
 .day-heading {
-  margin: 16px 0 8px;
+  margin: 0 0 6px;
   color: var(--re-text-muted);
   font-size: 13px;
   font-weight: 700;
@@ -75,7 +92,7 @@
 .appointments {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -84,9 +101,9 @@
 .appointment {
   display: grid;
   grid-template-columns: 110px minmax(0, 1fr) auto;
-  gap: 8px 16px;
+  gap: 6px 16px;
   align-items: center;
-  padding: 10px 12px;
+  padding: 8px 12px;
   background: var(--re-field);
   border-radius: var(--re-radius-sm);
 }
@@ -203,4 +220,16 @@
   flex-direction: column;
   gap: 16px;
   padding-top: 16px;
+}
+
+// In a narrow day column the actions take their own row, so the name never collapses
+@container (min-width: 480px) and (max-width: 759.98px) {
+  .appointment {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+
+  .actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
 }

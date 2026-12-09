@@ -6,7 +6,8 @@
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "e2e:layout": "playwright test e2e/layout.spec.ts"
   },
   "private": true,
   "packageManager": "npm@10.9.9",
@@ -28,6 +29,7 @@
     "@angular/build": "^22.2.4",
     "@angular/cli": "^22.2.4",
     "@angular/compiler-cli": "^22.2.0",
+    "@playwright/test": "^1.65.2",
     "@vitest/coverage-v8": "^5.0.5",
     "jsdom": "^30.0.0",
     "prettier": "^3.8.1",

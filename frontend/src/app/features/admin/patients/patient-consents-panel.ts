@@ -102,12 +102,20 @@ import { PatientConsents, PatientPrivacyApi } from './patient-privacy-api';
     }
   `,
   styles: `
+    @use 'breakpoints' as bp;
+
     .consents {
       display: grid;
       gap: var(--re-space-3);
       margin: 0;
       padding: 0;
       list-style: none;
+    }
+    // TEC-18: the consents side by side from the expanded window class; each keeps its status and buttons in view
+    @include bp.from(expanded) {
+      .consents {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
     }
     .consent {
       padding: var(--re-space-3) var(--re-space-4);
@@ -135,7 +143,7 @@ import { PatientConsents, PatientPrivacyApi } from './patient-privacy-api';
       display: flex;
       flex-wrap: wrap;
       gap: var(--re-space-2);
-      margin-top: var(--re-space-3);
+      margin-top: var(--re-space-2);
     }
     .error {
       color: var(--re-danger);

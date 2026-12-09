@@ -34,7 +34,7 @@
   @let completed = form.controls.status.value === 'COMPLETED';
   @let editable = !blockedMessage();
   <form class="card" [formGroup]="form" (ngSubmit)="submit()" novalidate>
-    <div class="grid">
+    <div class="grid session-data">
       <mat-form-field appearance="fill" subscriptSizing="dynamic" floatLabel="always" class="full">
         <mat-label>Paciente en tratamiento</mat-label>
         <mat-icon matPrefix aria-hidden="true">person</mat-icon>
@@ -112,192 +112,215 @@
       </mat-form-field>
     </div>
 
-    <!-- S: subjective -->
-    <section class="block" aria-labelledby="soap-s">
-      <h3 id="soap-s"><span class="letter" aria-hidden="true">S</span> Subjetivo</h3>
-      <div class="grid">
-        <mat-form-field appearance="fill" subscriptSizing="dynamic">
-          <mat-label>EVA del día (0–10)</mat-label>
-          <mat-icon matPrefix aria-hidden="true">monitor_heart</mat-icon>
-          <mat-select formControlName="painScore">
-            @for (score of painScores; track score) {
-              <mat-option [value]="score">{{ score }} - {{ painLabel(score) }}</mat-option>
+    <!-- TEC-18: the SOAP blocks share the width in two columns from the large window class -->
+    <div class="soap">
+      <!-- S: subjective -->
+      <section class="block" aria-labelledby="soap-s">
+        <h3 id="soap-s"><span class="letter" aria-hidden="true">S</span> Subjetivo</h3>
+        <div class="grid">
+          <mat-form-field appearance="fill" subscriptSizing="dynamic">
+            <mat-label>EVA del día (0–10)</mat-label>
+            <mat-icon matPrefix aria-hidden="true">monitor_heart</mat-icon>
+            <mat-select formControlName="painScore">
+              @for (score of painScores; track score) {
+                <mat-option [value]="score">{{ score }} - {{ painLabel(score) }}</mat-option>
+              }
+            </mat-select>
+            @let score = form.controls.painScore.value;
+            @if (score !== null) {
+              <app-status-badge
+                matSuffix
+                class="eva"
+                [label]="score + '/10'"
+                [tone]="painTone(score)"
+              />
             }
-          </mat-select>
-          @let score = form.controls.painScore.value;
-          @if (score !== null) {
-            <app-status-badge
-              matSuffix
-              class="eva"
-              [label]="score + '/10'"
-              [tone]="painTone(score)"
+            @if (form.controls.painScore.hasError('required')) {
+              <mat-error>Seleccione la EVA de la sesión.</mat-error>
+            }
+          </mat-form-field>
+          @if (completed) {
+            <div class="choice">
+              <span class="choice-label" id="comparison-label"
+                >Comparado con la sesión anterior</span
+              >
+              <mat-button-toggle-group
+                aria-labelledby="comparison-label"
+                hideSingleSelectionIndicator
+                [disabled]="!editable"
+                [value]="comparison()"
+                (change)="comparison.set($event.value)"
+              >
+                @for (option of comparisons; track option) {
+                  <mat-button-toggle [value]="option">{{
+                    comparisonLabels[option]
+                  }}</mat-button-toggle>
+                }
+              </mat-button-toggle-group>
+            </div>
+          }
+        </div>
+      </section>
+
+      <!-- O: objective -->
+      @if (completed) {
+        <section class="block pain-map" [class.wide]="recordPainMap()" aria-labelledby="soap-o">
+          <h3 id="soap-o"><span class="letter" aria-hidden="true">O</span> Objetivo</h3>
+          <div class="pain-map-head">
+            <h4 id="pain-map-title">Mapa del dolor (opcional)</h4>
+            <mat-slide-toggle
+              [checked]="recordPainMap()"
+              [disabled]="!editable"
+              (change)="togglePainMap($event.checked)"
+            >
+              Registrar el mapa del dolor de esta sesión
+            </mat-slide-toggle>
+          </div>
+          @if (recordPainMap()) {
+            <p class="pain-map-note">
+              @if (painMapSource(); as source) {
+                Copiado del mapa de {{ source }}: ajústelo a lo que el paciente refiere hoy.
+              } @else {
+                Marque cada zona con dolor; sin zonas, queda registrado que no hay dolor.
+              }
+            </p>
+            @if (catalog(); as catalog) {
+              <app-pain-map-editor
+                [catalog]="catalog"
+                [editable]="editable"
+                [(zones)]="painZones"
+              />
+            } @else if (catalogError()) {
+              <p class="pain-map-note" role="alert">
+                No se pudo cargar el catálogo de zonas.
+                <button mat-button type="button" (click)="loadCatalog()">Reintentar</button>
+              </p>
+            } @else {
+              <mat-progress-bar mode="indeterminate" aria-label="Cargando el mapa del dolor" />
+            }
+          }
+          <h4>Mediciones clave (opcional)</h4>
+          @if (catalog(); as catalog) {
+            <app-session-measurements
+              [catalog]="catalog"
+              [editable]="editable"
+              [(rows)]="measurementRows"
             />
           }
-          @if (form.controls.painScore.hasError('required')) {
-            <mat-error>Seleccione la EVA de la sesión.</mat-error>
-          }
-        </mat-form-field>
-        @if (completed) {
-          <div class="choice">
-            <span class="choice-label" id="comparison-label">Comparado con la sesión anterior</span>
-            <mat-button-toggle-group
-              aria-labelledby="comparison-label"
-              hideSingleSelectionIndicator
-              [disabled]="!editable"
-              [value]="comparison()"
-              (change)="comparison.set($event.value)"
-            >
-              @for (option of comparisons; track option) {
-                <mat-button-toggle [value]="option">{{ comparisonLabels[option] }}</mat-button-toggle>
-              }
-            </mat-button-toggle-group>
-          </div>
-        }
-      </div>
-    </section>
+        </section>
+      }
 
-    <!-- O: objective -->
-    @if (completed) {
-      <section class="block pain-map" aria-labelledby="soap-o">
-        <h3 id="soap-o"><span class="letter" aria-hidden="true">O</span> Objetivo</h3>
-        <div class="pain-map-head">
-          <h4 id="pain-map-title">Mapa del dolor (opcional)</h4>
-          <mat-slide-toggle
-            [checked]="recordPainMap()"
-            [disabled]="!editable"
-            (change)="togglePainMap($event.checked)"
-          >
-            Registrar el mapa del dolor de esta sesión
-          </mat-slide-toggle>
-        </div>
-        @if (recordPainMap()) {
-          <p class="pain-map-note">
-            @if (painMapSource(); as source) {
-              Copiado del mapa de {{ source }}: ajústelo a lo que el paciente refiere hoy.
-            } @else {
-              Marque cada zona con dolor; sin zonas, queda registrado que no hay dolor.
+      <!-- A: assessment -->
+      <section class="block" aria-labelledby="soap-a">
+        <h3 id="soap-a"><span class="letter" aria-hidden="true">A</span> Análisis</h3>
+        <div class="grid">
+          @if (completed) {
+            <div class="choice">
+              <span class="choice-label" id="tolerance-label">Tolerancia a la sesión</span>
+              <mat-button-toggle-group
+                aria-labelledby="tolerance-label"
+                hideSingleSelectionIndicator
+                [disabled]="!editable"
+                [value]="tolerance()"
+                (change)="tolerance.set($event.value)"
+              >
+                @for (option of tolerances; track option) {
+                  <mat-button-toggle [value]="option">{{
+                    toleranceLabels[option]
+                  }}</mat-button-toggle>
+                }
+              </mat-button-toggle-group>
+            </div>
+          }
+          <mat-form-field appearance="fill" subscriptSizing="dynamic">
+            <mat-label>Respuesta (estado de evolución)</mat-label>
+            <mat-icon matPrefix aria-hidden="true">trending_up</mat-icon>
+            <mat-select formControlName="progressStatus">
+              @for (progress of progressStatuses; track progress) {
+                <mat-option [value]="progress">{{ progressLabels[progress] }}</mat-option>
+              }
+            </mat-select>
+            @if (form.controls.progressStatus.hasError('required')) {
+              <mat-error>Seleccione el estado de evolución.</mat-error>
             }
-          </p>
+          </mat-form-field>
+          <mat-form-field appearance="fill" subscriptSizing="dynamic" class="full">
+            <mat-label>Nota de la respuesta (uso interno)</mat-label>
+            <textarea
+              matInput
+              cdkTextareaAutosize
+              cdkAutosizeMinRows="2"
+              formControlName="clinicalObservations"
+              [attr.maxlength]="textMax"
+              placeholder="Respuesta al tratamiento, signos de alarma..."
+            ></textarea>
+            <mat-hint>No se muestra al paciente.</mat-hint>
+            @if (form.controls.clinicalObservations.hasError('required')) {
+              <mat-error>Ingrese las observaciones clínicas.</mat-error>
+            }
+          </mat-form-field>
+        </div>
+      </section>
+
+      <!-- P: plan -->
+      <section class="block" aria-labelledby="soap-p">
+        <h3 id="soap-p"><span class="letter" aria-hidden="true">P</span> Plan</h3>
+        @if (completed) {
           @if (catalog(); as catalog) {
-            <app-pain-map-editor [catalog]="catalog" [editable]="editable" [(zones)]="painZones" />
+            <h4>Intervenciones aplicadas</h4>
+            <app-session-interventions
+              [catalog]="catalog"
+              [editable]="editable"
+              [units]="equipmentUnits()"
+              [reservedUnits]="reservedUnits()"
+              [(interventions)]="interventions"
+            />
+            <h4>Ejercicios para casa</h4>
+            <app-session-exercises
+              [catalog]="catalog"
+              [editable]="editable"
+              [(rows)]="exerciseRows"
+            />
           } @else if (catalogError()) {
             <p class="pain-map-note" role="alert">
-              No se pudo cargar el catálogo de zonas.
+              No se pudo cargar el catálogo de intervenciones y ejercicios.
               <button mat-button type="button" (click)="loadCatalog()">Reintentar</button>
             </p>
           } @else {
-            <mat-progress-bar mode="indeterminate" aria-label="Cargando el mapa del dolor" />
+            <mat-progress-bar mode="indeterminate" aria-label="Cargando el catálogo" />
           }
         }
-        <h4>Mediciones clave (opcional)</h4>
-        @if (catalog(); as catalog) {
-          <app-session-measurements [catalog]="catalog" [editable]="editable" [(rows)]="measurementRows" />
-        }
+        <div class="grid notes">
+          <mat-form-field appearance="fill" subscriptSizing="dynamic">
+            <mat-label>{{
+              completed
+                ? 'Otras actividades (opcional con intervenciones)'
+                : 'Actividades realizadas'
+            }}</mat-label>
+            <textarea
+              matInput
+              cdkTextareaAutosize
+              cdkAutosizeMinRows="2"
+              formControlName="activitiesPerformed"
+              [attr.maxlength]="textMax"
+              placeholder="Lo que se hizo además de las intervenciones elegidas..."
+            ></textarea>
+          </mat-form-field>
+          <mat-form-field appearance="fill" subscriptSizing="dynamic">
+            <mat-label>Nota de los ejercicios e indicaciones para el paciente (opcional)</mat-label>
+            <textarea
+              matInput
+              cdkTextareaAutosize
+              cdkAutosizeMinRows="2"
+              formControlName="patientInstructions"
+              [attr.maxlength]="textMax"
+              placeholder="Pautas de autocuidado y recomendaciones posteriores a la sesión..."
+            ></textarea>
+            <mat-hint>El paciente la ve en su portal.</mat-hint>
+          </mat-form-field>
+        </div>
       </section>
-    }
-
-    <!-- A: assessment -->
-    <section class="block" aria-labelledby="soap-a">
-      <h3 id="soap-a"><span class="letter" aria-hidden="true">A</span> Análisis</h3>
-      <div class="grid">
-        @if (completed) {
-          <div class="choice">
-            <span class="choice-label" id="tolerance-label">Tolerancia a la sesión</span>
-            <mat-button-toggle-group
-              aria-labelledby="tolerance-label"
-              hideSingleSelectionIndicator
-              [disabled]="!editable"
-              [value]="tolerance()"
-              (change)="tolerance.set($event.value)"
-            >
-              @for (option of tolerances; track option) {
-                <mat-button-toggle [value]="option">{{ toleranceLabels[option] }}</mat-button-toggle>
-              }
-            </mat-button-toggle-group>
-          </div>
-        }
-        <mat-form-field appearance="fill" subscriptSizing="dynamic">
-          <mat-label>Respuesta (estado de evolución)</mat-label>
-          <mat-icon matPrefix aria-hidden="true">trending_up</mat-icon>
-          <mat-select formControlName="progressStatus">
-            @for (progress of progressStatuses; track progress) {
-              <mat-option [value]="progress">{{ progressLabels[progress] }}</mat-option>
-            }
-          </mat-select>
-          @if (form.controls.progressStatus.hasError('required')) {
-            <mat-error>Seleccione el estado de evolución.</mat-error>
-          }
-        </mat-form-field>
-        <mat-form-field appearance="fill" subscriptSizing="dynamic" class="full">
-          <mat-label>Nota de la respuesta (uso interno)</mat-label>
-          <textarea
-            matInput
-            cdkTextareaAutosize
-            cdkAutosizeMinRows="2"
-            formControlName="clinicalObservations"
-            [attr.maxlength]="textMax"
-            placeholder="Respuesta al tratamiento, signos de alarma..."
-          ></textarea>
-          <mat-hint>No se muestra al paciente.</mat-hint>
-          @if (form.controls.clinicalObservations.hasError('required')) {
-            <mat-error>Ingrese las observaciones clínicas.</mat-error>
-          }
-        </mat-form-field>
-      </div>
-    </section>
-
-    <!-- P: plan -->
-    <section class="block" aria-labelledby="soap-p">
-      <h3 id="soap-p"><span class="letter" aria-hidden="true">P</span> Plan</h3>
-      @if (completed) {
-        @if (catalog(); as catalog) {
-          <h4>Intervenciones aplicadas</h4>
-          <app-session-interventions
-            [catalog]="catalog"
-            [editable]="editable"
-            [units]="equipmentUnits()"
-            [reservedUnits]="reservedUnits()"
-            [(interventions)]="interventions"
-          />
-          <h4>Ejercicios para casa</h4>
-          <app-session-exercises [catalog]="catalog" [editable]="editable" [(rows)]="exerciseRows" />
-        } @else if (catalogError()) {
-          <p class="pain-map-note" role="alert">
-            No se pudo cargar el catálogo de intervenciones y ejercicios.
-            <button mat-button type="button" (click)="loadCatalog()">Reintentar</button>
-          </p>
-        } @else {
-          <mat-progress-bar mode="indeterminate" aria-label="Cargando el catálogo" />
-        }
-      }
-      <div class="grid notes">
-        <mat-form-field appearance="fill" subscriptSizing="dynamic" class="full">
-          <mat-label>{{
-            completed ? 'Otras actividades (opcional con intervenciones)' : 'Actividades realizadas'
-          }}</mat-label>
-          <textarea
-            matInput
-            cdkTextareaAutosize
-            cdkAutosizeMinRows="2"
-            formControlName="activitiesPerformed"
-            [attr.maxlength]="textMax"
-            placeholder="Lo que se hizo además de las intervenciones elegidas..."
-          ></textarea>
-        </mat-form-field>
-        <mat-form-field appearance="fill" subscriptSizing="dynamic" class="full">
-          <mat-label>Nota de los ejercicios e indicaciones para el paciente (opcional)</mat-label>
-          <textarea
-            matInput
-            cdkTextareaAutosize
-            cdkAutosizeMinRows="2"
-            formControlName="patientInstructions"
-            [attr.maxlength]="textMax"
-            placeholder="Pautas de autocuidado y recomendaciones posteriores a la sesión..."
-          ></textarea>
-          <mat-hint>El paciente la ve en su portal.</mat-hint>
-        </mat-form-field>
-      </div>
-    </section>
+    </div>
 
     @if (errorMessage(); as message) {
       <div class="error" role="alert">
