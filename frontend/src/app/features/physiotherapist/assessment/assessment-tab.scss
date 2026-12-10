@@ -34,6 +34,19 @@
   }
 }
 
+// A column of blocks inside a "columns" tab: each column stacks its own blocks, without aligning their rows
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--re-space-4);
+  min-width: 0;
+}
+
+// Selects with long labels ("Exigencia física del trabajo") never narrower than their label
+.grid.habits {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+
 .block {
   min-width: 0;
   padding: var(--re-space-4);
@@ -70,9 +83,10 @@
   width: 100%;
 }
 
+// Two fields side by side when each one fits its label ("Tiempo de evolución"), one under the other otherwise
 .pair {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: var(--re-space-2);
 }
 
@@ -156,6 +170,7 @@
   mat-form-field {
     flex: 1 1 240px;
     min-width: 0;
+    max-width: var(--re-field-max-width);
   }
 }
 

@@ -1,5 +1,5 @@
 import { TextFieldModule } from '@angular/cdk/text-field';
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -12,6 +12,7 @@ import {
 } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import { MatExpansionModule } from '@angular/material/expansion';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -24,7 +25,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin, map, Observable, of } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth-service';
 import { problemDetailMessage } from '../../../core/http/problem-detail';
-import { PainZone } from '../../../shared/body-chart/body-zones';
+import { PainZone, zoneLabelWithView } from '../../../shared/body-chart/body-zones';
 import { EquipmentApi, EquipmentUnitSummary } from '../../../shared/equipment/equipment-api';
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { PageHeader } from '../../../shared/ui/page-header';
@@ -52,8 +53,10 @@ import {
 import {
   ExerciseRow,
   exercisesOf,
+  exercisesSummary,
   measurementProblem,
   MeasurementRow,
+  measurementsSummary,
   SessionExercises,
   SessionInterventions,
   SessionMeasurements,
@@ -117,12 +120,14 @@ function notBlank(control: AbstractControl<string>): ValidationErrors | null {
 @Component({
   selector: 'app-therapy-session-form',
   imports: [
+    NgTemplateOutlet,
     DatePipe,
     ReactiveFormsModule,
     RouterLink,
     TextFieldModule,
     MatButtonModule,
     MatButtonToggleModule,
+    MatExpansionModule,
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
@@ -221,6 +226,24 @@ export class TherapySessionForm {
   protected readonly painZones = signal<PainZone[]>([]);
   /** D63: the map the session started from ("Sesión N" or "Evaluación inicial"), or null. */
   protected readonly painMapSource = signal<string | null>(null);
+  /** TEC-18: the editor of the map, open or folded; by default open only while the map has no zones. */
+  protected readonly painMapOpen = signal<boolean | null>(null);
+  protected readonly painMapExpanded = computed(
+    () => this.painMapOpen() ?? this.painZones().length === 0,
+  );
+  protected readonly painMapCount = computed(() => {
+    const count = this.painZones().length;
+    return count === 0
+      ? 'Sin zonas con dolor'
+      : count + (count === 1 ? ' zona con dolor' : ' zonas con dolor');
+  });
+  /** The zones of the folded map, the most intense first: "Columna lumbar (espalda) · EVA 3". */
+  protected readonly painMapSummary = computed(() =>
+    [...this.painZones()]
+      .sort((a, b) => b.intensity - a.intensity)
+      .map((zone) => `${zoneLabelWithView(zone.zone)} · EVA ${zone.intensity}`)
+      .join(', '),
+  );
   protected readonly catalog = signal<ClinicalCatalog | null>(null);
   protected readonly catalogError = signal(false);
   /** MEJ-10: the SOAP details of a completed session. */
@@ -229,6 +252,14 @@ export class TherapySessionForm {
   protected readonly measurementRows = signal<MeasurementRow[]>([]);
   protected readonly interventions = signal<AppliedIntervention[]>([]);
   protected readonly exerciseRows = signal<ExerciseRow[]>([]);
+  /**
+   * TEC-18: the lists a corrected session already has go in a panel that starts folded, with their summary; the
+   * lists of a new session stay as they are.
+   */
+  protected readonly measurementsFoldable = signal(false);
+  protected readonly exercisesFoldable = signal(false);
+  protected readonly measurementsOpen = signal(false);
+  protected readonly exercisesOpen = signal(false);
   /** MEJ-12: the units of equipment, and by type the unit reserved for the appointment the session comes from. */
   protected readonly equipmentUnits = signal<EquipmentUnitSummary[]>([]);
   protected readonly reservedUnits = signal<Partial<Record<string, number>>>({});
@@ -422,6 +453,22 @@ export class TherapySessionForm {
     }
   }
 
+  /** "Sin mediciones", "1 medición", "2 mediciones". */
+  protected countLabel(count: number, one: string, many: string): string {
+    if (count === 0) {
+      return `Sin ${many}`;
+    }
+    return `${count} ${count === 1 ? one : many}`;
+  }
+
+  protected measurementsText(catalog: ClinicalCatalog): string {
+    return measurementsSummary(this.measurementRows(), catalog);
+  }
+
+  protected exercisesText(catalog: ClinicalCatalog): string {
+    return exercisesSummary(this.exerciseRows(), catalog);
+  }
+
   /** The SOAP details of the session being corrected. */
   private applySoap(session: TherapySession): void {
     const soap = session.soap;
@@ -440,6 +487,8 @@ export class TherapySessionForm {
         equipmentUnitId: i.equipmentUnitId ?? null,
       })),
     );
+    this.measurementsFoldable.set(soap.measurements.length > 0);
+    this.exercisesFoldable.set(soap.homeExercises.length > 0);
     this.exerciseRows.set(
       soap.homeExercises.map((e) => ({
         exercise: e.code,

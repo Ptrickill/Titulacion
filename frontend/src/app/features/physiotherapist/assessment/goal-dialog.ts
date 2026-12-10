@@ -1,6 +1,11 @@
 import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormControl, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  FormControl,
+  NonNullableFormBuilder,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import {
@@ -42,7 +47,11 @@ export interface GoalDialogData {
     <h2 mat-dialog-title>{{ data.goal ? 'Editar objetivo' : 'Agregar objetivo' }}</h2>
     <mat-dialog-content>
       <form class="form" [formGroup]="form" novalidate>
-        <mat-button-toggle-group formControlName="term" aria-label="Plazo" hideSingleSelectionIndicator>
+        <mat-button-toggle-group
+          formControlName="term"
+          aria-label="Plazo"
+          hideSingleSelectionIndicator
+        >
           @for (term of data.catalog.goalTerms; track term.code) {
             <mat-button-toggle [value]="term.code">{{ term.label }}</mat-button-toggle>
           }
@@ -99,7 +108,9 @@ export interface GoalDialogData {
         <div class="pair">
           @if (metric() !== 'OTHER') {
             <mat-form-field appearance="fill" subscriptSizing="dynamic">
-              <mat-label>{{ metric() === 'PAIN_SCORE' ? 'EVA meta (0 a 10)' : 'Valor meta' }}</mat-label>
+              <mat-label>{{
+                metric() === 'PAIN_SCORE' ? 'EVA meta (0 a 10)' : 'Valor meta'
+              }}</mat-label>
               <input matInput type="number" formControlName="targetValue" step="0.5" />
             </mat-form-field>
           }
@@ -135,7 +146,7 @@ export interface GoalDialogData {
     }
     .pair {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
       gap: var(--re-space-3);
     }
     mat-button-toggle-group {

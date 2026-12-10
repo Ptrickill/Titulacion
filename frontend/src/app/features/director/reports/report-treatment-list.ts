@@ -42,7 +42,7 @@ export class ReportTreatmentList {
   protected readonly statusLabels = TREATMENT_STATUS_LABELS;
   protected readonly statusTones = TREATMENT_STATUS_TONES;
   protected readonly columns: DataTableColumn<ReportTreatment>[] = [
-    { key: 'patientName', header: 'Paciente y diagnóstico' },
-    { key: 'status', header: 'Estado', align: 'end' },
+    { key: 'patientName', header: 'Paciente y diagnóstico', width: 'fill' },
+    { key: 'status', header: 'Estado', align: 'end', width: 'fit', numeric: true },
   ];
 }

@@ -77,6 +77,7 @@ html {
     // Compact rows of app-data-table and a closer page header
     --re-table-head-y: 8px;
     --re-table-cell-y: 8px;
+    --re-table-cell-x: 16px;
     --re-page-header-gap: 16px;
 
     @include mat.theme(
@@ -106,6 +107,65 @@ body {
 
 .re-mono {
   font-family: var(--re-font-mono);
+}
+
+// TEC-18: a select whose options are long (a session status with its explanation, an exercise) shows the chosen
+// value in two lines instead of cutting it with an ellipsis
+.re-wrap-select {
+  .mat-mdc-select-value,
+  .mat-mdc-select-value-text,
+  .mat-mdc-select-min-line {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+// The stepper of "Registrar usuario" (PersonFormDialog); on a phone only the label of the current step fits, and it
+// wraps instead of being cut (TEC-18)
+.re-person-stepper {
+  background: transparent;
+
+  .mat-horizontal-stepper-header-container {
+    margin-bottom: 8px;
+  }
+
+  .mat-horizontal-content-container {
+    padding: 0 0 8px;
+  }
+
+  @media (max-width: 719.98px) {
+    .mat-step-header:not([aria-selected='true']) .mat-step-label {
+      display: none;
+    }
+
+    .mat-step-header[aria-selected='true'] :is(.mat-step-label, .mat-step-text-label) {
+      overflow: visible;
+      white-space: normal;
+      text-overflow: clip;
+      text-align: center;
+    }
+  }
+}
+
+// TEC-18: on a phone a chip longer than the screen ("d410 Cambiar las posturas corporales básicas") wraps instead of
+// being cut
+@include bp.below(medium) {
+  .mat-mdc-standard-chip {
+    max-width: 100%;
+    height: auto !important;
+    min-height: 32px;
+
+    .mdc-evolution-chip__cell,
+    .mdc-evolution-chip__action {
+      min-width: 0;
+    }
+
+    .mdc-evolution-chip__text-label {
+      white-space: normal;
+      text-overflow: clip;
+      overflow-wrap: anywhere;
+    }
+  }
 }
 
 .re-visually-hidden {

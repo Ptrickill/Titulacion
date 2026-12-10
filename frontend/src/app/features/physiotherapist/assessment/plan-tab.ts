@@ -83,7 +83,7 @@ import { openGoalDialog } from './goal-dialog';
       width: 180px;
     }
     .goal-text {
-      flex: 1 1 260px;
+      flex: 1 1 200px;
       min-width: 0;
       overflow-wrap: anywhere;
     }
@@ -97,6 +97,31 @@ import { openGoalDialog } from './goal-dialog';
     }
     .diagnosis .full {
       grid-column: 1 / -1;
+      max-width: var(--re-field-max-width);
+    }
+    // TEC-18: from the large window class, the plan (with its save button) and the SMART goals share a row
+    @media (min-width: 1200px) {
+      :host {
+        display: grid;
+        grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+        gap: var(--re-space-4);
+        align-items: start;
+      }
+      .tab-form {
+        display: contents;
+      }
+      .tab-form > * {
+        grid-column: 1 / -1;
+      }
+      .tab-form > .plan,
+      .tab-form > .error,
+      .tab-form > .actions {
+        grid-column: 1;
+      }
+      .goals {
+        grid-column: 2;
+        grid-row: 2 / span 3;
+      }
     }
   `,
 })

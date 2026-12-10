@@ -19,7 +19,11 @@ describe('TherapySessionForm', () => {
 
   const form = () => component['form'];
   const readonlyValues = () =>
-    Array.from(element.querySelectorAll<HTMLInputElement>('input[readonly]')).map((i) => i.value);
+    Array.from(
+      element.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+        'input[readonly], textarea[readonly]',
+      ),
+    ).map((field) => field.value);
   const errors = () =>
     Array.from(element.querySelectorAll('mat-error')).map((error) => error.textContent?.trim());
   const submitButton = () =>
@@ -43,7 +47,9 @@ describe('TherapySessionForm', () => {
     backend.expectOne('/api/clinical-catalogs').flush(fakeCatalog());
     backend.expectOne('/api/physio/equipment-units').flush([fakeUnitSummary()]);
     // MEJ-12: the units reserved for the appointment the session comes from
-    for (const reserved of backend.match((r) => /\/api\/physio\/appointments\/\d+\/equipment-reservations/.test(r.url))) {
+    for (const reserved of backend.match((r) =>
+      /\/api\/physio\/appointments\/\d+\/equipment-reservations/.test(r.url),
+    )) {
       reserved.flush([fakeReservation({ appointmentId: 501 })]);
     }
     backend.expectOne('/api/patients/15').flush(fakePatient(15));
@@ -139,7 +145,9 @@ describe('TherapySessionForm', () => {
     expect(headings).toEqual(['S Subjetivo', 'O Objetivo', 'A Análisis', 'P Plan']);
     expect(element.textContent).toContain('Comparado con la sesión anterior');
     expect(element.textContent).toContain('Tolerancia a la sesión');
-    expect(element.querySelectorAll('mat-chip-option').length).toBe(fakeCatalog().interventions.length);
+    expect(element.querySelectorAll('mat-chip-option').length).toBe(
+      fakeCatalog().interventions.length,
+    );
 
     // A session that did not take place has no SOAP details: only S, A and P with its notes
     form().controls.status.setValue('NO_SHOW');
@@ -198,9 +206,13 @@ describe('TherapySessionForm', () => {
     fill();
     component['comparison'].set('BETTER');
     component['tolerance'].set('FAIR');
-    component['measurementRows'].set([{ kind: 'ROM', code: 'KNEE_FLEXION', side: 'LEFT', value: 110 }]);
+    component['measurementRows'].set([
+      { kind: 'ROM', code: 'KNEE_FLEXION', side: 'LEFT', value: 110 },
+    ]);
     component['interventions'].set([{ intervention: 'TENS', durationMinutes: 10 }]);
-    component['exerciseRows'].set([{ exercise: 'QUADRICEPS_SET', sets: 3, repetitions: 10, timesPerDay: 2 }]);
+    component['exerciseRows'].set([
+      { exercise: 'QUADRICEPS_SET', sets: 3, repetitions: 10, timesPerDay: 2 },
+    ]);
     await settle();
     expect(element.querySelectorAll('app-session-measurements .row').length).toBe(1);
     expect(element.querySelectorAll('app-session-exercises .row').length).toBe(1);
@@ -232,7 +244,9 @@ describe('TherapySessionForm', () => {
     );
 
     component['measurementRows'].set([]);
-    component['exerciseRows'].set([{ exercise: 'QUADRICEPS_SET', sets: 11, repetitions: 10, timesPerDay: 2 }]);
+    component['exerciseRows'].set([
+      { exercise: 'QUADRICEPS_SET', sets: 11, repetitions: 10, timesPerDay: 2 },
+    ]);
     await submit();
     expect(element.textContent).toContain('Las series van de 1 a 10.');
   });
@@ -253,7 +267,13 @@ describe('TherapySessionForm', () => {
       patientId: 15,
       active: true,
       points: [
-        { label: 'Evaluación inicial', date: '2026-10-01', sessionId: null, sequenceNumber: null, zones: [] },
+        {
+          label: 'Evaluación inicial',
+          date: '2026-10-01',
+          sessionId: null,
+          sequenceNumber: null,
+          zones: [],
+        },
         {
           label: 'Sesión 2',
           date: '2026-10-20',
@@ -266,9 +286,9 @@ describe('TherapySessionForm', () => {
     await settle();
     expect(element.textContent).toContain('Copiado del mapa de Sesión 2');
 
-    element.querySelector<SVGPolygonElement>('polygon[data-zone="KNEE_FRONT_LEFT"]')!.dispatchEvent(
-      new MouseEvent('click'),
-    );
+    element
+      .querySelector<SVGPolygonElement>('polygon[data-zone="KNEE_FRONT_LEFT"]')!
+      .dispatchEvent(new MouseEvent('click'));
     await settle();
     await submit();
 
@@ -318,6 +338,28 @@ describe('TherapySessionForm', () => {
     expect(component['exerciseRows']()).toEqual([
       { exercise: 'QUADRICEPS_SET', sets: 3, repetitions: 10, timesPerDay: 2 },
     ]);
+  });
+
+  it('folds the pain map, the measurements and the home exercises of a correction with their summary', async () => {
+    await openEdit(7, { painMap: [fakePainZone({ intensity: 7 })], soap: fakeSoap() });
+
+    const panels = Array.from(element.querySelectorAll('mat-expansion-panel.fold-panel'));
+    expect(
+      panels.map((panel) => panel.querySelector('mat-panel-title')?.textContent?.trim()),
+    ).toEqual(['1 zona con dolor', '1 medición', '1 ejercicio']);
+    expect(panels[1].querySelector('mat-panel-description')?.textContent).toContain(
+      'izquierdo 110°',
+    );
+    expect(panels[2].querySelector('mat-panel-description')?.textContent).toContain(
+      'Contracción isométrica de cuádriceps 3 × 10, 2 al día',
+    );
+    expect(panels.every((panel) => !panel.classList.contains('mat-expanded'))).toBe(true);
+  });
+
+  it('keeps the lists of a new session open, without panels', async () => {
+    await openNew();
+
+    expect(element.querySelector('mat-expansion-panel.fold-panel')).toBeNull();
   });
 
   it('does not accept a date after today', async () => {
@@ -383,7 +425,11 @@ describe('TherapySessionForm', () => {
 
     const request = backend.expectOne('/api/treatments/30/therapy-sessions');
     expect(request.request.body).toEqual(
-      expect.objectContaining({ appointmentId: 501, sessionDate: '2026-11-03', sessionTime: '08:00' }),
+      expect.objectContaining({
+        appointmentId: 501,
+        sessionDate: '2026-11-03',
+        sessionTime: '08:00',
+      }),
     );
     request.flush(fakeSession(95, { appointmentId: 501 }));
     await settle();

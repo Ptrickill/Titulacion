@@ -76,6 +76,33 @@ function numberOf(value: string): number | null {
   return value.trim() === '' || Number.isNaN(Number(value)) ? null : Number(value);
 }
 
+/** TEC-18: the folded list of measurements, "Flexión izquierdo 110°, Extensores de tronco 4/5". */
+export function measurementsSummary(rows: MeasurementRow[], catalog: ClinicalCatalog): string {
+  return rows
+    .filter((row) => row.code)
+    .map((row) => {
+      const label =
+        optionsOf(row.kind, catalog).find((option) => option.code === row.code)?.label ?? row.code;
+      const side = row.side === 'NONE' ? '' : ` ${MEASUREMENT_SIDE_LABELS[row.side].toLowerCase()}`;
+      const value = row.value === null ? '' : ` ${row.value}${row.kind === 'ROM' ? '°' : '/5'}`;
+      return `${label}${side}${value}`;
+    })
+    .join(', ');
+}
+
+/** TEC-18: the folded list of home exercises, "Basculación pélvica acostado 3 × 10, 2 al día". */
+export function exercisesSummary(rows: ExerciseRow[], catalog: ClinicalCatalog): string {
+  return rows
+    .filter((row) => row.exercise)
+    .map((row) => {
+      const label =
+        catalog.homeExercises.find((exercise) => exercise.code === row.exercise)?.label ??
+        row.exercise;
+      return `${label} ${row.sets ?? '–'} × ${row.repetitions ?? '–'}, ${row.timesPerDay ?? '–'} al día`;
+    })
+    .join(', ');
+}
+
 /** Options grouped by the body region, in the order of the catalog of regions. */
 function grouped<T extends { region?: string; group?: string }>(
   options: T[],
@@ -99,17 +126,25 @@ function grouped<T extends { region?: string; group?: string }>(
   template: `
     @for (row of rows(); track $index; let index = $index) {
       <div class="row" role="group" [attr.aria-label]="'Medición ' + (index + 1)">
-        <mat-form-field appearance="fill" subscriptSizing="dynamic" class="kind">
+        <mat-form-field appearance="fill" subscriptSizing="dynamic" class="kind re-wrap-select">
           <mat-label>Tipo</mat-label>
-          <mat-select [value]="row.kind" [disabled]="!editable()" (valueChange)="setKind(index, $event)">
+          <mat-select
+            [value]="row.kind"
+            [disabled]="!editable()"
+            (valueChange)="setKind(index, $event)"
+          >
             @for (kind of kinds; track kind) {
               <mat-option [value]="kind">{{ kindLabels[kind] }}</mat-option>
             }
           </mat-select>
         </mat-form-field>
-        <mat-form-field appearance="fill" subscriptSizing="dynamic" class="code">
+        <mat-form-field appearance="fill" subscriptSizing="dynamic" class="code re-wrap-select">
           <mat-label>{{ row.kind === 'ROM' ? 'Movimiento' : 'Grupo muscular' }}</mat-label>
-          <mat-select [value]="row.code" [disabled]="!editable()" (valueChange)="setCode(index, $event)">
+          <mat-select
+            [value]="row.code"
+            [disabled]="!editable()"
+            (valueChange)="setCode(index, $event)"
+          >
             @for (group of groupsOf(row.kind); track group.label) {
               <mat-optgroup [label]="group.label">
                 @for (option of group.options; track option.code) {
@@ -192,7 +227,9 @@ export class SessionMeasurements {
   }
 
   protected sided(row: MeasurementRow): boolean {
-    return optionsOf(row.kind, this.catalog()).find((option) => option.code === row.code)?.sided ?? false;
+    return (
+      optionsOf(row.kind, this.catalog()).find((option) => option.code === row.code)?.sided ?? false
+    );
   }
 
   protected add(): void {
@@ -210,12 +247,15 @@ export class SessionMeasurements {
   /** A movement or a muscle group with a side starts on the left one; without a side, none. */
   protected setCode(index: number, code: string): void {
     const row = this.rows()[index];
-    const sided = optionsOf(row.kind, this.catalog()).find((option) => option.code === code)?.sided ?? false;
+    const sided =
+      optionsOf(row.kind, this.catalog()).find((option) => option.code === code)?.sided ?? false;
     this.update(index, { code, side: sided ? (row.side === 'NONE' ? 'LEFT' : row.side) : 'NONE' });
   }
 
   protected update(index: number, change: Partial<MeasurementRow>): void {
-    this.rows.update((rows) => rows.map((row, position) => (position === index ? { ...row, ...change } : row)));
+    this.rows.update((rows) =>
+      rows.map((row, position) => (position === index ? { ...row, ...change } : row)),
+    );
   }
 }
 
@@ -245,7 +285,8 @@ export class SessionMeasurements {
     </mat-chip-listbox>
     @if (invasiveChosen()) {
       <p class="hint">
-        La punción seca necesita el consentimiento del procedimiento registrado en el plan de la valoración.
+        La punción seca necesita el consentimiento del procedimiento registrado en el plan de la
+        valoración.
       </p>
     }
     @if (interventions().length > 0) {
@@ -299,10 +340,13 @@ export class SessionInterventions {
   /** MEJ-12: by type, the unit reserved for the appointment: an intervention of that type starts with it. */
   readonly reservedUnits = input<Partial<Record<string, number>>>({});
 
-  protected readonly selectedCodes = computed(() => this.interventions().map((item) => item.intervention));
+  protected readonly selectedCodes = computed(() =>
+    this.interventions().map((item) => item.intervention),
+  );
   protected readonly invasiveChosen = computed(() =>
     this.interventions().some(
-      (item) => this.catalog().interventions.find((option) => option.code === item.intervention)?.invasive,
+      (item) =>
+        this.catalog().interventions.find((option) => option.code === item.intervention)?.invasive,
     ),
   );
 
@@ -327,7 +371,9 @@ export class SessionInterventions {
         .interventions.filter((option) => codes.includes(option.code))
         .map((option) => {
           const chosen = current.get(option.code);
-          const reserved = option.equipmentType ? this.reservedUnits()[option.equipmentType] : undefined;
+          const reserved = option.equipmentType
+            ? this.reservedUnits()[option.equipmentType]
+            : undefined;
           return {
             intervention: option.code,
             durationMinutes: chosen?.durationMinutes ?? 10,
@@ -339,7 +385,9 @@ export class SessionInterventions {
 
   protected setUnit(index: number, unitId: number | null): void {
     this.interventions.update((items) =>
-      items.map((item, position) => (position === index ? { ...item, equipmentUnitId: unitId } : item)),
+      items.map((item, position) =>
+        position === index ? { ...item, equipmentUnitId: unitId } : item,
+      ),
     );
   }
 
@@ -363,7 +411,7 @@ export class SessionInterventions {
   template: `
     @for (row of rows(); track $index; let index = $index) {
       <div class="row" role="group" [attr.aria-label]="'Ejercicio ' + (index + 1)">
-        <mat-form-field appearance="fill" subscriptSizing="dynamic" class="code">
+        <mat-form-field appearance="fill" subscriptSizing="dynamic" class="code re-wrap-select">
           <mat-label>Ejercicio</mat-label>
           <mat-select
             [value]="row.exercise"
@@ -454,7 +502,10 @@ export class SessionExercises {
 
   /** A new exercise starts with a common dose: 3 series of 10 repetitions, twice a day. */
   protected add(): void {
-    this.rows.update((rows) => [...rows, { exercise: '', sets: 3, repetitions: 10, timesPerDay: 2 }]);
+    this.rows.update((rows) => [
+      ...rows,
+      { exercise: '', sets: 3, repetitions: 10, timesPerDay: 2 },
+    ]);
   }
 
   protected remove(index: number): void {
@@ -462,7 +513,9 @@ export class SessionExercises {
   }
 
   protected update(index: number, change: Partial<ExerciseRow>): void {
-    this.rows.update((rows) => rows.map((row, position) => (position === index ? { ...row, ...change } : row)));
+    this.rows.update((rows) =>
+      rows.map((row, position) => (position === index ? { ...row, ...change } : row)),
+    );
   }
 }
 

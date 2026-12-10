@@ -132,11 +132,13 @@
 .header {
   position: sticky;
   top: 0;
-  z-index: 2;
+  // TEC-18: above the sticky headers of the page (z-index 1 or 2), which stop right under it
+  z-index: 3;
   display: flex;
   align-items: center;
   gap: 16px;
-  min-height: 72px;
+  box-sizing: border-box;
+  min-height: var(--re-header-height);
   padding: 0 24px;
   background: var(--re-card);
   border-bottom: 1px solid var(--re-gray-200);
@@ -293,7 +295,7 @@
 }
 
 .page.layout-board {
-  max-width: var(--re-layout-board);
+  max-width: calc(var(--re-layout-board) + 2 * var(--re-page-gutter));
 }
 
 @include bp.below(expanded) {

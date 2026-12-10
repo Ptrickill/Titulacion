@@ -52,19 +52,29 @@
         />
         <app-therapist-instruction-card [instruction]="d.instruction" />
       </div>
-
-      @if (d.painMaps.length > 0) {
-        <app-portal-pain-map-card class="pain-map" [maps]="d.painMaps" />
-      }
-
-      <app-portal-session-list class="sessions" [sessions]="d.sessions" />
     }
   }
 }
 
-@if (!unlinked() && !loading()) {
-  <app-upcoming-appointments-card class="appointments" />
-  <app-portal-consents-card class="consents" />
+<!-- TEC-18: the pain map in the main column, the appointments and the consents beside it, and the sessions,
+     a wide table, across the whole width below them -->
+@let current = !unlinked() && (treatments()?.length ?? 0) > 0 ? detail() : null;
+<div class="lower">
+  @if (current && current.painMaps.length > 0) {
+    <div class="main">
+      <app-portal-pain-map-card [maps]="current.painMaps" />
+    </div>
+  }
+  @if (!unlinked() && !loading()) {
+    <aside class="side" aria-label="Citas y consentimientos">
+      <app-upcoming-appointments-card />
+      <app-portal-consents-card />
+    </aside>
+  }
+</div>
+
+@if (current) {
+  <app-portal-session-list class="sessions" [sessions]="current.sessions" />
 }
 
 @if (loadError(); as message) {

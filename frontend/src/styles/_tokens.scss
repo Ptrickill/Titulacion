@@ -110,14 +110,19 @@ $spacing: (
   --re-font-mono: ui-monospace, 'Cascadia Mono', Consolas, 'Liberation Mono', monospace;
   --re-sidebar-width: 248px;
   // TEC-18: maximum width of the content column by page layout (data: { layout } of the route,
-  // docs/frontend/estandar-de-diseno.md). Board pages use all the available width
-  --re-layout-form: 1100px;
-  --re-layout-data: 1440px;
-  --re-layout-board: none;
-  // Readable maximum of a free-text field inside a wide board form ("Registrar sesión", "Valoración")
-  --re-field-max-width: 760px;
+  // docs/frontend/estandar-de-diseno.md). Centered: on a wide screen the rest stays as margin
+  --re-layout-form: 960px;
+  --re-layout-data: 1280px;
+  --re-layout-board: 1440px;
+  // Readable widths of a field: free text (about 70 characters per line), medium (names, emails, selects
+  // with long options) and short (national ID, dates, times, phone, short selects)
+  --re-field-max-width: 680px;
+  --re-field-medium: 360px;
+  --re-field-short: 200px;
   // Horizontal padding of the content area
   --re-page-gutter: 24px;
+  // Height of the sticky header of AppShell: sticky table headers stop below it
+  --re-header-height: 72px;
 
   // Backwards-compatible aliases used since TEC-01
   --re-radius: var(--re-radius-lg);

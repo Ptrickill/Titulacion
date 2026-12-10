@@ -55,28 +55,44 @@ mat-dialog-content {
   padding-top: 8px !important;
 }
 
-mat-stepper {
-  background: transparent;
-
-  ::ng-deep .mat-horizontal-stepper-header-container {
-    margin-bottom: 8px;
-  }
-
-  ::ng-deep .mat-horizontal-content-container {
-    padding: 0 0 8px;
-  }
-}
-
-// Two columns, like the sections of the prototype; one on narrow screens
+// TEC-18: a 12-column grid. Names, email and the optional data take half the row; the short fields (national
+// ID, record number, admission date, occupation and education level) a third, and the sex and the phone a quarter
+// (next to the birth date and the age); one column
+// on narrow screens
 .step-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 4px 16px;
   padding-top: 8px;
-}
 
-.full {
-  grid-column: 1 / -1;
+  > * {
+    grid-column: span 6;
+  }
+
+  > .short {
+    grid-column: span 4;
+  }
+
+  > .birth-age {
+    grid-column: span 6;
+  }
+
+  > .sex {
+    grid-column: span 3;
+  }
+
+  // The phone starts the next row, next to the email (its value and its icon need four columns)
+  > .phone {
+    grid-column: 1 / span 4;
+  }
+
+  > .email {
+    grid-column: span 8;
+  }
+
+  > .full {
+    grid-column: 1 / -1;
+  }
 }
 
 mat-form-field {
@@ -84,15 +100,19 @@ mat-form-field {
   width: 100%;
 }
 
-.block-title {
-  margin: 16px 0 8px;
-  padding-bottom: 6px;
+.block-title,
+.summary h3 {
   color: var(--re-text-teal);
-  border-bottom: 1px solid var(--re-teal-100);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+.block-title {
+  margin: 16px 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--re-teal-100);
 }
 
 .record-number {
@@ -103,7 +123,7 @@ mat-form-field {
 // Birth date and calculated age side by side, as in the prototype
 .birth-age {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 112px;
   gap: 8px;
   align-self: start;
 }
@@ -208,49 +228,6 @@ mat-form-field {
   border: 1px solid var(--re-danger-border);
 }
 
-// Review step: one card per section with its "Editar"
-.summary {
-  margin-top: 12px;
-  padding: 12px 16px;
-  border: 1px solid var(--re-gray-200);
-  border-radius: var(--re-radius-md);
-
-  header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  h3 {
-    margin: 0;
-    color: var(--re-text-teal);
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-
-  dl {
-    display: grid;
-    grid-template-columns: minmax(140px, max-content) minmax(0, 1fr);
-    gap: 6px 16px;
-    margin: 8px 0 0;
-    font-size: 13.5px;
-  }
-
-  dt {
-    color: var(--re-text-muted);
-  }
-
-  dd {
-    margin: 0;
-    color: var(--re-navy);
-    font-weight: 600;
-    overflow-wrap: anywhere;
-  }
-}
-
 .actions {
   display: flex;
   gap: 8px;
@@ -265,41 +242,40 @@ mat-form-field {
 @media (max-width: 719.98px) {
   .step-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
 
-  .summary dl {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-
-    dd {
-      margin-bottom: 6px;
+    > *,
+    > .short,
+    > .birth-age,
+    > .sex,
+    > .phone,
+    > .email {
+      grid-column: 1 / -1;
     }
   }
 
-  // Only the label of the current step fits on a phone
-  mat-stepper ::ng-deep .mat-step-header:not([aria-selected='true']) .mat-step-label {
-    display: none;
+  .birth-age {
+    grid-template-columns: minmax(0, 1fr) 80px;
+  }
+
+  // Compact class: the age goes under the field, so the label "Fecha de nacimiento" never gets cut
+  @media (max-width: 599.98px) {
+    .birth-age {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+
+    .age {
+      flex-direction: row;
+      align-items: baseline;
+      justify-content: flex-start;
+      gap: 8px;
+      height: auto;
+      margin-top: 4px;
+      padding: 6px 12px;
+    }
   }
 
   .actions {
     padding: 12px 16px !important;
   }
-}
-
-// MEJ-06: the consents of a new patient (review step)
-.consent-note {
-  margin: 0 0 8px;
-  color: var(--re-text-muted);
-  font-size: 13px;
-}
-
-.consent-error {
-  margin: 0;
-  color: var(--re-danger);
-  font-size: 13px;
-}
-
-.consent-check {
-  display: block;
-  margin: 8px 0 0 -8px;
 }

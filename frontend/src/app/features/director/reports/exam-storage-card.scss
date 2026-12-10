@@ -2,7 +2,6 @@
 
 .card {
   @include report-card.card;
-  margin-top: var(--re-space-4);
 }
 
 .heading {

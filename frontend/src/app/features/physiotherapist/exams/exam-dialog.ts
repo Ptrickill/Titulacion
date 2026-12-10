@@ -84,7 +84,7 @@ export const FINDINGS_MAX = 500;
           [messages]="{ required: 'Indique la fecha del examen.' }"
         />
 
-        <mat-form-field appearance="fill" subscriptSizing="dynamic">
+        <mat-form-field appearance="fill" subscriptSizing="dynamic" class="re-wrap-select">
           <mat-label>Tratamiento</mat-label>
           <mat-select formControlName="treatmentId">
             <mat-option [value]="null">Sin tratamiento</mat-option>
