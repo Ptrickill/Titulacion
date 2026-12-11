@@ -1,175 +1,180 @@
-<form class="tab-form" [formGroup]="form" (ngSubmit)="save()" novalidate>
+<form class="tab-form columns" [formGroup]="form" (ngSubmit)="save()" novalidate>
   <p class="muted">Los antecedentes son del paciente: valen para todos sus tratamientos.</p>
 
-  <section class="block">
-    <h3 class="block-title">Hábitos y trabajo</h3>
-    <div class="grid">
-      <mat-form-field appearance="fill" subscriptSizing="dynamic">
-        <mat-label>Actividad física</mat-label>
-        <mat-select formControlName="physicalActivity">
-          <mat-option [value]="null">—</mat-option>
-          @for (option of catalog().physicalActivityLevels; track option.code) {
-            <mat-option [value]="option.code">{{ option.label }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
-      <mat-form-field appearance="fill" subscriptSizing="dynamic">
-        <mat-label>Tabaco</mat-label>
-        <mat-select formControlName="smoking">
-          <mat-option [value]="null">—</mat-option>
-          @for (option of catalog().smokingStatuses; track option.code) {
-            <mat-option [value]="option.code">{{ option.label }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
-      <mat-form-field appearance="fill" subscriptSizing="dynamic">
-        <mat-label>Sueño</mat-label>
-        <mat-select formControlName="sleepQuality">
-          <mat-option [value]="null">—</mat-option>
-          @for (option of catalog().sleepQualities; track option.code) {
-            <mat-option [value]="option.code">{{ option.label }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
-      <mat-form-field appearance="fill" subscriptSizing="dynamic">
-        <mat-label>Exigencia física del trabajo</mat-label>
-        <mat-select formControlName="workDemand">
-          <mat-option [value]="null">—</mat-option>
-          @for (option of catalog().workDemands; track option.code) {
-            <mat-option [value]="option.code">{{ option.label }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
-    </div>
-  </section>
+  <!-- TEC-18: two independent columns, so a short block never leaves a gap beside a tall one -->
+  <div class="column">
+    <section class="block">
+      <h3 class="block-title">Hábitos y trabajo</h3>
+      <div class="grid habits">
+        <mat-form-field appearance="fill" subscriptSizing="dynamic">
+          <mat-label>Actividad física</mat-label>
+          <mat-select formControlName="physicalActivity">
+            <mat-option [value]="null">—</mat-option>
+            @for (option of catalog().physicalActivityLevels; track option.code) {
+              <mat-option [value]="option.code">{{ option.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="fill" subscriptSizing="dynamic">
+          <mat-label>Tabaco</mat-label>
+          <mat-select formControlName="smoking">
+            <mat-option [value]="null">—</mat-option>
+            @for (option of catalog().smokingStatuses; track option.code) {
+              <mat-option [value]="option.code">{{ option.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="fill" subscriptSizing="dynamic">
+          <mat-label>Sueño</mat-label>
+          <mat-select formControlName="sleepQuality">
+            <mat-option [value]="null">—</mat-option>
+            @for (option of catalog().sleepQualities; track option.code) {
+              <mat-option [value]="option.code">{{ option.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="fill" subscriptSizing="dynamic">
+          <mat-label>Exigencia física del trabajo</mat-label>
+          <mat-select formControlName="workDemand">
+            <mat-option [value]="null">—</mat-option>
+            @for (option of catalog().workDemands; track option.code) {
+              <mat-option [value]="option.code">{{ option.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      </div>
+    </section>
 
-  <section class="block">
-    <h3 class="block-title">Alergias y contraindicaciones</h3>
-    <div class="grid">
-      <div>
-        <app-yes-no-toggle [control]="control('hasAllergies')" label="¿Tiene alergias?" />
-        @if (form.controls.hasAllergies.value === true) {
-          <mat-form-field appearance="fill" subscriptSizing="dynamic" class="wide">
-            <mat-label>¿Cuáles?</mat-label>
-            <input matInput formControlName="allergyDetails" maxlength="300" autocomplete="off" />
-          </mat-form-field>
+    <section class="block">
+      <h3 class="block-title">Antecedentes personales y familiares</h3>
+      <p class="chips-label" id="personal-label">Personales</p>
+      <mat-chip-listbox multiple formControlName="personal" aria-labelledby="personal-label">
+        @for (option of catalog().medicalConditions; track option.code) {
+          <mat-chip-option [value]="option.code">{{ option.label }}</mat-chip-option>
+        }
+      </mat-chip-listbox>
+      @if (otherSelected('personal')) {
+        <mat-form-field appearance="fill" subscriptSizing="dynamic" class="other">
+          <mat-label>Otra condición personal</mat-label>
+          <input matInput formControlName="personalOther" maxlength="150" autocomplete="off" />
+        </mat-form-field>
+      }
+      <p class="chips-label" id="family-label">Familiares</p>
+      <mat-chip-listbox multiple formControlName="family" aria-labelledby="family-label">
+        @for (option of catalog().medicalConditions; track option.code) {
+          <mat-chip-option [value]="option.code">{{ option.label }}</mat-chip-option>
+        }
+      </mat-chip-listbox>
+      @if (otherSelected('family')) {
+        <mat-form-field appearance="fill" subscriptSizing="dynamic" class="other">
+          <mat-label>Otra condición familiar</mat-label>
+          <input matInput formControlName="familyOther" maxlength="150" autocomplete="off" />
+        </mat-form-field>
+      }
+    </section>
+  </div>
+
+  <div class="column">
+    <section class="block">
+      <h3 class="block-title">Alergias y contraindicaciones</h3>
+      <div class="grid">
+        <div>
+          <app-yes-no-toggle [control]="control('hasAllergies')" label="¿Tiene alergias?" />
+          @if (form.controls.hasAllergies.value === true) {
+            <mat-form-field appearance="fill" subscriptSizing="dynamic" class="wide">
+              <mat-label>¿Cuáles?</mat-label>
+              <input matInput formControlName="allergyDetails" maxlength="300" autocomplete="off" />
+            </mat-form-field>
+          }
+        </div>
+        @for (item of contraindicationFields; track item.code) {
+          <app-yes-no-toggle
+            [control]="control(item.field)"
+            [label]="contraindicationLabels().get(item.code) ?? item.code"
+          />
         }
       </div>
-      @for (item of contraindicationFields; track item.code) {
-        <app-yes-no-toggle
-          [control]="control(item.field)"
-          [label]="contraindicationLabels().get(item.code) ?? item.code"
-        />
-      }
-    </div>
-  </section>
+    </section>
 
-  <section class="block">
-    <h3 class="block-title">Antecedentes personales y familiares</h3>
-    <p class="chips-label" id="personal-label">Personales</p>
-    <mat-chip-listbox multiple formControlName="personal" aria-labelledby="personal-label">
-      @for (option of catalog().medicalConditions; track option.code) {
-        <mat-chip-option [value]="option.code">{{ option.label }}</mat-chip-option>
+    <section class="block">
+      <h3 class="block-title">Cirugías</h3>
+      <ul class="rows" formArrayName="surgeries">
+        @for (surgery of surgeries.controls; track surgery; let i = $index) {
+          <li class="row" [formGroupName]="i">
+            <mat-form-field appearance="fill" subscriptSizing="dynamic" class="text-field">
+              <mat-label>Cirugía</mat-label>
+              <input matInput formControlName="description" maxlength="150" autocomplete="off" />
+            </mat-form-field>
+            <mat-form-field appearance="fill" subscriptSizing="dynamic">
+              <mat-label>Año</mat-label>
+              <input matInput type="number" formControlName="year" min="1900" max="2100" />
+            </mat-form-field>
+            @if (editable()) {
+              <button
+                mat-icon-button
+                type="button"
+                [attr.aria-label]="'Quitar la cirugía ' + (i + 1)"
+                (click)="remove(surgeries, i)"
+              >
+                <mat-icon>delete</mat-icon>
+              </button>
+            }
+          </li>
+        } @empty {
+          <li class="muted">Sin cirugías registradas.</li>
+        }
+      </ul>
+      @if (editable()) {
+        <button mat-stroked-button type="button" (click)="addSurgery()">
+          <mat-icon aria-hidden="true">add</mat-icon>
+          Agregar cirugía
+        </button>
       }
-    </mat-chip-listbox>
-    @if (otherSelected('personal')) {
-      <mat-form-field appearance="fill" subscriptSizing="dynamic" class="other">
-        <mat-label>Otra condición personal</mat-label>
-        <input matInput formControlName="personalOther" maxlength="150" autocomplete="off" />
+    </section>
+
+    <section class="block">
+      <h3 class="block-title">Medicación</h3>
+      <ul class="rows" formArrayName="medications">
+        @for (medication of medications.controls; track medication; let i = $index) {
+          <li class="row" [formGroupName]="i">
+            <mat-form-field appearance="fill" subscriptSizing="dynamic" class="text-field">
+              <mat-label>Medicamento</mat-label>
+              <input matInput formControlName="name" maxlength="150" autocomplete="off" />
+            </mat-form-field>
+            <mat-form-field appearance="fill" subscriptSizing="dynamic" class="text-field">
+              <mat-label>Dosis</mat-label>
+              <input matInput formControlName="dosage" maxlength="100" autocomplete="off" />
+            </mat-form-field>
+            @if (editable()) {
+              <button
+                mat-icon-button
+                type="button"
+                [attr.aria-label]="'Quitar el medicamento ' + (i + 1)"
+                (click)="remove(medications, i)"
+              >
+                <mat-icon>delete</mat-icon>
+              </button>
+            }
+          </li>
+        } @empty {
+          <li class="muted">Sin medicación registrada.</li>
+        }
+      </ul>
+      @if (editable()) {
+        <button mat-stroked-button type="button" (click)="addMedication()">
+          <mat-icon aria-hidden="true">add</mat-icon>
+          Agregar medicamento
+        </button>
+      }
+    </section>
+
+    <section class="block">
+      <mat-form-field appearance="fill" subscriptSizing="dynamic" class="wide">
+        <mat-label>Nota (opcional)</mat-label>
+        <input matInput formControlName="note" maxlength="500" autocomplete="off" />
       </mat-form-field>
-    }
-    <p class="chips-label" id="family-label">Familiares</p>
-    <mat-chip-listbox multiple formControlName="family" aria-labelledby="family-label">
-      @for (option of catalog().medicalConditions; track option.code) {
-        <mat-chip-option [value]="option.code">{{ option.label }}</mat-chip-option>
-      }
-    </mat-chip-listbox>
-    @if (otherSelected('family')) {
-      <mat-form-field appearance="fill" subscriptSizing="dynamic" class="other">
-        <mat-label>Otra condición familiar</mat-label>
-        <input matInput formControlName="familyOther" maxlength="150" autocomplete="off" />
-      </mat-form-field>
-    }
-  </section>
-
-  <section class="block">
-    <h3 class="block-title">Cirugías</h3>
-    <ul class="rows" formArrayName="surgeries">
-      @for (surgery of surgeries.controls; track surgery; let i = $index) {
-        <li class="row" [formGroupName]="i">
-          <mat-form-field appearance="fill" subscriptSizing="dynamic" class="text-field">
-            <mat-label>Cirugía</mat-label>
-            <input matInput formControlName="description" maxlength="150" autocomplete="off" />
-          </mat-form-field>
-          <mat-form-field appearance="fill" subscriptSizing="dynamic">
-            <mat-label>Año</mat-label>
-            <input matInput type="number" formControlName="year" min="1900" max="2100" />
-          </mat-form-field>
-          @if (editable()) {
-            <button
-              mat-icon-button
-              type="button"
-              [attr.aria-label]="'Quitar la cirugía ' + (i + 1)"
-              (click)="remove(surgeries, i)"
-            >
-              <mat-icon>delete</mat-icon>
-            </button>
-          }
-        </li>
-      } @empty {
-        <li class="muted">Sin cirugías registradas.</li>
-      }
-    </ul>
-    @if (editable()) {
-      <button mat-stroked-button type="button" (click)="addSurgery()">
-        <mat-icon aria-hidden="true">add</mat-icon>
-        Agregar cirugía
-      </button>
-    }
-  </section>
-
-  <section class="block">
-    <h3 class="block-title">Medicación</h3>
-    <ul class="rows" formArrayName="medications">
-      @for (medication of medications.controls; track medication; let i = $index) {
-        <li class="row" [formGroupName]="i">
-          <mat-form-field appearance="fill" subscriptSizing="dynamic" class="text-field">
-            <mat-label>Medicamento</mat-label>
-            <input matInput formControlName="name" maxlength="150" autocomplete="off" />
-          </mat-form-field>
-          <mat-form-field appearance="fill" subscriptSizing="dynamic" class="text-field">
-            <mat-label>Dosis</mat-label>
-            <input matInput formControlName="dosage" maxlength="100" autocomplete="off" />
-          </mat-form-field>
-          @if (editable()) {
-            <button
-              mat-icon-button
-              type="button"
-              [attr.aria-label]="'Quitar el medicamento ' + (i + 1)"
-              (click)="remove(medications, i)"
-            >
-              <mat-icon>delete</mat-icon>
-            </button>
-          }
-        </li>
-      } @empty {
-        <li class="muted">Sin medicación registrada.</li>
-      }
-    </ul>
-    @if (editable()) {
-      <button mat-stroked-button type="button" (click)="addMedication()">
-        <mat-icon aria-hidden="true">add</mat-icon>
-        Agregar medicamento
-      </button>
-    }
-  </section>
-
-  <section class="block">
-    <mat-form-field appearance="fill" subscriptSizing="dynamic" class="wide">
-      <mat-label>Nota (opcional)</mat-label>
-      <input matInput formControlName="note" maxlength="500" autocomplete="off" />
-    </mat-form-field>
-  </section>
+    </section>
+  </div>
 
   @if (error(); as message) {
     <p class="error" role="alert"><mat-icon aria-hidden="true">error</mat-icon>{{ message }}</p>

@@ -1,0 +1,67 @@
+// The review step of PersonFormDialog, one card per section with its "Editar", and the consents of a new patient
+// (TEC-18: its own sheet, so that each one stays within the style budget)
+.summary {
+  margin-top: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--re-gray-200);
+  border-radius: var(--re-radius-md);
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  h3 {
+    margin: 0;
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: minmax(140px, max-content) minmax(0, 1fr);
+    gap: 6px 16px;
+    margin: 8px 0 0;
+    font-size: 13.5px;
+  }
+
+  dt {
+    color: var(--re-text-muted);
+  }
+
+  dd {
+    margin: 0;
+    color: var(--re-navy);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 719.98px) {
+  .summary dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+
+    dd {
+      margin-bottom: 6px;
+    }
+  }
+}
+
+// MEJ-06: the consents of a new patient (review step)
+.consent-note {
+  margin: 0 0 8px;
+  color: var(--re-text-muted);
+  font-size: 13px;
+}
+
+.consent-error {
+  margin: 0;
+  color: var(--re-danger);
+  font-size: 13px;
+}
+
+.consent-check {
+  display: block;
+  margin: 8px 0 0 -8px;
+}

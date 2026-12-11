@@ -1,16 +1,44 @@
+@use 'breakpoints' as bp;
+
 :host {
   display: flex;
   flex-direction: column;
   gap: 20px;
 }
 
-// Prototype 06: white card with a teal top border
+// TEC-18: the data of the session and the SOAP blocks, one under the other; from the large window class the
+// data go to a sticky side panel on the right (360 px: "Tipo de sesión / intervención" fits) and the SOAP blocks
+// keep a readable main column
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--re-space-5);
+  align-items: start;
+}
+
+@include bp.from(large) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) var(--re-field-medium);
+  }
+
+  .layout > .session-data {
+    position: sticky;
+    top: calc(var(--re-header-height) + var(--re-space-6));
+    grid-row: 1;
+    grid-column: 2;
+    // One field per row: each one as wide as the panel
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .main {
+    grid-row: 1;
+    grid-column: 1;
+  }
+}
+
+// Prototype 06: white cards with a teal top border
 .card {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  max-width: 840px;
-  padding: 24px;
+  padding: var(--re-space-6);
   background: var(--re-card);
   border: 1px solid var(--re-gray-200);
   border-top: 4px solid var(--re-teal);
@@ -18,19 +46,55 @@
   box-shadow: var(--re-shadow-sm);
 }
 
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--re-space-5);
+  min-width: 0;
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 16px;
+  gap: var(--re-space-2) var(--re-space-4);
 
   .full {
     grid-column: 1 / -1;
   }
 }
 
-// With dynamic subscripts a field with an error must not stretch the field next to it
+// With dynamic subscripts a field with an error must not stretch the field next to it.
+// TEC-18: a free-text field keeps about 70 characters per line, and a select a medium width
 mat-form-field {
   align-self: start;
+  max-width: var(--re-field-max-width);
+}
+
+mat-form-field.medium {
+  max-width: var(--re-field-medium);
+}
+
+// Between the expanded and the large window classes the data of the session go in two columns over the SOAP
+// (in three, "Tipo de sesión / intervención" and the name of the responsible would be cut)
+@include bp.from(expanded) {
+  @include bp.below(large) {
+    .session-data {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}
+
+// S, O, A and P one under the other, the reading order of a SOAP note
+.soap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--re-space-4);
+}
+
+// The first block needs no line above: the card already starts there
+.soap > .block:first-child {
+  padding-top: 0;
+  border-top: none;
 }
 
 .eva {
@@ -44,7 +108,6 @@ mat-form-field {
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: 840px;
   padding: 10px 12px;
   border-radius: var(--re-radius-sm);
   font-size: 13px;
@@ -82,12 +145,20 @@ mat-form-field {
   }
 }
 
+// On a phone the cards give their width to the fields ("Respuesta (estado de evolución)" must fit)
+@include bp.below(medium) {
+  .card {
+    padding: var(--re-space-4);
+  }
+}
+
 // MEJ-10: the four SOAP blocks, each under a thin line
 .block {
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  container-type: inline-size;
   padding-top: 16px;
   border-top: 1px solid var(--re-gray-200);
 
@@ -127,8 +198,10 @@ mat-form-field {
   gap: 6px;
   min-width: 0;
 
+  // As wide as its options, never stretched over the column
   mat-button-toggle-group {
     flex-wrap: wrap;
+    align-self: flex-start;
     max-width: 100%;
   }
 }
@@ -140,7 +213,74 @@ mat-form-field {
 }
 
 .notes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--re-space-2) var(--re-space-4);
+  align-items: start;
   margin-top: 4px;
+
+  mat-form-field {
+    width: 100%;
+  }
+}
+
+// A: the tolerance as wide as its options and the progress status beside it, up to the medium width
+.grid.analysis {
+  grid-template-columns: max-content minmax(0, var(--re-field-medium));
+}
+
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.note-label {
+  color: var(--re-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+// On a phone the icons before the selects give their room to the label ("Respuesta (estado de evolución)")
+@include bp.below(medium) {
+  .block mat-icon[matPrefix] {
+    display: none;
+  }
+}
+
+// TEC-18: the folded pain map shows its zones in the header, in as many lines as they need
+// TEC-18: the folded editors (pain map, measurements and home exercises), with their summary in the header
+.fold-panel {
+  box-shadow: none !important;
+  border: 1px solid var(--re-gray-200);
+
+  mat-expansion-panel-header {
+    height: auto;
+    min-height: 48px;
+    padding-block: var(--re-space-2);
+  }
+
+  mat-panel-title {
+    flex: none;
+    color: var(--re-text);
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  mat-panel-description {
+    color: var(--re-text-muted);
+    font-size: 13px;
+  }
+}
+
+// A narrow SOAP block stacks its fields
+@container (max-width: 559.98px) {
+  .block .grid,
+  .block .grid.analysis,
+  .block .notes {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .pain-map-head {

@@ -1,5 +1,7 @@
 // Shared styles of the tabs of the assessment (MEJ-08): blocks of compact controls, chips and small tables that
 // never overflow the page; the tables scroll inside their block on a phone.
+@use 'breakpoints' as bp;
+
 :host {
   display: block;
   padding-top: var(--re-space-4);
@@ -9,6 +11,40 @@
   display: flex;
   flex-direction: column;
   gap: var(--re-space-4);
+}
+
+// TEC-18: in a wide window the blocks of a tab with the class "columns" share the width in two columns, in the order of
+// the page; "full" takes the whole row (the tables of measurements) and "tall" two rows of its column
+@include bp.from(large) {
+  .tab-form.columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+
+    > .full,
+    > .muted,
+    > .error,
+    > .actions {
+      grid-column: 1 / -1;
+    }
+
+    > .tall {
+      grid-row: span 2;
+    }
+  }
+}
+
+// A column of blocks inside a "columns" tab: each column stacks its own blocks, without aligning their rows
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--re-space-4);
+  min-width: 0;
+}
+
+// Selects with long labels ("Exigencia física del trabajo") never narrower than their label
+.grid.habits {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
 }
 
 .block {
@@ -47,9 +83,10 @@
   width: 100%;
 }
 
+// Two fields side by side when each one fits its label ("Tiempo de evolución"), one under the other otherwise
 .pair {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: var(--re-space-2);
 }
 
@@ -133,6 +170,7 @@
   mat-form-field {
     flex: 1 1 240px;
     min-width: 0;
+    max-width: var(--re-field-max-width);
   }
 }
 

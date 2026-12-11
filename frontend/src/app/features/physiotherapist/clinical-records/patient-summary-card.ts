@@ -172,7 +172,7 @@ export type SummaryCardPatient = Pick<
     }
     .contact {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
       gap: 8px 24px;
       margin: 0;
       padding-top: 14px;

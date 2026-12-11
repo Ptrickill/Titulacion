@@ -1,35 +1,102 @@
-<form class="tab-form" [formGroup]="form" (ngSubmit)="save()" novalidate>
-  <section class="block">
-    <div class="grid">
-      <app-date-field [control]="form.controls.assessedOn" label="Fecha de la valoración" />
-    </div>
-  </section>
+<form class="tab-form columns" [formGroup]="form" (ngSubmit)="save()" novalidate>
+  <!-- TEC-18: the date and the strength (short rows) in one column, the posture and palpation in the other; the
+       range of motion and the special tests, with wider rows, across the whole width -->
+  <div class="column">
+    <section class="block">
+      <div class="grid">
+        <app-date-field [control]="form.controls.assessedOn" label="Fecha de la valoración" />
+      </div>
+    </section>
 
-  <section class="block">
-    <h3 class="block-title">Postura y palpación</h3>
-    <p class="chips-label" id="posture-label">Postura</p>
-    <mat-chip-listbox multiple formControlName="posture" aria-labelledby="posture-label">
-      @for (option of postureFindings(); track option.code) {
-        <mat-chip-option [value]="option.code">{{ option.label }}</mat-chip-option>
+    <section class="block" aria-labelledby="strength-title">
+      <h3 class="block-title" id="strength-title">Fuerza muscular (escala de Daniels)</h3>
+      <ul class="rows" formArrayName="strength">
+        @for (row of strength.controls; track row; let i = $index) {
+          @let mg = muscle(row.controls.muscleGroup.value);
+          <li class="row" [formGroupName]="i">
+            <span class="row-title">{{ mg.label }}</span>
+            @if (mg.sided) {
+              <mat-button-toggle-group
+                class="side"
+                formControlName="side"
+                [attr.aria-label]="'Lado de ' + mg.label"
+                hideSingleSelectionIndicator
+              >
+                <mat-button-toggle value="LEFT">Izq.</mat-button-toggle>
+                <mat-button-toggle value="RIGHT">Der.</mat-button-toggle>
+              </mat-button-toggle-group>
+            }
+            <mat-button-toggle-group
+              class="grades"
+              formControlName="grade"
+              [attr.aria-label]="'Grado de ' + mg.label"
+              hideSingleSelectionIndicator
+            >
+              @for (grade of grades; track grade) {
+                <mat-button-toggle [value]="grade">{{ grade }}</mat-button-toggle>
+              }
+            </mat-button-toggle-group>
+            @if (editable()) {
+              <button
+                mat-icon-button
+                type="button"
+                [attr.aria-label]="'Quitar ' + mg.label"
+                (click)="remove(strength, i)"
+              >
+                <mat-icon>delete</mat-icon>
+              </button>
+            }
+          </li>
+        } @empty {
+          <li class="muted">Sin grupos musculares evaluados.</li>
+        }
+      </ul>
+      @if (editable()) {
+        <div class="add-row">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Agregar grupo muscular</mat-label>
+            <mat-select (selectionChange)="addMuscle($event.value); $event.source.writeValue(null)">
+              @for (region of muscleGroups(); track region.code) {
+                <mat-optgroup [label]="region.label">
+                  @for (option of region.options; track option.code) {
+                    <mat-option [value]="option.code">{{ option.label }}</mat-option>
+                  }
+                </mat-optgroup>
+              }
+            </mat-select>
+          </mat-form-field>
+        </div>
       }
-    </mat-chip-listbox>
-    <mat-form-field appearance="fill" subscriptSizing="dynamic" class="other">
-      <mat-label>Nota de la postura</mat-label>
-      <input matInput formControlName="postureNote" maxlength="300" autocomplete="off" />
-    </mat-form-field>
-    <p class="chips-label" id="palpation-label">Palpación</p>
-    <mat-chip-listbox multiple formControlName="palpation" aria-labelledby="palpation-label">
-      @for (option of palpationFindings(); track option.code) {
-        <mat-chip-option [value]="option.code">{{ option.label }}</mat-chip-option>
-      }
-    </mat-chip-listbox>
-    <mat-form-field appearance="fill" subscriptSizing="dynamic" class="other">
-      <mat-label>Nota de la palpación</mat-label>
-      <input matInput formControlName="palpationNote" maxlength="300" autocomplete="off" />
-    </mat-form-field>
-  </section>
+    </section>
+  </div>
 
-  <section class="block" aria-labelledby="rom-title">
+  <div class="column">
+    <section class="block">
+      <h3 class="block-title">Postura y palpación</h3>
+      <p class="chips-label" id="posture-label">Postura</p>
+      <mat-chip-listbox multiple formControlName="posture" aria-labelledby="posture-label">
+        @for (option of postureFindings(); track option.code) {
+          <mat-chip-option [value]="option.code">{{ option.label }}</mat-chip-option>
+        }
+      </mat-chip-listbox>
+      <mat-form-field appearance="fill" subscriptSizing="dynamic" class="other">
+        <mat-label>Nota de la postura</mat-label>
+        <input matInput formControlName="postureNote" maxlength="300" autocomplete="off" />
+      </mat-form-field>
+      <p class="chips-label" id="palpation-label">Palpación</p>
+      <mat-chip-listbox multiple formControlName="palpation" aria-labelledby="palpation-label">
+        @for (option of palpationFindings(); track option.code) {
+          <mat-chip-option [value]="option.code">{{ option.label }}</mat-chip-option>
+        }
+      </mat-chip-listbox>
+      <mat-form-field appearance="fill" subscriptSizing="dynamic" class="other">
+        <mat-label>Nota de la palpación</mat-label>
+        <input matInput formControlName="palpationNote" maxlength="300" autocomplete="off" />
+      </mat-form-field>
+    </section>
+  </div>
+
+  <section class="block full" aria-labelledby="rom-title">
     <h3 class="block-title" id="rom-title">Goniometría</h3>
     <p class="block-note">
       Grados por lado, con el rango normal precargado. El porcentaje se calcula sobre el normal; en
@@ -91,9 +158,7 @@
       <div class="add-row">
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>Agregar movimiento</mat-label>
-          <mat-select
-            (selectionChange)="addMovement($event.value); $event.source.writeValue(null)"
-          >
+          <mat-select (selectionChange)="addMovement($event.value); $event.source.writeValue(null)">
             @for (group of movementGroups(); track group.code) {
               <mat-optgroup [label]="group.label">
                 @for (option of group.options; track option.code) {
@@ -107,68 +172,7 @@
     }
   </section>
 
-  <section class="block" aria-labelledby="strength-title">
-    <h3 class="block-title" id="strength-title">Fuerza muscular (escala de Daniels)</h3>
-    <ul class="rows" formArrayName="strength">
-      @for (row of strength.controls; track row; let i = $index) {
-        @let mg = muscle(row.controls.muscleGroup.value);
-        <li class="row" [formGroupName]="i">
-          <span class="row-title">{{ mg.label }}</span>
-          @if (mg.sided) {
-            <mat-button-toggle-group
-              class="side"
-              formControlName="side"
-              [attr.aria-label]="'Lado de ' + mg.label"
-              hideSingleSelectionIndicator
-            >
-              <mat-button-toggle value="LEFT">Izq.</mat-button-toggle>
-              <mat-button-toggle value="RIGHT">Der.</mat-button-toggle>
-            </mat-button-toggle-group>
-          }
-          <mat-button-toggle-group
-            class="grades"
-            formControlName="grade"
-            [attr.aria-label]="'Grado de ' + mg.label"
-            hideSingleSelectionIndicator
-          >
-            @for (grade of grades; track grade) {
-              <mat-button-toggle [value]="grade">{{ grade }}</mat-button-toggle>
-            }
-          </mat-button-toggle-group>
-          @if (editable()) {
-            <button
-              mat-icon-button
-              type="button"
-              [attr.aria-label]="'Quitar ' + mg.label"
-              (click)="remove(strength, i)"
-            >
-              <mat-icon>delete</mat-icon>
-            </button>
-          }
-        </li>
-      } @empty {
-        <li class="muted">Sin grupos musculares evaluados.</li>
-      }
-    </ul>
-    @if (editable()) {
-      <div class="add-row">
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>Agregar grupo muscular</mat-label>
-          <mat-select (selectionChange)="addMuscle($event.value); $event.source.writeValue(null)">
-            @for (region of muscleGroups(); track region.code) {
-              <mat-optgroup [label]="region.label">
-                @for (option of region.options; track option.code) {
-                  <mat-option [value]="option.code">{{ option.label }}</mat-option>
-                }
-              </mat-optgroup>
-            }
-          </mat-select>
-        </mat-form-field>
-      </div>
-    }
-  </section>
-
-  <section class="block" aria-labelledby="tests-title">
+  <section class="block full" aria-labelledby="tests-title">
     <h3 class="block-title" id="tests-title">Pruebas especiales</h3>
     <ul class="rows" formArrayName="specialTests">
       @for (row of specialTests.controls; track row; let i = $index) {

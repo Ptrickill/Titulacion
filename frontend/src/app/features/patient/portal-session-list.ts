@@ -28,11 +28,27 @@ export class PortalSessionList {
   protected readonly statusTones = SESSION_STATUS_TONES;
 
   protected readonly columns: DataTableColumn<PortalSession>[] = [
-    { key: 'sequenceNumber', header: 'Sesión y fecha' },
-    { key: 'responsibleName', header: 'Fisioterapeuta responsable', wrapHeader: true },
-    { key: 'painScore', header: 'Intensidad EVA', align: 'center', wrapHeader: true },
-    { key: 'activitiesPerformed', header: 'Actividades realizadas', wrapHeader: true },
-    { key: 'status', header: 'Estado' },
+    { key: 'sequenceNumber', header: 'Sesión y fecha', width: 'fit', numeric: true },
+    {
+      key: 'responsibleName',
+      header: 'Fisioterapeuta responsable',
+      wrapHeader: true,
+      width: '150px',
+    },
+    {
+      key: 'painScore',
+      header: 'Intensidad EVA',
+      align: 'center',
+      wrapHeader: true,
+      width: '96px',
+    },
+    {
+      key: 'activitiesPerformed',
+      header: 'Actividades realizadas',
+      wrapHeader: true,
+      width: 'fill',
+    },
+    { key: 'status', header: 'Estado', width: 'fit' },
   ];
 
   /** Sessions that took place; rescheduled sessions and no-shows are listed but do not count. */

@@ -37,8 +37,8 @@ import { RouterLink } from '@angular/router';
       flex-wrap: wrap;
       align-items: flex-start;
       justify-content: space-between;
-      gap: 16px;
-      margin-bottom: 24px;
+      gap: 12px 16px;
+      margin-bottom: var(--re-page-header-gap, 24px);
     }
     .heading {
       display: flex;

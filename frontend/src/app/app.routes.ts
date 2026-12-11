@@ -3,6 +3,7 @@ import { RedirectFunction, Routes } from '@angular/router';
 import { authGuard, roleGuard } from './core/auth/auth-guard';
 import { AuthService } from './core/auth/auth-service';
 import { ROLE_HOME } from './core/auth/role';
+import { layout } from './shared/layout/page-layout';
 
 /** Home panel of the logged-in user's role, or /login without a valid session. */
 const toRoleHome: RedirectFunction = () => {
@@ -87,6 +88,7 @@ export const routes: Routes = [
         // Shown when the API answers 403 (see authInterceptor)
         path: 'access-denied',
         title: 'Acceso denegado | Rehab Elite',
+        data: layout('form'),
         loadComponent: () =>
           import('./shared/layout/access-denied-page').then((m) => m.AccessDeniedPage),
       },
@@ -94,6 +96,7 @@ export const routes: Routes = [
         // Development-only component gallery; not matched in production builds
         path: 'ui-kit',
         title: 'Catálogo de componentes | Rehab Elite',
+        data: layout('data'),
         canMatch: [() => isDevMode()],
         loadComponent: () => import('./features/dev/ui-kit').then((m) => m.UiKit),
       },

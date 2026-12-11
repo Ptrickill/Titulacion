@@ -163,7 +163,7 @@ interface ConsentTexts {
   ],
   providers: [{ provide: STEPPER_GLOBAL_OPTIONS, useValue: { showError: true } }],
   templateUrl: './person-form-dialog.html',
-  styleUrl: './person-form-dialog.scss',
+  styleUrls: ['./person-form-dialog.scss', './person-form-review.scss'],
 })
 export class PersonFormDialog {
   private readonly patientApi = inject(PatientApi);

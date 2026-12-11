@@ -2,8 +2,8 @@
   display: block;
 }
 
-// The header stays at the top of the scrolling content while the tabs move; on a phone it would take a third of
-// the screen, so there it scrolls with the page
+// The header stays under the header of the shell while the tabs move (TEC-18: never over it nor hidden behind
+// it); on a phone it would take a third of the screen, so there it scrolls with the page
 .sticky {
   margin-bottom: var(--re-space-3);
   padding-top: var(--re-space-1);
@@ -11,8 +11,20 @@
 
   @media (min-width: 760px) {
     position: sticky;
-    top: 0;
-    z-index: 2;
+    top: var(--re-header-height);
+    z-index: 1;
+  }
+}
+
+// The reassessment (or what the assessment still needs) and the link to the exams
+.context {
+  display: flex;
+  flex-direction: column;
+  gap: var(--re-space-2);
+  margin: var(--re-space-3) 0;
+
+  > * {
+    margin: 0;
   }
 }
 
@@ -21,7 +33,6 @@
   flex-wrap: wrap;
   gap: var(--re-space-1) var(--re-space-2);
   align-items: center;
-  margin: 0 0 var(--re-space-3);
   color: var(--re-text-muted);
   font-size: 13px;
 
@@ -100,7 +111,6 @@
   display: flex;
   gap: var(--re-space-2);
   align-items: flex-start;
-  margin: var(--re-space-3) 0 0;
   padding: var(--re-space-3);
   color: var(--re-text);
   background: var(--re-warning-bg);
@@ -120,7 +130,6 @@
   flex-wrap: wrap;
   gap: 8px 12px;
   align-items: center;
-  margin: 12px 0 0;
   padding: 8px 12px;
   color: var(--re-text-muted);
   font-size: 13px;

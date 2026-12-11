@@ -6,7 +6,7 @@
     </div>
   }
 
-  <mat-form-field appearance="fill" subscriptSizing="dynamic">
+  <mat-form-field appearance="fill" subscriptSizing="dynamic" class="re-wrap-select">
     <mat-label>Provincia</mat-label>
     <mat-select formControlName="provinceCode">
       @for (province of provinces(); track province.code) {
@@ -16,7 +16,7 @@
     <mat-error>Elija la provincia.</mat-error>
   </mat-form-field>
 
-  <mat-form-field appearance="fill" subscriptSizing="dynamic">
+  <mat-form-field appearance="fill" subscriptSizing="dynamic" class="re-wrap-select">
     <mat-label>Cantón</mat-label>
     <mat-select formControlName="cantonCode">
       @for (canton of cantons(); track canton.code) {
@@ -28,7 +28,7 @@
     <mat-error>Elija el cantón.</mat-error>
   </mat-form-field>
 
-  <mat-form-field appearance="fill" subscriptSizing="dynamic">
+  <mat-form-field appearance="fill" subscriptSizing="dynamic" class="re-wrap-select">
     <mat-label>Parroquia</mat-label>
     <mat-select formControlName="parishCode">
       @for (parish of parishes(); track parish.code) {
@@ -40,7 +40,7 @@
     <mat-error>Elija la parroquia.</mat-error>
   </mat-form-field>
 
-  <mat-form-field appearance="fill" subscriptSizing="dynamic">
+  <mat-form-field appearance="fill" subscriptSizing="dynamic" class="main-street">
     <mat-label>Calle principal</mat-label>
     <input matInput formControlName="mainStreet" autocomplete="off" />
     @if (group().controls.mainStreet.hasError('required')) {
@@ -50,7 +50,7 @@
     }
   </mat-form-field>
 
-  <mat-form-field appearance="fill" subscriptSizing="dynamic">
+  <mat-form-field appearance="fill" subscriptSizing="dynamic" class="number">
     <mat-label>Número (opcional)</mat-label>
     <input matInput formControlName="streetNumber" autocomplete="off" placeholder="N12-34" />
     <mat-error>Máximo 20 caracteres.</mat-error>

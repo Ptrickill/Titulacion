@@ -1,50 +1,83 @@
+@use 'breakpoints' as bp;
+
 // Layout of the pages that list people (MEJ-05): the reception's "Registro de Pacientes" and the operations
 // director's "Gestión de Personal". Four indicators, the filters and the shared table of people.
+// TEC-18: the page is at most --re-layout-data wide; the indicators share one row in equal parts and the
+// search and the filter keep a readable width instead of stretching over the whole row.
 :host {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--re-space-6);
 }
 
+app-page-header {
+  margin-bottom: 0;
+}
+
+// Four indicators of the same width in one row; two per row on a tablet, one on a phone
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--re-space-4);
+}
+
+// The search and the filter on one toolbar, over the table
 .filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  padding: 14px;
+  align-items: center;
+  gap: var(--re-space-3) var(--re-space-4);
+  padding: var(--re-space-3) var(--re-space-4);
   background: var(--re-card);
   border: 1px solid var(--re-gray-200);
   border-radius: var(--re-radius-lg);
   box-shadow: var(--re-shadow-sm);
 }
 
-// Four indicators in one row; two per row on narrow screens, one on a phone
-.stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-}
-
 .search {
-  flex: 1 1 280px;
+  flex: 0 1 var(--re-field-max-width);
+  min-width: 240px;
+  max-width: 440px;
 }
 
 .filter {
-  flex: 0 1 220px;
-  min-width: 160px;
+  flex: 0 0 240px;
 }
 
-@media (max-width: 1099.98px) {
+// The indicators and the list (toolbar and table, close together so they read as one block)
+.layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--re-space-6);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--re-space-2);
+  min-width: 0;
+}
+
+@include bp.below(expanded) {
   .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 599.98px) {
-  .stats {
-    grid-template-columns: minmax(0, 1fr);
+@include bp.below(medium) {
+  :host {
+    gap: var(--re-space-4);
   }
 
+  .stats {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--re-space-3);
+  }
+
+  .search,
   .filter {
     flex: 1 1 100%;
+    max-width: none;
+    min-width: 0;
   }
 }

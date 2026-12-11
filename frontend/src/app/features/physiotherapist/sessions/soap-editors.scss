@@ -7,16 +7,20 @@
   min-width: 0;
 }
 
+// TEC-18: each column at least as wide as its label ("Fuerza (Daniels)", "Sin lado", "Repeticiones"); the code
+// takes the rest and its value wraps (re-wrap-select) instead of being cut
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 0.8fr) auto;
+  grid-template-columns:
+    minmax(168px, 0.9fr) minmax(0, 2fr) minmax(112px, 0.8fr) minmax(88px, 0.6fr)
+    auto;
   gap: 8px;
   align-items: center;
   width: 100%;
 }
 
 :host(app-session-exercises) .row {
-  grid-template-columns: minmax(0, 2.4fr) repeat(3, minmax(0, 0.8fr)) auto;
+  grid-template-columns: minmax(0, 2.4fr) repeat(3, minmax(128px, 0.8fr)) auto;
 }
 
 .problem,
@@ -53,15 +57,32 @@ mat-chip-listbox {
   gap: 6px;
 }
 
-// On a phone each row stacks: the code on its own line, the numbers below
+// In a narrow SOAP block (the main column of "Registrar sesión" beside its side panel) the exercise takes its own
+// line and the dose goes below it, so a long name ("Flexión y extensión de espalda en cuatro apoyos") is read whole
+@container (max-width: 819.98px) {
+  :host(app-session-exercises) .row {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  }
+
+  :host(app-session-exercises) .code {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+}
+
+// On a phone each row stacks: the code on its own line, then two fields per line and the delete button last
 @media (max-width: 719.98px) {
   .row,
   :host(app-session-exercises) .row {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .code {
     grid-column: 1 / -1;
     grid-row: 1;
+  }
+
+  .row > button {
+    justify-self: start;
   }
 }

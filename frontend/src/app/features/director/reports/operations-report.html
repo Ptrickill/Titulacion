@@ -46,7 +46,7 @@
     </mat-select>
   </mat-form-field>
 
-  <mat-form-field appearance="fill" subscriptSizing="dynamic">
+  <mat-form-field appearance="fill" subscriptSizing="dynamic" class="physiotherapist">
     <mat-label>Fisioterapeuta responsable</mat-label>
     <mat-select formControlName="physiotherapistId">
       <mat-option [value]="ALL">Todos los fisioterapeutas</mat-option>
@@ -72,7 +72,7 @@
     }
   </mat-form-field>
 
-  <mat-form-field appearance="fill" subscriptSizing="dynamic">
+  <mat-form-field appearance="fill" subscriptSizing="dynamic" class="date-to">
     <mat-label>Hasta</mat-label>
     <input matInput type="date" formControlName="to" />
     @if (dates().to) {
@@ -151,26 +151,30 @@
       />
     </section>
   }
+}
 
-  <div class="details">
-    @if (summary(); as report) {
+<!-- TEC-18: the treatments take the main column; the sessions by physiotherapist and the storage, a side one -->
+@let showReport = !invalidRange() && !loadError();
+<div class="details">
+  @if (showReport && treatments(); as page) {
+    <app-report-treatment-list
+      class="main"
+      [page]="page"
+      [pageSize]="pageSize"
+      [statusFilter]="statusFilterLabel()"
+      [physiotherapistFilter]="physiotherapistFilterLabel()"
+      [periodFilter]="periodFilterLabel()"
+      (pageChange)="goToPage($event)"
+    />
+  }
+  <div class="side">
+    @if (showReport && summary(); as report) {
       <app-sessions-by-physiotherapist-card
         [sessions]="report.sessionsByPhysiotherapist"
         [averageSessions]="report.averageSessionsPerPhysiotherapist"
       />
     }
-    @if (treatments(); as page) {
-      <app-report-treatment-list
-        [page]="page"
-        [pageSize]="pageSize"
-        [statusFilter]="statusFilterLabel()"
-        [physiotherapistFilter]="physiotherapistFilterLabel()"
-        [periodFilter]="periodFilterLabel()"
-        (pageChange)="goToPage($event)"
-      />
-    }
+    <!-- MEJ-11: the storage of the exam files, independent of the filters -->
+    <app-exam-storage-card />
   </div>
-}
-
-<!-- MEJ-11: the storage of the exam files, independent of the filters -->
-<app-exam-storage-card />
+</div>

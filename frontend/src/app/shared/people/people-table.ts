@@ -72,13 +72,20 @@ export class PeopleTable {
   protected readonly formatLastAccess = formatLastAccess;
   protected readonly columns = computed<DataTableColumn<PersonSummary>[]>(() => [
     // The role goes under the name: the contact column needs the width for long emails
-    { key: 'lastName', header: 'Persona y rol' },
-    { key: 'phone', header: 'Contacto' },
+    // TEC-18: each column as wide as its content; the person takes the rest and the actions go last
+    { key: 'lastName', header: 'Persona y rol', width: 'fill' },
+    { key: 'phone', header: 'Contacto', width: '220px' },
     ...(this.showSpecialist()
-      ? [{ key: 'specialistName', header: 'Especialista' } as DataTableColumn<PersonSummary>]
+      ? [
+          {
+            key: 'specialistName',
+            header: 'Especialista',
+            width: '150px',
+          } as DataTableColumn<PersonSummary>,
+        ]
       : []),
-    { key: 'accountStatus', header: 'Cuenta' },
-    { key: 'id', header: 'Acciones', align: 'end' },
+    { key: 'accountStatus', header: 'Cuenta', width: 'fit' },
+    { key: 'id', header: 'Acciones', align: 'end', width: 'fit' },
   ]);
 
   /** The logged-in user cannot deactivate the own account. */

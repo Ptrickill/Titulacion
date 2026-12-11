@@ -58,7 +58,7 @@
     />
 
     <section class="record" aria-label="Datos del miembro del personal">
-      <app-form-section [step]="1" title="Rol y registro">
+      <app-form-section [step]="1" title="Rol y registro" [columns]="3">
         <div class="item">
           <span class="label">Rol</span>
           <span class="value">
@@ -79,7 +79,7 @@
         </div>
       </app-form-section>
 
-      <app-form-section [step]="2" title="Datos personales">
+      <app-form-section [step]="2" title="Datos personales" [columns]="3">
         <div class="item">
           <span class="label">Cédula</span>
           @if (staff.nationalId) {
@@ -133,7 +133,7 @@
           <span class="label">Correo electrónico</span>
           <span class="value">{{ staff.email }}</span>
         </div>
-        <div class="item">
+        <div class="item wide">
           <span class="label">Dirección</span>
           @if (staff.address.complete) {
             <span class="value">{{ staff.address.formatted }}</span>

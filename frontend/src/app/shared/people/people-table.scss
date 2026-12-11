@@ -52,11 +52,26 @@
   }
 }
 
+.details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  margin-top: 2px;
+}
+
 .tags {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 6px;
-  margin-top: 6px;
+}
+
+// TEC-18: the account actions and "Editar" in one row
+.row-actions {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: flex-end;
 }
 
 .name-link {

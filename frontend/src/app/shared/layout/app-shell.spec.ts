@@ -120,13 +120,82 @@ describe('AppShell', () => {
     expect(TestBed.inject(AuthService).isAuthenticated()).toBe(true);
   });
 
-  it('logs out and returns to /login', async () => {
+  const userButton = () => element.querySelector<HTMLButtonElement>('button.user')!;
+
+  async function openUserMenu(): Promise<HTMLElement> {
+    userButton().click();
+    await fixture.whenStable();
+    return document.querySelector<HTMLElement>('.mat-mdc-menu-panel')!;
+  }
+
+  it('opens the user menu from the user block of the header, with the name and the role (TEC-18)', async () => {
+    await renderAs('PHYSIOTHERAPIST');
+
+    const button = userButton();
+    expect(button.getAttribute('aria-label')).toBe('Menú de Usuario de prueba');
+    // matMenuTriggerFor sets the popup state of the button
+    expect(button.getAttribute('aria-haspopup')).toBe('menu');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+
+    const menu = await openUserMenu();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(menu.querySelector('.user-menu-name')?.textContent?.trim()).toBe('Usuario de prueba');
+    expect(menu.querySelector('.user-role')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Rol: Fisioterapeuta',
+    );
+    expect(menu.querySelector('[mat-menu-item]')?.textContent?.trim()).toBe('logoutCerrar sesión');
+  });
+
+  it('no longer has "Cerrar sesión" at the foot of the sidebar (TEC-18)', async () => {
+    await renderAs('ADMINISTRATOR');
+
+    expect(element.querySelector('.sidebar-footer')).toBeNull();
+    expect(element.querySelector('mat-sidenav')?.textContent).not.toContain('Cerrar sesión');
+  });
+
+  it('logs out from the user menu and returns to /login', async () => {
+    const idle = {
+      warning: signal(false),
+      secondsLeft: signal(0),
+      start: vi.fn(),
+      end: vi.fn(),
+      stayConnected: vi.fn(),
+    };
+    TestBed.overrideProvider(IdleSession, { useValue: idle });
     await renderAs('PATIENT');
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
-    element.querySelector<HTMLButtonElement>('.logout')!.click();
+    const menu = await openUserMenu();
+    menu.querySelector<HTMLButtonElement>('.logout')!.click();
 
+    expect(idle.end).toHaveBeenCalled();
     expect(TestBed.inject(AuthService).isAuthenticated()).toBe(false);
     expect(navigate).toHaveBeenCalledWith(['/login']);
+  });
+
+  it('sets the width of the content area from the layout of the route (TEC-18)', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'board', data: { layout: 'board' }, children: [] },
+          { path: 'form', data: { layout: 'form' }, children: [] },
+        ]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    await renderAs('PHYSIOTHERAPIST');
+    const page = () => element.querySelector('main.page')!;
+    expect(page().classList).toContain('layout-data');
+
+    await TestBed.inject(Router).navigateByUrl('/board');
+    await fixture.whenStable();
+    expect(page().classList).toContain('layout-board');
+
+    await TestBed.inject(Router).navigateByUrl('/form');
+    await fixture.whenStable();
+    expect(page().classList).toContain('layout-form');
+    expect(page().classList).not.toContain('layout-board');
   });
 });

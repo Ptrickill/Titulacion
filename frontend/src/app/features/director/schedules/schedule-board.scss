@@ -21,8 +21,10 @@
 
 // ----- wide screens: the table -----
 
+// TEC-18: the table never needs to scroll sideways (fixed layout, 100 % wide), so its row of days can stay under the
+// header of the shell while the page scrolls
 .table-view {
-  overflow-x: auto;
+  overflow-x: clip;
 }
 
 .board {
@@ -33,7 +35,12 @@
   font-size: 13px;
 
   thead th {
+    position: sticky;
+    top: var(--re-header-height);
+    // Above the buttons and blocks of the rows, which are positioned
+    z-index: 2;
     padding: 8px 6px;
+    background: var(--re-card);
     color: var(--re-text-muted);
     font-size: 12px;
     font-weight: 700;

@@ -1,8 +1,27 @@
+@use 'breakpoints' as bp;
+
+// TEC-18: from the large window class the two bar charts share a row (6 + 6 columns); the scales and the table
+// take the whole width
 :host {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   min-width: 0;
+}
+
+@include bp.from(large) {
+  :host {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 16px 24px;
+  }
+
+  :host > * {
+    grid-column: 1 / -1;
+  }
+
+  :host > figure.chart:not(:only-of-type) {
+    grid-column: span 6;
+  }
 }
 
 .chart {
@@ -55,6 +74,13 @@
   thead th {
     color: var(--re-text-muted);
     font-weight: 700;
+  }
+
+  // The values are numbers: aligned to the right, with tabular figures
+  td,
+  thead th:not(:first-child) {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 
   tbody th {

@@ -45,12 +45,16 @@
   color: var(--re-text-muted);
 }
 
-.message {
+.message,
+.rescheduling {
   padding: 10px 12px;
+  border-radius: var(--re-radius-sm);
+}
+
+.message {
   color: var(--re-success);
   background: var(--re-success-bg);
   border: 1px solid var(--re-success-border);
-  border-radius: var(--re-radius-sm);
 
   &.error {
     color: var(--re-danger);
@@ -61,11 +65,9 @@
 
 .rescheduling {
   flex-wrap: wrap;
-  padding: 10px 12px;
   color: var(--re-info);
   background: var(--re-info-bg);
   border: 1px solid var(--re-info-border);
-  border-radius: var(--re-radius-sm);
 
   span {
     flex: 1 1 240px;
@@ -83,6 +85,8 @@
   min-width: 0;
   // The columns are narrow at 1366 px: the appointments and free times adapt to the width of their day
   container-type: inline-size;
+  // The 48 px touch target of the 28 px menu buttons must not go past the last column of the page
+  overflow: clip;
   padding: 10px;
   background: var(--re-card);
   border: 1px solid var(--re-gray-200);
@@ -110,7 +114,7 @@
 .items {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -150,12 +154,20 @@
   overflow-wrap: anywhere;
 }
 
+// TEC-18: the time and the status share the first row of the appointment
 .appointment-head {
   display: flex;
   gap: 4px;
   align-items: center;
   justify-content: space-between;
   min-height: 28px;
+}
+
+.head-main {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  align-items: center;
 }
 
 .menu-button {
@@ -171,14 +183,17 @@
   }
 }
 
-.time {
+.time,
+.patient {
   color: var(--re-text);
+}
+
+.time {
   font-size: 12px;
   font-weight: 700;
 }
 
 .patient {
-  color: var(--re-text);
   font-size: 13px;
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -204,7 +219,7 @@
   gap: 6px;
   align-items: center;
   width: 100%;
-  padding: 6px 8px;
+  padding: 4px 8px;
   color: var(--re-text-teal);
   font: inherit;
   text-align: left;
@@ -256,7 +271,7 @@
 
   .free {
     gap: 4px;
-    padding: 6px;
+    padding: 4px 6px;
   }
 }
 

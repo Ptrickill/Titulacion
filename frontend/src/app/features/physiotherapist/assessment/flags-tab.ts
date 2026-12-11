@@ -17,7 +17,7 @@ import { AssessmentApi, ClinicalCatalog, FlagAnswer } from './assessment-api';
   selector: 'app-flags-tab',
   imports: [ReactiveFormsModule, MatButtonModule, MatButtonToggleModule, MatIconModule],
   template: `
-    <form class="tab-form" [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <form class="tab-form columns" [formGroup]="form" (ngSubmit)="save()" novalidate>
       @for (group of groups(); track group.code) {
         <section class="block" [attr.aria-labelledby]="'flags-' + group.code">
           <h3 class="block-title" [id]="'flags-' + group.code">{{ group.label }}</h3>

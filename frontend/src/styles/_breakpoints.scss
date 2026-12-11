@@ -1,0 +1,35 @@
+// TEC-18: window size classes of Material 3 (m3.material.io/foundations/layout/applying-layout/window-size-classes),
+// the breakpoints of the layout standard (docs/frontend/estandar-de-diseno.md):
+//   compact < 600 px, medium 600–839, expanded 840–1199, large 1200–1599, extra large >= 1600.
+// Use `@include bp.from(expanded)` for "this class and wider" and `@include bp.below(expanded)` for "narrower".
+
+@use 'sass:map';
+
+$classes: (
+  compact: 0,
+  medium: 600px,
+  expanded: 840px,
+  large: 1200px,
+  extra-large: 1600px,
+);
+
+@function min-width($class) {
+  @if not map.has-key($classes, $class) {
+    @error 'Unknown window size class #{$class}';
+  }
+  @return map.get($classes, $class);
+}
+
+/// From the start of a window class and wider.
+@mixin from($class) {
+  @media (min-width: min-width($class)) {
+    @content;
+  }
+}
+
+/// Narrower than the start of a window class (0.02 px less, so `from` and `below` never overlap).
+@mixin below($class) {
+  @media (max-width: min-width($class) - 0.02px) {
+    @content;
+  }
+}

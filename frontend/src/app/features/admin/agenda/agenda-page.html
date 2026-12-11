@@ -175,10 +175,16 @@
                       [class.closed]="item.appointment.status !== 'SCHEDULED'"
                     >
                       <div class="appointment-head">
-                        <span class="time"
-                          >{{ item.appointment.start
-                          }}<span class="until"> – {{ item.appointment.end }}</span></span
-                        >
+                        <span class="head-main">
+                          <span class="time"
+                            >{{ item.appointment.start
+                            }}<span class="until"> – {{ item.appointment.end }}</span></span
+                          >
+                          <app-status-badge
+                            [label]="statusLabels[item.appointment.status]"
+                            [tone]="statusTones[item.appointment.status]"
+                          />
+                        </span>
                         @if (item.appointment.status === 'SCHEDULED') {
                           <button
                             mat-icon-button
@@ -211,13 +217,7 @@
                       @if (showsAll() && item.appointment.physiotherapistName) {
                         <span class="physio">{{ item.appointment.physiotherapistName }}</span>
                       }
-                      <span class="meta">
-                        <span class="type">{{ typeLabels[item.appointment.type] }}</span>
-                        <app-status-badge
-                          [label]="statusLabels[item.appointment.status]"
-                          [tone]="statusTones[item.appointment.status]"
-                        />
-                      </span>
+                      <span class="type">{{ typeLabels[item.appointment.type] }}</span>
                     </article>
                   } @else if (item.kind === 'cancelled') {
                     <article class="appointment system-cancelled">
