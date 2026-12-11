@@ -354,6 +354,10 @@ describe('TherapySessionForm', () => {
       'Contracción isométrica de cuádriceps 3 × 10, 2 al día',
     );
     expect(panels.every((panel) => !panel.classList.contains('mat-expanded'))).toBe(true);
+
+    component['measurementRows'].set([]);
+    await settle();
+    expect(panels[1].querySelector('mat-panel-title')?.textContent?.trim()).toBe('Sin mediciones');
   });
 
   it('keeps the lists of a new session open, without panels', async () => {
