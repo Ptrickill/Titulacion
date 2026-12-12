@@ -52,10 +52,10 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void appliesV1ToV21() {
+    void appliesV1ToV22() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
                 .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17", "18", "19", "20", "21");
+                        "17", "18", "19", "20", "21", "22");
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -171,7 +171,7 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
                     VALUES (?, ?, 'Nombre', 'Apellido', DATE '1980-01-01', 'FEMALE', '+593 99 111 2233',
                             'p@rehabelite.test', ?, 'Ocupación', 'Superior', ?)""";
             other.update(insert, "1710034065", "1710034065", "Av. Ilaló y Río Pita, Valle de los Chillos", "IESS");
-            other.update(insert, "0102030405", "0102030405", "Calle Larga 8-40, Cuenca", "Ninguno");
+            other.update(insert, "0102030400", "0102030400", "Calle Larga 8-40, Cuenca", "Ninguno");
             other.update(insert, "0912345675", "0912345675", "Mz 3 V 12, Guayaquil", "  ninguno ");
             other.update(insert, "1802345671", "1802345671", "Av. Cevallos, Ambato", "Seguro privado");
 
@@ -182,7 +182,7 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
                     SELECT national_id || ':' || has_health_insurance || ':' || address_reference || ':'
                            || (province_code IS NULL AND parish_code IS NULL AND main_street IS NULL)
                     FROM patients ORDER BY national_id""", String.class)).containsExactly(
-                    "0102030405:false:Calle Larga 8-40, Cuenca:true",
+                    "0102030400:false:Calle Larga 8-40, Cuenca:true",
                     "0912345675:false:Mz 3 V 12, Guayaquil:true",
                     "1710034065:true:Av. Ilaló y Río Pita, Valle de los Chillos:true",
                     "1802345671:true:Av. Cevallos, Ambato:true");
@@ -1074,6 +1074,106 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
             assertThatThrownBy(() -> other.update("UPDATE ai_summaries SET discard_reason = 'OTHER' "
                     + "WHERE status = 'DISCARDED'")).rootCause()
                     .hasMessageContaining("ck_ai_summaries_discard_reason");
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
+        }
+    }
+
+    /**
+     * MEJ-14: V22 on a database at V21. Every email is trimmed and in lower case (and stays so), the occupation of a
+     * patient gets the code of its label or common name, any other text becomes OTHER with that text, a text longer
+     * than 60 characters becomes OTHER without it, and the former text is kept.
+     */
+    @Test
+    void v22NormalizesTheEmailsAndCodesTheOccupation() {
+        String database = "mej14_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE DATABASE " + database);
+        try {
+            String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+            DriverManagerDataSource dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                    POSTGRES.getPassword());
+            JdbcTemplate other = new JdbcTemplate(dataSource);
+            configure(dataSource).target("21").load().migrate();
+            Long user = other.queryForObject("""
+                    INSERT INTO users (email, pending_email, password_hash, full_name, role, email_verified_at)
+                    VALUES ('  Fisio.Uno@RehabElite.test ', 'Nuevo@RehabElite.TEST', '$2a$10$hash', 'Fisio Uno',
+                            'PHYSIOTHERAPIST', now())
+                    RETURNING id""", Long.class);
+            other.update("""
+                    INSERT INTO staff_records (user_id, first_name, last_name, email)
+                    VALUES (?, 'Fisio', 'Uno', ' Fisio.Uno@RehabElite.test')""", user);
+            String patient = """
+                    INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex,
+                                          email, occupation)
+                    VALUES (?, ?, 'Rosa', 'Ortiz', DATE '1968-04-12', 'FEMALE', ?, ?)""";
+            other.update(patient, "1710034065", "1710034065", "Rosa.Ortiz@Correo.EC ", "  Médica ");
+            other.update(patient, "0926687856", "0926687856", null, "AMA  DE CASA");
+            other.update(patient, "1713175071", "1713175071", null, "Diseñadora   gráfica");
+            other.update(patient, "0102030400", "0102030400", null, "x".repeat(61));
+            other.update(patient, "1104680135", "1104680135", null, null);
+
+            configure(dataSource).load().migrate();
+
+            assertThat(other.queryForMap("SELECT email, pending_email FROM users WHERE id = ?", user))
+                    .containsEntry("email", "fisio.uno@rehabelite.test")
+                    .containsEntry("pending_email", "nuevo@rehabelite.test");
+            assertThat(other.queryForObject("SELECT email FROM staff_records WHERE user_id = ?", String.class, user))
+                    .isEqualTo("fisio.uno@rehabelite.test");
+            assertThat(other.queryForObject("SELECT email FROM patients WHERE national_id = '1710034065'",
+                    String.class)).isEqualTo("rosa.ortiz@correo.ec");
+            assertThat(other.queryForList("""
+                    SELECT national_id || ':' || coalesce(occupation_code, '-') || ':' || coalesce(occupation_other, '-')
+                           || ':' || coalesce(occupation, '-')
+                    FROM patients ORDER BY national_id""", String.class))
+                    .containsExactly("0102030400:OTHER:-:" + "x".repeat(61),
+                            "0926687856:HOMEMAKER:-:AMA  DE CASA",
+                            "1104680135:-:-:-",
+                            "1710034065:HEALTH_PROFESSIONAL:-:  Médica ",
+                            "1713175071:OTHER:Diseñadora gráfica:Diseñadora   gráfica");
+
+            assertThatThrownBy(() -> other.update("UPDATE users SET email = 'Otro@rehabelite.test' WHERE id = ?",
+                    user)).rootCause().hasMessageContaining("ck_users_email_normalized");
+            assertThatThrownBy(() -> other.update("UPDATE patients SET email = ' a@b.ec' "
+                    + "WHERE national_id = '1710034065'")).rootCause()
+                    .hasMessageContaining("ck_patients_email_normalized");
+            assertThatThrownBy(() -> other.update("UPDATE patients SET occupation_other = 'Chef' "
+                    + "WHERE national_id = '0926687856'")).rootCause()
+                    .hasMessageContaining("ck_patients_occupation_other");
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
+        }
+    }
+
+    /**
+     * MEJ-14: V22 stops on a database where two accounts would share an email once normalized. Nothing is merged or
+     * changed, and the message names only the ids of the rows, never the emails.
+     */
+    @Test
+    void v22StopsWhenTwoAccountsWouldShareAnEmailAndNamesOnlyTheirIds() {
+        String database = "mej14_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE DATABASE " + database);
+        try {
+            String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+            DriverManagerDataSource dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                    POSTGRES.getPassword());
+            JdbcTemplate other = new JdbcTemplate(dataSource);
+            configure(dataSource).target("21").load().migrate();
+            String account = """
+                    INSERT INTO users (email, password_hash, full_name, role, email_verified_at)
+                    VALUES (?, '$2a$10$hash', 'Cuenta Duplicada', 'PHYSIOTHERAPIST', now())
+                    RETURNING id""";
+            Long first = other.queryForObject(account, Long.class, "duplicada@rehabelite.test");
+            Long second = other.queryForObject(account, Long.class, " Duplicada@RehabElite.test");
+
+            assertThatThrownBy(() -> configure(dataSource).load().migrate())
+                    .hasMessageContaining("V22 cannot normalize the emails")
+                    .hasMessageContaining("users.email: ids " + first + ", " + second)
+                    .satisfies(error -> assertThat(error.getMessage()).doesNotContainIgnoringCase("duplicada@"));
+
+            assertThat(other.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE version = '22'",
+                    Integer.class)).isZero();
+            assertThat(other.queryForList("SELECT email FROM users ORDER BY id", String.class))
+                    .containsExactly("duplicada@rehabelite.test", " Duplicada@RehabElite.test");
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
         }

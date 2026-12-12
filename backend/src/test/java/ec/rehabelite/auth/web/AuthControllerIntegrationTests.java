@@ -126,7 +126,7 @@ class AuthControllerIntegrationTests extends AbstractIntegrationTest {
     void invalidRequestBodyIsRejectedWith400() throws Exception {
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"no-es-correo\",\"password\":\"\"}"))
+                        .content("{\"email\":\" \",\"password\":\"\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Datos no válidos"))
                 .andExpect(jsonPath("$.errors.length()").value(2));

@@ -42,27 +42,47 @@
 
   <mat-form-field appearance="fill" subscriptSizing="dynamic" class="main-street">
     <mat-label>Calle principal</mat-label>
-    <input matInput formControlName="mainStreet" autocomplete="off" />
+    <input
+      matInput
+      formControlName="mainStreet"
+      autocomplete="off"
+      [attr.maxlength]="limits.street.max"
+    />
     @if (group().controls.mainStreet.hasError('required')) {
       <mat-error>Ingrese la calle principal.</mat-error>
     } @else {
-      <mat-error>Máximo 150 caracteres.</mat-error>
+      <mat-error>{{ messages.street }}</mat-error>
     }
   </mat-form-field>
 
   <mat-form-field appearance="fill" subscriptSizing="dynamic" class="number">
     <mat-label>Número (opcional)</mat-label>
-    <input matInput formControlName="streetNumber" autocomplete="off" placeholder="N12-34" />
-    <mat-error>Máximo 20 caracteres.</mat-error>
+    <input
+      matInput
+      formControlName="streetNumber"
+      autocomplete="off"
+      placeholder="N12-34"
+      [attr.maxlength]="limits.number.max"
+    />
+    @if (group().controls.streetNumber.hasError('numberLength')) {
+      <mat-error>{{ messages.numberLength }}</mat-error>
+    } @else {
+      <mat-error>{{ messages.number }}</mat-error>
+    }
   </mat-form-field>
 
   <mat-form-field appearance="fill" subscriptSizing="dynamic">
     <mat-label>Calle secundaria</mat-label>
-    <input matInput formControlName="crossStreet" autocomplete="off" />
+    <input
+      matInput
+      formControlName="crossStreet"
+      autocomplete="off"
+      [attr.maxlength]="limits.street.max"
+    />
     @if (group().controls.crossStreet.hasError('required')) {
       <mat-error>Ingrese la calle secundaria.</mat-error>
     } @else {
-      <mat-error>Máximo 150 caracteres.</mat-error>
+      <mat-error>{{ messages.street }}</mat-error>
     }
   </mat-form-field>
 
@@ -73,11 +93,12 @@
       formControlName="reference"
       autocomplete="off"
       placeholder="Frente al parque central"
+      [attr.maxlength]="limits.reference.max"
     />
     @if (group().controls.reference.hasError('required')) {
       <mat-error>Ingrese una referencia.</mat-error>
     } @else {
-      <mat-error>Máximo 255 caracteres.</mat-error>
+      <mat-error>{{ messages.reference }}</mat-error>
     }
   </mat-form-field>
 </div>

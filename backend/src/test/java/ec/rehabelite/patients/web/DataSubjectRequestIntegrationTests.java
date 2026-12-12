@@ -269,11 +269,12 @@ class DataSubjectRequestIntegrationTests extends AbstractIntegrationTest {
 
     private static String updateBody() {
         return """
-                {"admissionDate":"2026-01-15","firstName":"Paciente","lastName":"Por Eliminar",
+                {"admissionDate":"%s","firstName":"Paciente","lastName":"Por Eliminar",
                  "birthDate":"1985-04-12","sex":"FEMALE","phone":"0991112233","email":"nuevo@rehabelite.test",
                  "address":{"provinceCode":"17","cantonCode":"1701","parishCode":"170156","mainStreet":"Av. Ilaló",
                             "crossStreet":"Río Pita","reference":"Frente al parque"},
-                 "occupation":"Contadora","educationLevel":"Superior","hasHealthInsurance":true}""";
+                 "occupation":"ACCOUNTANT_OR_ADMINISTRATOR","educationLevel":"Superior","hasHealthInsurance":true}"""
+                .formatted(TestPatients.today());
     }
 
 }

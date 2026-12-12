@@ -34,16 +34,27 @@ public record AddressRequest(
         @NotBlank @Pattern(regexp = "^\\d{6}$", message = "debe tener 6 dígitos") String parishCode,
 
         @Schema(description = "Calle principal", example = "Av. Ilaló")
-        @NotBlank @Size(max = 150) String mainStreet,
+        @NotBlank
+        @Size(min = PostalAddress.STREET_MIN_LENGTH, max = PostalAddress.STREET_MAX_LENGTH,
+                message = PostalAddress.STREET_MESSAGE)
+        String mainStreet,
 
         @Schema(description = "Número de casa (opcional)", example = "N12-34")
-        @Size(max = 20) String streetNumber,
+        @Size(max = PostalAddress.NUMBER_MAX_LENGTH, message = PostalAddress.NUMBER_LENGTH_MESSAGE)
+        @Pattern(regexp = PostalAddress.NUMBER_PATTERN, message = PostalAddress.NUMBER_MESSAGE)
+        String streetNumber,
 
         @Schema(description = "Calle secundaria", example = "Río Pita")
-        @NotBlank @Size(max = 150) String crossStreet,
+        @NotBlank
+        @Size(min = PostalAddress.STREET_MIN_LENGTH, max = PostalAddress.STREET_MAX_LENGTH,
+                message = PostalAddress.STREET_MESSAGE)
+        String crossStreet,
 
         @Schema(description = "Referencia", example = "Frente al parque central")
-        @NotBlank @Size(max = 255) String reference) {
+        @NotBlank
+        @Size(min = PostalAddress.REFERENCE_MIN_LENGTH, max = PostalAddress.REFERENCE_MAX_LENGTH,
+                message = PostalAddress.REFERENCE_MESSAGE)
+        String reference) {
 
     public static final String INCONSISTENT_PLACE =
             "la parroquia debe pertenecer al cantón y el cantón a la provincia";

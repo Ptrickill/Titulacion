@@ -127,7 +127,7 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
 
   function fillAdmission(): void {
     component()['admission'].patchValue({
-      occupation: 'Ingeniero civil',
+      occupation: 'ENGINEER_OR_ARCHITECT',
       educationLevel: 'Superior',
       hasHealthInsurance: false,
     });
@@ -251,6 +251,67 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
       expect(errors()).toContain('Ingrese una fecha válida en formato dd/mm/aaaa.');
     });
 
+    it('checks the names, the age and the email with the messages of the API (MEJ-14)', async () => {
+      await passIdentification();
+
+      await type('#person-first-name', 'J');
+      await type('#person-last-name', 'Pérez 2');
+      await type('#person-birth-date', '01/01/1900');
+      component()['personal'].controls.email.setValue('rosa@correo');
+      component()['personal'].controls.email.markAsTouched();
+      await fixture.whenStable();
+
+      expect(errors()).toEqual(
+        expect.arrayContaining([
+          'Escriba entre 2 y 50 caracteres.',
+          "Use solo letras, espacios, apóstrofo (') o guion (-).",
+          'La edad no puede ser mayor de 100 años. Revise la fecha de nacimiento.',
+          'Ingrese un correo válido, por ejemplo nombre@dominio.com.',
+        ]),
+      );
+      backend.expectNone((request) => request.params.has('email'));
+    });
+
+    it('limits the admission date to the last 5 days (MEJ-14)', async () => {
+      const admission = component()['admission'].controls.admissionDate;
+      const today = component()['today'] as string;
+      const sixDaysAgo = new Date(`${today}T12:00:00Z`);
+      sixDaysAgo.setUTCDate(sixDaysAgo.getUTCDate() - 6);
+
+      admission.setValue(sixDaysAgo.toISOString().slice(0, 10));
+      expect(admission.errors).toEqual({ tooOld: true });
+      admission.setValue(today);
+      expect(admission.valid).toBe(true);
+    });
+
+    it('asks "¿Cuál?" for the occupation "Otra" and sends its text (MEJ-14)', async () => {
+      await passIdentification();
+      await fillPersonal();
+      await next();
+      fillAdmission();
+      component()['admission'].controls.occupation.setValue('OTHER');
+      await fixture.whenStable();
+
+      expect(element.querySelector('#occupation-other-field')).not.toBeNull();
+      await next();
+      expect(selectedStep()).toBe(2);
+      expect(errors()).toContain('Escriba la ocupación (de 2 a 60 caracteres).');
+
+      await type('#occupation-other-field', '  Diseñadora   gráfica ');
+      await next();
+      expect(selectedStep()).toBe(3);
+      expect(stepContent().textContent).toContain('Diseñadora gráfica');
+
+      await signConsents();
+      button('button.submit').click();
+      await fixture.whenStable();
+      const request = backend.expectOne('/api/patients');
+      expect(request.request.body).toEqual(
+        expect.objectContaining({ occupation: 'OTHER', occupationOther: 'Diseñadora gráfica' }),
+      );
+      request.flush(fakePatient(7));
+    });
+
     it('validates the phone with the same message as the API', async () => {
       await passIdentification();
 
@@ -308,7 +369,7 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
       expect(selectedStep()).toBe(2);
 
       component()['admission'].patchValue({
-        occupation: 'Ingeniero civil',
+        occupation: 'ENGINEER_OR_ARCHITECT',
         educationLevel: 'Superior',
       });
       await next();
@@ -343,6 +404,9 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
           nationalId: '1710034065',
           firstName: 'Juan Carlos',
           lastName: 'Pérez de la Torre',
+          email: 'juan.perez@correo.ec',
+          occupation: 'ENGINEER_OR_ARCHITECT',
+          occupationOther: null,
           hasHealthInsurance: false,
           dataProcessingConsentVersion: FAKE_VERSION,
           emailCommunicationsConsentVersion: null,
@@ -425,6 +489,20 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
       expect(element.querySelector('.record-number')).toBeNull();
     });
 
+    it('asks a staff member for at least 18 years (MEJ-14)', async () => {
+      await passIdentification();
+      const birthDate = component()['personal'].controls.birthDate;
+      const today = component()['today'] as string;
+      const seventeen = `${Number(today.slice(0, 4)) - 17}${today.slice(4)}`;
+
+      birthDate.setValue(seventeen);
+      birthDate.markAsTouched();
+      await fixture.whenStable();
+
+      expect(birthDate.errors).toEqual({ tooYoung: true });
+      expect(errors()).toContain('El personal debe tener al menos 18 años.');
+    });
+
     it('stops at an email that a patient already uses', async () => {
       await passIdentification();
       await fillPersonal([
@@ -463,7 +541,7 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
         birthDate: '1996-03-15',
         sex: 'MALE',
         phone: '0987654321',
-        email: 'Juan.Perez@correo.ec',
+        email: 'juan.perez@correo.ec',
         address: {
           provinceCode: '17',
           cantonCode: '1701',
@@ -542,6 +620,27 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
       await fixture.whenStable();
       backend.expectNone('/api/patients/15');
       expect(selectedStep()).toBe(1);
+    });
+
+    it('asks to choose again an occupation registered as free text (MEJ-14)', async () => {
+      await create({
+        patient: fakePatient(15, {
+          occupation: 'Contadora',
+          occupationCode: null,
+          occupationOther: null,
+          needsCompletion: true,
+        }),
+      });
+
+      expect(component()['admission'].controls.occupation.value).toBeNull();
+      component()['goTo']('review');
+      await fixture.whenStable();
+      button('button.submit').click();
+      await fixture.whenStable();
+
+      backend.expectNone('/api/patients/15');
+      expect(selectedStep()).toBe(2);
+      expect(errors()).toContain('Elija una ocupación de la lista.');
     });
 
     it('saves a patient with PUT', async () => {

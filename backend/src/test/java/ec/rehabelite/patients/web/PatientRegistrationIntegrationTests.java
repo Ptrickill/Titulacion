@@ -109,10 +109,11 @@ class PatientRegistrationIntegrationTests extends AbstractIntegrationTest {
 
     @Test
     void theClientCannotChooseTheMedicalRecordNumber() throws Exception {
-        register(adminToken, body(nationalId, Map.of("medicalRecordNumber", "HC-999", "admissionDate", "2026-01-05")))
+        String admission = TestPatients.today().minusDays(5).toString();
+        register(adminToken, body(nationalId, Map.of("medicalRecordNumber", "HC-999", "admissionDate", admission)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.medicalRecordNumber").value(nationalId))
-                .andExpect(jsonPath("$.admissionDate").value("2026-01-05"));
+                .andExpect(jsonPath("$.admissionDate").value(admission));
     }
 
     @Test
@@ -152,8 +153,14 @@ class PatientRegistrationIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.errors[0].field").value("birthDate"));
         register(adminToken, body(nationalId, Map.of("admissionDate", today.plusDays(1).toString())))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("admissionDate"));
-        register(adminToken, body(nationalId, Map.of("admissionDate", "1990-01-01")))
+                .andExpect(jsonPath("$.errors[0].field").value("admissionDate"))
+                .andExpect(jsonPath("$.errors[0].message").value("La fecha de ingreso no puede ser futura."));
+        register(adminToken, body(nationalId, Map.of("admissionDate", today.minusDays(6).toString())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("admissionDate"))
+                .andExpect(jsonPath("$.errors[0].message").value("La fecha de ingreso puede ser de hasta 5 días atrás."));
+        register(adminToken, body(nationalId, Map.of("birthDate", today.minusDays(1).toString(),
+                        "admissionDate", today.minusDays(3).toString())))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value(
                         "La fecha de nacimiento no puede ser posterior a la fecha de ingreso."));
@@ -233,7 +240,7 @@ class PatientRegistrationIntegrationTests extends AbstractIntegrationTest {
                 Map.entry("phone", "0987654321"),
                 Map.entry("email", "Juan.Perez@correo.ec"),
                 Map.entry("address", ADDRESS),
-                Map.entry("occupation", "Ingeniero civil"),
+                Map.entry("occupation", "ENGINEER_OR_ARCHITECT"),
                 Map.entry("educationLevel", "Superior"),
                 Map.entry("hasHealthInsurance", "true"),
                 Map.entry("dataProcessingConsentVersion", TestPatients.DATA_PROCESSING_VERSION)));

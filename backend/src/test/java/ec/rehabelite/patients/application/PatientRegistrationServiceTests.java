@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
 import ec.rehabelite.auth.CurrentUserProvider;
+import ec.rehabelite.patients.domain.Occupation;
 import ec.rehabelite.patients.domain.Patient;
 import ec.rehabelite.patients.domain.PatientRepository;
 import ec.rehabelite.patients.domain.PersonalData;
@@ -119,7 +120,7 @@ class PatientRegistrationServiceTests {
         return new PersonalData("Juan Carlos", "Pérez Gómez", LocalDate.of(1996, 3, 15), Sex.MALE, "0987654321",
                 "juan.perez@correo.ec",
                 new PostalAddress("17", "1701", "170156", "Av. Ilaló", "N12-34", "Río Pita", "Frente al parque"),
-                "Ingeniero civil", "Superior", true, "Mestizo", "");
+                Occupation.ENGINEER_OR_ARCHITECT, null, "Superior", true, "Mestizo", "");
     }
 
 }

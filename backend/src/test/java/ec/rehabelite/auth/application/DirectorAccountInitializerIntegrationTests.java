@@ -10,6 +10,7 @@ import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.domain.User;
 import ec.rehabelite.auth.domain.UserRepository;
 import ec.rehabelite.shared.config.AppProperties;
+import ec.rehabelite.shared.domain.EmailAddress;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,7 +51,7 @@ class DirectorAccountInitializerIntegrationTests extends AbstractIntegrationTest
 
     @Test
     void createsTheConfiguredOperationsDirectorActivatedAndWithABcryptHash() {
-        User director = userRepository.findByEmail(User.normalizeEmail(properties.initialDirector().email()))
+        User director = userRepository.findByEmail(EmailAddress.normalize(properties.initialDirector().email()))
                 .orElseThrow();
 
         assertThat(director.getRole()).isEqualTo(Role.OPERATIONS_DIRECTOR);

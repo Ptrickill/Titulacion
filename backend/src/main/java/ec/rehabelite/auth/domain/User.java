@@ -3,6 +3,7 @@ package ec.rehabelite.auth.domain;
 import ec.rehabelite.auth.AccountStatus;
 import ec.rehabelite.auth.AccountSummary;
 import ec.rehabelite.auth.Role;
+import ec.rehabelite.shared.domain.EmailAddress;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -13,7 +14,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Locale;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -106,7 +106,7 @@ public class User {
      */
     public static User invite(String email, String fullName, Role role, Long createdBy, Instant now) {
         User user = new User();
-        user.email = normalizeEmail(email);
+        user.email = EmailAddress.normalize(email);
         user.fullName = fullName;
         user.role = role;
         user.active = true;
@@ -115,10 +115,6 @@ public class User {
         user.createdBy = createdBy;
         user.createdAt = now;
         return user;
-    }
-
-    public static String normalizeEmail(String email) {
-        return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
     }
 
     /** The owner has not activated the account yet (no password, email not verified). */
@@ -154,14 +150,14 @@ public class User {
 
     /** MEJ-02: an account not activated yet takes the new email directly; its new activation link goes there. */
     public void changeEmailBeforeActivation(String email, Long updatedBy, Instant now) {
-        this.email = normalizeEmail(email);
+        this.email = EmailAddress.normalize(email);
         this.pendingEmail = null;
         markUpdated(updatedBy, now);
     }
 
     /** MEJ-02: an activated account keeps its email until the owner confirms the new one. */
     public void requestEmailChange(String email, Long updatedBy, Instant now) {
-        this.pendingEmail = normalizeEmail(email);
+        this.pendingEmail = EmailAddress.normalize(email);
         markUpdated(updatedBy, now);
     }
 
@@ -228,7 +224,7 @@ public class User {
      */
     public void anonymize(String placeholderEmail, Long updatedBy, Instant now) {
         active = false;
-        email = normalizeEmail(placeholderEmail);
+        email = EmailAddress.normalize(placeholderEmail);
         pendingEmail = null;
         sessionVersion++;
         markUpdated(updatedBy, now);

@@ -92,7 +92,7 @@ public class PatientDataExportService {
         PersonalDataExport personal = new PersonalDataExport(patient.getId(), patient.getNationalId(),
                 patient.getMedicalRecordNumber(), patient.getFirstName(), patient.getLastName(), patient.getBirthDate(),
                 patient.getSex().name(), patient.getPhone(), patient.getEmail(), address.isEmpty() ? null : address,
-                patient.getOccupation(), patient.getEducationLevel(), patient.getHasHealthInsurance(),
+                patient.occupationText(), patient.getEducationLevel(), patient.getHasHealthInsurance(),
                 patient.getEthnicSelfIdentification(), patient.getReligion(), patient.getAdmissionDate(),
                 patient.getCreatedAt(), patient.getBlockedAt());
         PortalAccountExport account = accounts.summary(patient.getPortalUserId())

@@ -1,6 +1,9 @@
 package ec.rehabelite.patients.domain;
 
 import ec.rehabelite.shared.domain.BusinessRuleException;
+import ec.rehabelite.shared.domain.EmailAddress;
+import ec.rehabelite.shared.domain.PersonAge;
+import ec.rehabelite.shared.domain.PersonName;
 import ec.rehabelite.shared.domain.PhoneNumber;
 import ec.rehabelite.shared.domain.PostalAddress;
 import ec.rehabelite.shared.domain.Sex;
@@ -73,9 +76,21 @@ public class Patient {
     @Embedded
     private PostalAddress address;
 
-    /** Null only after an accepted erasure request (MEJ-06, V13). */
+    /**
+     * The free-text occupation registered before MEJ-14, kept as it was (V22 coded it into {@link #occupationCode}).
+     * New patients leave it null; an accepted erasure request clears it.
+     */
     @Column(length = 100)
     private String occupation;
+
+    /** MEJ-14: null only after an accepted erasure request, or for a former text V22 could not code. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "occupation_code", length = 40)
+    private Occupation occupationCode;
+
+    /** The short text of {@link Occupation#OTHER} (MEJ-14); null with any other code. */
+    @Column(name = "occupation_other", length = 60)
+    private String occupationOther;
 
     /** Null only after an accepted erasure request (MEJ-06, V13). */
     @Column(name = "education_level", length = 50)
@@ -155,8 +170,8 @@ public class Patient {
     }
 
     public PersonalData personalData() {
-        return new PersonalData(firstName, lastName, birthDate, sex, phone, email, address, occupation,
-                educationLevel, Boolean.TRUE.equals(hasHealthInsurance), ethnicSelfIdentification, religion);
+        return new PersonalData(firstName, lastName, birthDate, sex, phone, email, address, occupationCode,
+                occupationOther, educationLevel, Boolean.TRUE.equals(hasHealthInsurance), ethnicSelfIdentification, religion);
     }
 
     private void apply(LocalDate admissionDate, PersonalData data) {
@@ -171,7 +186,8 @@ public class Patient {
         phone = data.phone();
         email = data.email();
         address = data.address();
-        occupation = data.occupation();
+        occupationCode = data.occupation();
+        occupationOther = data.occupationOther();
         educationLevel = data.educationLevel();
         hasHealthInsurance = data.hasHealthInsurance();
         ethnicSelfIdentification = data.ethnicSelfIdentification();
@@ -179,11 +195,27 @@ public class Patient {
     }
 
     /**
-     * Data to complete (MEJ-03): an address registered before the structured address, or a phone outside the rule
-     * of {@link PhoneNumber}. Both are completed when the patient is edited.
+     * Data to complete, required when the patient is edited: an address registered before the structured address or
+     * outside the lengths of MEJ-14 ({@link PostalAddress#followsRules}), a phone outside the rule of
+     * {@link PhoneNumber} (MEJ-03) and, since MEJ-14, names, email or age (on the given day, today in the clinic)
+     * outside their rules, or an occupation without a code or without the text of "Otra".
      */
-    public boolean needsCompletion() {
-        return !PostalAddress.isComplete(address) || !PhoneNumber.isValid(phone);
+    public boolean needsCompletion(LocalDate today) {
+        return !PostalAddress.followsRules(address) || !PhoneNumber.isValid(phone)
+                || !PersonName.isValid(firstName) || !PersonName.isValid(lastName) || !EmailAddress.isValid(email)
+                || !PersonAge.isWithin(birthDate, today, PersonAge.PATIENT_MIN_AGE)
+                || occupationCode == null || !occupationCode.acceptsOther(occupationOther);
+    }
+
+    /**
+     * The occupation as shown: the label of its code, the text of "Otra" or, without a code (or "Otra" without its
+     * text), the free text registered before MEJ-14; null after an accepted erasure request.
+     */
+    public String occupationText() {
+        if (occupationCode == null || occupationCode == Occupation.OTHER && occupationOther == null) {
+            return occupation;
+        }
+        return occupationCode == Occupation.OTHER ? occupationOther : occupationCode.label();
     }
 
     /** "First names last names", the name of the patient's portal account (MEJ-02: always derived from here). */
@@ -211,6 +243,8 @@ public class Patient {
         phone = null;
         address = null;
         occupation = null;
+        occupationCode = null;
+        occupationOther = null;
         educationLevel = null;
         hasHealthInsurance = null;
         ethnicSelfIdentification = null;

@@ -8,6 +8,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { RouterLink } from '@angular/router';
 import { problemDetailMessage } from '../../../core/http/problem-detail';
 import { AccountApi } from '../account-api';
+import { normalizeEmail } from '../../../shared/validation/email';
 
 /**
  * Public page /olvide-contrasena (MEJ-01): asks for a password reset link. It shows the API's answer, which is
@@ -46,7 +47,7 @@ export class ForgotPasswordPage {
     }
     this.submitting.set(true);
     this.errorMessage.set(null);
-    this.api.forgotPassword(this.form.getRawValue().email.trim()).subscribe({
+    this.api.forgotPassword(normalizeEmail(this.form.getRawValue().email)).subscribe({
       next: ({ message }) => {
         this.submitting.set(false);
         this.sentMessage.set(message);

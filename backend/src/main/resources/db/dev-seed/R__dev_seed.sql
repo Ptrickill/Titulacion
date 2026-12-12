@@ -129,6 +129,29 @@ VALUES ('1750000018', '1750000018', 'Rosa Elena', 'Ortiz Vega', DATE '1968-04-12
         'Edificio de prueba, oficina 2', 'Traductora', 'Superior', true, 'Blanco', NULL, DATE '2026-10-28')
 ON CONFLICT (national_id) DO NOTHING;
 
+-- MEJ-14: the occupation is a code of the list (OTHER with its text); the former text above stays as it was.
+-- Only a patient without a code gets one, so a code set in the application is never overwritten.
+UPDATE patients p
+SET occupation_code  = coded.code,
+    occupation_other = coded.other
+FROM (VALUES ('1750000018', 'ACCOUNTANT_OR_ADMINISTRATOR', NULL),
+             ('1750000026', 'PROFESSIONAL_DRIVER', NULL),
+             ('1750000034', 'STUDENT', NULL),
+             ('1750000042', 'RETIRED', NULL),
+             ('1750000059', 'OTHER', 'Diseñadora gráfica'),
+             ('0950000067', 'SALESPERSON', NULL),
+             ('0950000075', 'STUDENT', NULL),
+             ('0150000081', 'ENGINEER_OR_ARCHITECT', NULL),
+             ('1350000095', 'HEALTH_PROFESSIONAL', NULL),
+             ('1850000108', 'ATHLETE', NULL),
+             ('1050000114', 'CRAFT_WORKER', NULL),
+             ('0650000128', 'TEACHER', NULL),
+             ('1150000139', 'LAWYER', NULL),
+             ('2350000143', 'MECHANIC', NULL),
+             ('3050000151', 'OTHER', 'Traductora')) AS coded (national_id, code, other)
+WHERE p.national_id = coded.national_id
+  AND p.occupation_code IS NULL;
+
 -- ---------------------------------------------------------------------
 -- Portal accounts: link each PATIENT account to its patient, once
 -- ---------------------------------------------------------------------

@@ -5,6 +5,7 @@ import ec.rehabelite.auth.StaffAccountCreated;
 import ec.rehabelite.auth.domain.User;
 import ec.rehabelite.auth.domain.UserRepository;
 import ec.rehabelite.shared.config.AppProperties;
+import ec.rehabelite.shared.domain.EmailAddress;
 import java.time.Clock;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -54,7 +55,7 @@ class DirectorAccountInitializer implements ApplicationRunner {
                     + "are not set: nobody can manage the staff");
             return;
         }
-        String email = User.normalizeEmail(director.email());
+        String email = EmailAddress.normalize(director.email());
         if (!userRepository.findByEmailOrPendingEmail(email, email).isEmpty()) {
             log.error("No active operations director exists and INITIAL_DIRECTOR_EMAIL belongs to another account: "
                     + "set an unused email");

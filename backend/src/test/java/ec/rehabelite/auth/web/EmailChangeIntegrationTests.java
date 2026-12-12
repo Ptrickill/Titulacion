@@ -258,13 +258,13 @@ class EmailChangeIntegrationTests extends AbstractIntegrationTest {
 
         mockMvc.perform(put("/api/patients/{id}", patientId).header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON).content("""
-                                {"admissionDate":"2026-01-15","firstName":"rosa elena","lastName":"ORTIZ de la vega",
+                                {"admissionDate":"%s","firstName":"rosa elena","lastName":"ORTIZ de la vega",
                                  "birthDate":"1985-04-12","sex":"FEMALE","phone":"0990000000","email":"%s",
                                  "address":{"provinceCode":"17","cantonCode":"1701","parishCode":"170156",
                                             "mainStreet":"Calle de prueba","crossStreet":"Calle secundaria de prueba",
                                             "reference":"Referencia de prueba"},
-                                 "occupation":"Ocupación de prueba","educationLevel":"Superior",
-                                 "hasHealthInsurance":false}""".formatted(next)))
+                                 "occupation":"TEACHER","educationLevel":"Superior",
+                                 "hasHealthInsurance":false}""".formatted(TestPatients.today(), next)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.portalAccount.emailChangePending").value(true));
 
