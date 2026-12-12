@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { Page } from '../../core/http/page';
 import { AddressValue } from '../forms/location-catalog';
+import { Occupation } from './occupations';
 import { PersonAccount } from './people-api';
 
 export type Sex = 'MALE' | 'FEMALE';
@@ -22,7 +23,9 @@ export interface RegisterPatientRequest {
   email: string;
   /** Structured address (MEJ-03): codes of INEC's catalog and the streets. */
   address: AddressValue;
-  occupation: string;
+  /** MEJ-14: a code of the occupation list, and its short text only for OTHER. */
+  occupation: Occupation;
+  occupationOther: string | null;
   educationLevel: string;
   /** "¿Tiene seguro de salud?" (MEJ-03). */
   hasHealthInsurance: boolean;
@@ -62,17 +65,29 @@ export interface PatientAddress {
 export interface Patient
   extends Omit<
     PersonalDataRequest,
-    'address' | 'phone' | 'email' | 'occupation' | 'educationLevel' | 'hasHealthInsurance'
+    | 'address'
+    | 'phone'
+    | 'email'
+    | 'occupation'
+    | 'occupationOther'
+    | 'educationLevel'
+    | 'hasHealthInsurance'
   > {
   id: number;
   /** Null only after an accepted erasure request (MEJ-06), like occupation, education level and insurance. */
   phone: string | null;
   email: string | null;
+  /**
+   * The occupation as text: the label of its code, the text of "Otra" or, before MEJ-14, the free text that was
+   * registered (then `occupationCode` is null and the patient needs completion).
+   */
   occupation: string | null;
+  occupationCode: Occupation | null;
+  occupationOther: string | null;
   educationLevel: string | null;
   hasHealthInsurance: boolean | null;
   address: PatientAddress;
-  /** "Datos por completar": incomplete address or phone outside the rule (MEJ-03). */
+  /** "Datos por completar": incomplete address, phone outside the rule (MEJ-03) or data outside the rules of MEJ-14. */
   needsCompletion: boolean;
   /** Equal to the national ID. */
   medicalRecordNumber: string;

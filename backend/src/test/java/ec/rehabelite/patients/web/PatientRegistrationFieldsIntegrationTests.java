@@ -120,14 +120,14 @@ class PatientRegistrationFieldsIntegrationTests extends AbstractIntegrationTest 
         // Conocoto (Quito, Pichincha) with Guayaquil, and Quito with Guayas
         for (String address : new String[] {
             """
-            {"provinceCode":"09","cantonCode":"0901","parishCode":"170156","mainStreet":"A","crossStreet":"B",\
-            "reference":"C"}""",
+            {"provinceCode":"09","cantonCode":"0901","parishCode":"170156","mainStreet":"Av. Ilaló","crossStreet":"Río Pita",\
+            "reference":"Frente al parque"}""",
             """
-            {"provinceCode":"09","cantonCode":"1701","parishCode":"170156","mainStreet":"A","crossStreet":"B",\
-            "reference":"C"}""",
+            {"provinceCode":"09","cantonCode":"1701","parishCode":"170156","mainStreet":"Av. Ilaló","crossStreet":"Río Pita",\
+            "reference":"Frente al parque"}""",
             """
-            {"provinceCode":"17","cantonCode":"1701","parishCode":"170199","mainStreet":"A","crossStreet":"B",\
-            "reference":"C"}"""}) {
+            {"provinceCode":"17","cantonCode":"1701","parishCode":"170199","mainStreet":"Av. Ilaló","crossStreet":"Río Pita",\
+            "reference":"Frente al parque"}"""}) {
             register(body(TestPatients.uniqueNationalId(), Map.of("address", address)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errors[0].field").value("address.parishCode"))
@@ -156,10 +156,10 @@ class PatientRegistrationFieldsIntegrationTests extends AbstractIntegrationTest 
         Long patientId = jdbc.queryForObject("""
                 INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex,
                                       phone, email, address_reference, occupation, education_level,
-                                      has_health_insurance)
+                                      has_health_insurance, admission_date)
                 VALUES (?, ?, 'Rosa Elena', 'Ortiz Vega', DATE '1968-04-12', 'FEMALE', '+593 99 111 2233',
-                        'rosa@rehabelite.test', 'Calle Antigua N10-01, Quito', 'Contadora', 'Superior', true)
-                RETURNING id""", Long.class, nationalId, nationalId);
+                        'rosa@rehabelite.test', 'Calle Antigua N10-01, Quito', 'Contadora', 'Superior', true, ?)
+                RETURNING id""", Long.class, nationalId, nationalId, TestPatients.today());
 
         mockMvc.perform(get("/api/patients/{id}", patientId).header(HttpHeaders.AUTHORIZATION, bearer()))
                 .andExpect(status().isOk())
@@ -188,14 +188,12 @@ class PatientRegistrationFieldsIntegrationTests extends AbstractIntegrationTest 
     @Test
     void anOldNameInCapitalsCountsAsAChangeWhenItIsSavedAgain() throws Exception {
         Long patientId = TestPatients.insert(jdbc, "ROSA ELENA", "ORTIZ VEGA");
-        // A fixed past date: the helper takes CURRENT_DATE of the database (UTC), which after 19:00 in Quito is
-        // already tomorrow there and would be rejected as a future admission date
-        String admissionDate = "2026-01-15";
-        jdbc.update("UPDATE patients SET admission_date = DATE '2026-01-15' WHERE id = ?", patientId);
+        // The helper stores today in Quito as the admission date; sending it again is no change
+        String admissionDate = TestPatients.today().toString();
         // The same data the helper stored; only the capitalization of the names differs
         String sameData = updateBody(Map.of("admissionDate", admissionDate, "firstName", "ROSA ELENA",
                 "lastName", "ORTIZ VEGA", "birthDate", "1985-04-12", "phone", "0990000000",
-                "email", "paciente@rehabelite.test", "occupation", "Ocupación de prueba",
+                "email", "paciente@rehabelite.test", "occupation", "TEACHER",
                 "hasHealthInsurance", "false", "address", """
                         {"provinceCode":"17","cantonCode":"1701","parishCode":"170156","mainStreet":"Calle de prueba",\
                         "crossStreet":"Calle secundaria de prueba","reference":"Referencia de prueba"}"""));
@@ -227,7 +225,7 @@ class PatientRegistrationFieldsIntegrationTests extends AbstractIntegrationTest 
                 "phone", "0987654321",
                 "email", "juan.perez@correo.ec",
                 "address", PatientRegistrationIntegrationTests.ADDRESS,
-                "occupation", "Ingeniero civil",
+                "occupation", "ENGINEER_OR_ARCHITECT",
                 "educationLevel", "Superior"));
         fields.put("hasHealthInsurance", "true");
         fields.put("dataProcessingConsentVersion", TestPatients.DATA_PROCESSING_VERSION);
@@ -237,7 +235,7 @@ class PatientRegistrationFieldsIntegrationTests extends AbstractIntegrationTest 
 
     private static String updateBody(Map<String, String> overrides) {
         Map<String, String> fields = new java.util.LinkedHashMap<>(Map.of(
-                "admissionDate", "2026-01-15",
+                "admissionDate", TestPatients.today().toString(),
                 "firstName", "Rosa Elena",
                 "lastName", "Ortiz Vega",
                 "birthDate", "1968-04-12",
@@ -245,7 +243,7 @@ class PatientRegistrationFieldsIntegrationTests extends AbstractIntegrationTest 
                 "phone", "0991112233",
                 "email", "rosa@rehabelite.test",
                 "address", PatientRegistrationIntegrationTests.ADDRESS,
-                "occupation", "Contadora",
+                "occupation", "ACCOUNTANT_OR_ADMINISTRATOR",
                 "educationLevel", "Superior"));
         fields.put("hasHealthInsurance", "true");
         fields.putAll(overrides);

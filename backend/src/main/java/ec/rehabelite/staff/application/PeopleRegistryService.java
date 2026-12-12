@@ -10,16 +10,19 @@ import ec.rehabelite.patients.PatientRegistryCounts;
 import ec.rehabelite.patients.PatientRegistryEntry;
 import ec.rehabelite.patients.PatientRegistrySlice;
 import ec.rehabelite.patients.PortalAccountFilter;
+import ec.rehabelite.shared.domain.ClinicCalendar;
+import ec.rehabelite.shared.domain.EmailAddress;
 import ec.rehabelite.shared.domain.InvalidRequestException;
 import ec.rehabelite.staff.PatientSpecialists;
 import ec.rehabelite.staff.domain.StaffRecord;
 import ec.rehabelite.staff.domain.StaffRecordRepository;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -44,6 +47,7 @@ public class PeopleRegistryService {
     private final PatientDirectory patients;
     private final AccountProvisioning accounts;
     private final PatientSpecialists patientSpecialists;
+    private final Clock clock;
 
     /** Filter by the status of the account: NONE is a person without account. */
     public enum AccountFilter {
@@ -122,12 +126,13 @@ public class PeopleRegistryService {
         Map<Long, String> specialists = patientSlice.content().isEmpty() ? Map.of()
                 : patientSpecialists.namesOf(patientSlice.content().stream().map(PatientRegistryEntry::id).toList());
 
+        LocalDate today = ClinicCalendar.today(clock);
         List<PersonEntry> content = new ArrayList<>();
         staff.forEach(record -> {
             AccountSummary account = accountsById.get(record.getUserId());
             content.add(new PersonEntry(PersonType.STAFF, record.getId(), record.getNationalId(),
                     record.getFirstName(), record.getLastName(), account == null ? null : account.role(),
-                    record.getEmail(), record.getPhone(), record.needsCompletion(), account, false, null));
+                    record.getEmail(), record.getPhone(), record.needsCompletion(today), account, false, null));
         });
         patientSlice.content().forEach(patient -> content.add(new PersonEntry(PersonType.PATIENT, patient.id(),
                 patient.nationalId(), patient.firstName(), patient.lastName(), Role.PATIENT, patient.email(),
@@ -185,7 +190,7 @@ public class PeopleRegistryService {
                     patientId, patients.fullNames(List.of(patientId)).get(patientId), "nationalId")));
         }
         if (email != null && !email.isBlank()) {
-            String normalized = email.strip().toLowerCase(Locale.ROOT);
+            String normalized = EmailAddress.normalize(email);
             staffRepository.findByEmail(normalized).ifPresent(record -> add(found,
                     new PersonMatch(PersonType.STAFF, record.getId(), record.fullName(), "email")));
             List<Long> patientIds = new ArrayList<>(patients.idsWithEmail(normalized));

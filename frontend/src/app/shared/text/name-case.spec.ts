@@ -22,6 +22,12 @@ describe('nameCase', () => {
     expect(nameCase('maría-josé')).toBe('María-José');
   });
 
+  it('capitalizes after the apostrophe of an elided particle (MEJ-14)', () => {
+    expect(nameCase("O'BRIEN")).toBe("O'Brien");
+    expect(nameCase('d’alessandro')).toBe("D'Alessandro");
+    expect(nameCase('JOSE\u0301')).toBe('José');
+  });
+
   it('handles empty values', () => {
     expect(nameCase(null)).toBe('');
     expect(nameCase('   ')).toBe('');

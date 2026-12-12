@@ -1,6 +1,7 @@
 package ec.rehabelite.patients.web;
 
 import ec.rehabelite.catalogs.AddressView;
+import ec.rehabelite.patients.domain.Occupation;
 import ec.rehabelite.shared.domain.Sex;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -27,7 +28,11 @@ record PatientResponse(
                 example = "juan.perez@correo.ec")
         String email,
         @Schema(description = "Dirección estructurada (MEJ-03)") AddressView address,
-        @Schema(description = "Ocupación", example = "Ingeniero civil") String occupation,
+        @Schema(description = "Ocupación como se muestra: la etiqueta de la lista, el texto de \"Otra\" o el texto "
+                + "registrado antes de MEJ-14", example = "Ingeniero o arquitecto") String occupation,
+        @Schema(description = "Código de la ocupación (MEJ-14); null si el texto anterior no se pudo codificar",
+                example = "ENGINEER_OR_ARCHITECT") Occupation occupationCode,
+        @Schema(description = "El texto de \"Otra\"; null con otro código", example = "null") String occupationOther,
         @Schema(description = "Nivel de instrucción", example = "Superior") String educationLevel,
         @Schema(description = "¿Tiene seguro de salud?; null si se borró por una solicitud de eliminación (MEJ-06)",
                 example = "true") Boolean hasHealthInsurance,

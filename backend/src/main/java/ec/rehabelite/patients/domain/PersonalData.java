@@ -1,15 +1,16 @@
 package ec.rehabelite.patients.domain;
 
+import ec.rehabelite.shared.domain.EmailAddress;
 import ec.rehabelite.shared.domain.NameCase;
 import ec.rehabelite.shared.domain.PostalAddress;
 import ec.rehabelite.shared.domain.Sex;
 import java.time.LocalDate;
-import java.util.Locale;
 
 /**
  * Personal (non-clinical) data of a patient. Names and surnames are stored without extra spaces and with a capital
- * initial (MEJ-03, {@link NameCase}), text is stored trimmed, the email in lower case, and blank optional values
- * (ethnic self-identification, religion) as null.
+ * initial (MEJ-03, {@link NameCase}), text is stored trimmed, the email normalized ({@link EmailAddress}), and blank
+ * optional values (ethnic self-identification, religion) as null. MEJ-14: the occupation is a code of
+ * {@link Occupation}, with its short text only for {@link Occupation#OTHER}.
  */
 public record PersonalData(
         String firstName,
@@ -19,7 +20,8 @@ public record PersonalData(
         String phone,
         String email,
         PostalAddress address,
-        String occupation,
+        Occupation occupation,
+        String occupationOther,
         String educationLevel,
         boolean hasHealthInsurance,
         String ethnicSelfIdentification,
@@ -29,11 +31,15 @@ public record PersonalData(
         firstName = NameCase.of(firstName);
         lastName = NameCase.of(lastName);
         phone = strip(phone);
-        email = email == null ? null : email.strip().toLowerCase(Locale.ROOT);
-        occupation = strip(occupation);
+        email = EmailAddress.normalize(email);
+        occupationOther = occupation == Occupation.OTHER ? blankToNull(collapse(occupationOther)) : null;
         educationLevel = strip(educationLevel);
         ethnicSelfIdentification = blankToNull(ethnicSelfIdentification);
         religion = blankToNull(religion);
+    }
+
+    private static String collapse(String value) {
+        return value == null ? null : value.replaceAll("\\s+", " ");
     }
 
     private static String strip(String value) {

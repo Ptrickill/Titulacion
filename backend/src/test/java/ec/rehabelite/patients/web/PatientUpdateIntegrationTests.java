@@ -51,6 +51,9 @@ class PatientUpdateIntegrationTests extends AbstractIntegrationTest {
     private Long patientId;
     private String nationalId;
 
+    /** A corrected admission date, two days before the registration day (today): accepted (MEJ-14). */
+    private static final String ADMISSION = TestPatients.today().minusDays(2).toString();
+
     @BeforeEach
     void setUp() {
         admin = createUser(Role.ADMINISTRATOR);
@@ -73,7 +76,7 @@ class PatientUpdateIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.hasHealthInsurance").value(true))
                 .andExpect(jsonPath("$.needsCompletion").value(false))
                 .andExpect(jsonPath("$.religion").value("Católica"))
-                .andExpect(jsonPath("$.admissionDate").value("2026-01-15"))
+                .andExpect(jsonPath("$.admissionDate").value(ADMISSION))
                 .andExpect(jsonPath("$.age").isNumber())
                 .andExpect(jsonPath("$.updatedAt").isNotEmpty())
                 .andExpect(jsonPath("$.nationalId").value(nationalId));
@@ -89,7 +92,7 @@ class PatientUpdateIntegrationTests extends AbstractIntegrationTest {
                 .containsEntry("national_id", nationalId)
                 .containsEntry("medical_record_number", nationalId);
         assertThat(row.get("updated_at")).isNotNull();
-        assertThat(row.get("admission_date").toString()).isEqualTo("2026-01-15");
+        assertThat(row.get("admission_date").toString()).isEqualTo(ADMISSION);
         assertThat(auditAuthors(patientId)).containsExactly(admin.getId());
     }
 
@@ -126,10 +129,16 @@ class PatientUpdateIntegrationTests extends AbstractIntegrationTest {
 
     @Test
     void invalidDataIsRejectedWithoutChanges() throws Exception {
-        update(adminToken, patientId, body(Map.of("admissionDate", "1980-01-01")))
+        update(adminToken, patientId, body(Map.of("birthDate", TestPatients.today().minusDays(1).toString(),
+                "admissionDate", TestPatients.today().minusDays(3).toString())))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value(
                         "La fecha de nacimiento no puede ser posterior a la fecha de ingreso."));
+        // MEJ-14: a corrected admission date stays within 5 days before the registration day
+        update(adminToken, patientId, body(Map.of("admissionDate", "1980-01-01")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(
+                        "La fecha de ingreso puede ser de hasta 5 días antes del registro del paciente."));
         update(adminToken, patientId, body(Map.of("email", "no-es-correo")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("email"));
@@ -167,7 +176,7 @@ class PatientUpdateIntegrationTests extends AbstractIntegrationTest {
     /** Valid update with the patient's names; {@code overrides} replace or add fields (strings only). */
     private static String body(Map<String, String> overrides) {
         Map<String, String> fields = new LinkedHashMap<>(Map.ofEntries(
-                Map.entry("admissionDate", "2026-01-15"),
+                Map.entry("admissionDate", ADMISSION),
                 Map.entry("firstName", "Rosa Elena"),
                 Map.entry("lastName", "Ortiz Vega"),
                 Map.entry("birthDate", "1985-04-12"),
@@ -178,7 +187,7 @@ class PatientUpdateIntegrationTests extends AbstractIntegrationTest {
                         {"provinceCode":"17","cantonCode":"1701","parishCode":"170112",\
                         "mainStreet":"Av. 6 de Diciembre","streetNumber":"N34-12","crossStreet":"Av. Portugal",\
                         "reference":"Edificio azul"}"""),
-                Map.entry("occupation", "Contadora"),
+                Map.entry("occupation", "ACCOUNTANT_OR_ADMINISTRATOR"),
                 Map.entry("educationLevel", "Superior"),
                 Map.entry("hasHealthInsurance", "true")));
         fields.putAll(overrides);

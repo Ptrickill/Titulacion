@@ -5,6 +5,7 @@ import ec.rehabelite.audit.AuditLogService;
 import ec.rehabelite.auth.domain.AccountTokenPurpose;
 import ec.rehabelite.auth.domain.User;
 import ec.rehabelite.auth.domain.UserRepository;
+import ec.rehabelite.shared.domain.EmailAddress;
 import ec.rehabelite.shared.domain.InvalidRequestException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -94,7 +95,7 @@ public class AccountAccessService {
      */
     @Transactional
     public void requestPasswordReset(String email) {
-        Optional<User> found = userRepository.findByEmail(User.normalizeEmail(email));
+        Optional<User> found = userRepository.findByEmail(EmailAddress.normalize(email));
         if (found.isEmpty()) {
             auditLogService.record(AuditAction.RESET_REQUEST, AUDITED_ENTITY, null);
             log.info("Password reset requested for an unknown email");

@@ -14,6 +14,7 @@ import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
 import ec.rehabelite.auth.AccountProvisioning;
 import ec.rehabelite.auth.CurrentUserProvider;
+import ec.rehabelite.patients.domain.Occupation;
 import ec.rehabelite.patients.domain.Patient;
 import ec.rehabelite.patients.domain.PatientRepository;
 import ec.rehabelite.patients.domain.PersonalData;
@@ -93,7 +94,7 @@ class PatientManagementServiceTests {
         patient.linkPortalAccount(PORTAL_USER_ID);
 
         service.update(PATIENT_ID, ADMISSION, new PersonalData("JUAN carlos", "pérez gómez", LocalDate.of(1996, 3, 15),
-                Sex.MALE, "0987654321", "juan.nuevo@correo.ec", address(), "Ingeniero civil", "Superior", true, null,
+                Sex.MALE, "0987654321", "juan.nuevo@correo.ec", address(), Occupation.ENGINEER_OR_ARCHITECT, null, "Superior", true, null,
                 null));
 
         verify(identityRules).checkEmail("juan.nuevo@correo.ec", PORTAL_USER_ID);
@@ -122,7 +123,7 @@ class PatientManagementServiceTests {
 
     private static PersonalData personalData(String phone, String email) {
         return new PersonalData("Juan Carlos", "Pérez Gómez", LocalDate.of(1996, 3, 15), Sex.MALE, phone, email,
-                address(), "Ingeniero civil", "Superior", true, null, null);
+                address(), Occupation.ENGINEER_OR_ARCHITECT, null, "Superior", true, null, null);
     }
 
     private static PostalAddress address() {

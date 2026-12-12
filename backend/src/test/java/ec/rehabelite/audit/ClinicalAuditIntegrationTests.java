@@ -96,7 +96,7 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
         Long patientId = TestPatients.insert(jdbc, "Rosa Elena", "Ortiz Vega");
 
         perform(admin, put("/api/patients/{id}", patientId).contentType(MediaType.APPLICATION_JSON)
-                .content(patientBody("\"admissionDate\":\"2026-01-15\",")))
+                .content(patientBody("\"admissionDate\":\"%s\",".formatted(TestPatients.today()))))
                 .andExpect(status().isOk());
 
         assertSingleEntry(admin, "UPDATE", "Patient", patientId);
@@ -905,7 +905,7 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
                  "address":{"provinceCode":"17","cantonCode":"1701","parishCode":"170112",
                             "mainStreet":"Av. 6 de Diciembre","streetNumber":"N34-12","crossStreet":"Av. Portugal",
                             "reference":"Edificio azul"},
-                 "occupation":"Contadora","educationLevel":"Superior","hasHealthInsurance":true,
+                 "occupation":"ACCOUNTANT_OR_ADMINISTRATOR","educationLevel":"Superior","hasHealthInsurance":true,
                  "dataProcessingConsentVersion":"%s"}"""
                 .formatted(extraFields, TestPatients.DATA_PROCESSING_VERSION);
     }

@@ -1,6 +1,9 @@
 package ec.rehabelite.patients.domain;
 
+import ec.rehabelite.shared.domain.EmailAddress;
 import ec.rehabelite.shared.domain.NationalId;
+import ec.rehabelite.shared.domain.PersonName;
+import ec.rehabelite.shared.domain.PostalAddress;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
@@ -66,6 +69,39 @@ class DevSeedDataTests {
 
         assertThat(nationalIds).hasSize(5).doesNotHaveDuplicates().doesNotContainAnyElementsOf(patientIds);
         assertThat(script).contains("ON CONFLICT (user_id) DO UPDATE", "WHERE staff_records.national_id IS NULL");
+    }
+
+    /**
+     * MEJ-14: every seed patient gets a code of the occupation list (with its text only for OTHER), and the names,
+     * emails and address parts of the patients follow the rules of the forms.
+     */
+    @Test
+    void thePatientsHaveCodedOccupationsAndDataThatFollowTheRules() {
+        Matcher coded = Pattern.compile("\\('(\\d{10})', '([A-Z_]+)', (NULL|'([^']+)')\\)").matcher(script);
+        List<String> codedIds = new ArrayList<>();
+        while (coded.find()) {
+            Occupation occupation = Occupation.valueOf(coded.group(2));
+            assertThat(occupation.acceptsOther(coded.group(4))).as("occupation of %s", coded.group(1)).isTrue();
+            codedIds.add(coded.group(1));
+        }
+        List<String> patientIds = new ArrayList<>();
+        Matcher row = Pattern.compile("\\('(\\d{10})', '\\d{10}', '([^']+)', '([^']+)', DATE '[\\d-]+', '[A-Z]+', "
+                + "'\\d+',\\s+'([^']+)', '\\d{2}', '\\d{4}', '\\d{6}', '([^']+)', (?:NULL|'([^']+)'), '([^']+)',\\s+'([^']+)'")
+                .matcher(script);
+        while (row.find()) {
+            String id = row.group(1);
+            assertThat(PersonName.isValid(row.group(2))).as("first name of %s", id).isTrue();
+            assertThat(PersonName.isValid(row.group(3))).as("last name of %s", id).isTrue();
+            assertThat(EmailAddress.isValid(row.group(4))).as("email of %s", id).isTrue();
+            PostalAddress address = new PostalAddress("17", "1701", "170112", row.group(5), row.group(6),
+                    row.group(7), row.group(8));
+            assertThat(address.followsRules()).as("address of %s", id).isTrue();
+            patientIds.add(id);
+        }
+
+        assertThat(patientIds).hasSize(15);
+        assertThat(codedIds).containsExactlyInAnyOrderElementsOf(patientIds);
+        assertThat(script).contains("AND p.occupation_code IS NULL");
     }
 
     @Test

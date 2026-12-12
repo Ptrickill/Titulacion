@@ -12,9 +12,11 @@ import ec.rehabelite.patients.PortalAccountFilter;
 import ec.rehabelite.patients.domain.Patient;
 import ec.rehabelite.patients.domain.PatientName;
 import ec.rehabelite.patients.domain.PatientRepository;
+import ec.rehabelite.shared.domain.ClinicCalendar;
+import ec.rehabelite.shared.domain.EmailAddress;
+import java.time.Clock;
 import java.util.Collection;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -31,6 +33,7 @@ class PatientDirectoryService implements PatientDirectory {
 
     private final PatientRepository patientRepository;
     private final AddressFormatter addressFormatter;
+    private final Clock clock;
 
     @Override
     @Transactional(readOnly = true)
@@ -82,7 +85,7 @@ class PatientDirectoryService implements PatientDirectory {
     @Override
     @Transactional(readOnly = true)
     public List<Long> idsWithEmail(String email) {
-        return email == null ? List.of() : patientRepository.findIdsByEmail(email.strip().toLowerCase(Locale.ROOT));
+        return email == null ? List.of() : patientRepository.findIdsByEmail(EmailAddress.normalize(email));
     }
 
     @Override
@@ -92,7 +95,7 @@ class PatientDirectoryService implements PatientDirectory {
         List<PatientRegistryEntry> content = limit <= 0 || offset >= total
                 ? List.of()
                 : patientRepository.searchSlice(query, accounts.withoutAccount(), accounts.accountIds(), offset,
-                        limit).stream().map(PatientDirectoryService::toRegistryEntry).toList();
+                        limit).stream().map(this::toRegistryEntry).toList();
         return new PatientRegistrySlice(content, total);
     }
 
@@ -108,10 +111,10 @@ class PatientDirectoryService implements PatientDirectory {
                 patient.getFirstName(), patient.getLastName(), patient.getBirthDate());
     }
 
-    private static PatientRegistryEntry toRegistryEntry(Patient patient) {
+    private PatientRegistryEntry toRegistryEntry(Patient patient) {
         return new PatientRegistryEntry(patient.getId(), patient.getNationalId(), patient.getFirstName(),
                 patient.getLastName(), patient.getEmail(), patient.getPhone(),
-                !patient.isBlocked() && patient.needsCompletion(), patient.getPortalUserId(), patient.isBlocked());
+                !patient.isBlocked() && patient.needsCompletion(ClinicCalendar.today(clock)), patient.getPortalUserId(), patient.isBlocked());
     }
 
     private PatientProfile toProfile(Patient patient) {
@@ -119,7 +122,7 @@ class PatientDirectoryService implements PatientDirectory {
         return new PatientProfile(patient.getId(), patient.getNationalId(), patient.getMedicalRecordNumber(),
                 patient.getFirstName(), patient.getLastName(), patient.getBirthDate(), patient.getSex().name(),
                 patient.getPhone(), patient.getEmail(), address.formatted(), address.complete(),
-                patient.getOccupation(), patient.getEducationLevel(), patient.getHasHealthInsurance(),
+                patient.occupationText(), patient.getEducationLevel(), patient.getHasHealthInsurance(),
                 patient.getAdmissionDate());
     }
 

@@ -258,7 +258,7 @@ class PatientConsentIntegrationTests extends AbstractIntegrationTest {
                  "sex":"FEMALE","phone":"0991112233","email":"rosa.%s@correo.ec",
                  "address":{"provinceCode":"17","cantonCode":"1701","parishCode":"170156","mainStreet":"Av. Ilaló",
                             "crossStreet":"Río Pita","reference":"Frente al parque"},
-                 "occupation":"Contadora","educationLevel":"Superior","hasHealthInsurance":true%s}"""
+                 "occupation":"ACCOUNTANT_OR_ADMINISTRATOR","educationLevel":"Superior","hasHealthInsurance":true%s}"""
                 .formatted(nationalId, UUID.randomUUID(), consents);
     }
 

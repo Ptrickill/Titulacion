@@ -16,7 +16,7 @@ interface StaffWebMapper {
     @Mapping(target = "address", expression = "java(addressFormatter.view(staff.getAddress()))")
     @Mapping(target = "role", expression = "java(account == null ? null : account.role())")
     @Mapping(target = "account", expression = "java(AccountResponse.of(account))")
-    @Mapping(target = "needsCompletion", expression = "java(staff.needsCompletion())")
+    @Mapping(target = "needsCompletion", expression = "java(staff.needsCompletion(today))")
     StaffResponse toResponse(StaffRecord staff, @Context LocalDate today, @Context AddressFormatter addressFormatter,
             @Context AccountSummary account);
 

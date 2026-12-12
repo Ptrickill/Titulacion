@@ -254,12 +254,12 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
                 + "\",\"emailCommunicationsConsentVersion\":\"" + TestPatients.EMAIL_COMMUNICATIONS_VERSION + "\""
                 : "";
         return """
-                {%s"admissionDate":"2026-01-15","firstName":"%s","lastName":"%s","birthDate":"1985-04-12",
+                {%s"admissionDate":"%s","firstName":"%s","lastName":"%s","birthDate":"1985-04-12",
                  "sex":"FEMALE","phone":"%s","email":"%s",
                  "address":{"provinceCode":"17","cantonCode":"1701","parishCode":"170156","mainStreet":"Av. Ilaló",
                             "crossStreet":"Río Pita","reference":"Frente al parque"},
-                 "occupation":"Contadora","educationLevel":"Superior","hasHealthInsurance":true%s}"""
-                .formatted(identification, FIRST_NAME, LAST_NAME, phone, email, consents);
+                 "occupation":"ACCOUNTANT_OR_ADMINISTRATOR","educationLevel":"Superior","hasHealthInsurance":true%s}"""
+                .formatted(identification, TestPatients.today(), FIRST_NAME, LAST_NAME, phone, email, consents);
     }
 
 }

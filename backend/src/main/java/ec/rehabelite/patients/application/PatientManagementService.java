@@ -9,6 +9,8 @@ import ec.rehabelite.patients.domain.Patient;
 import ec.rehabelite.patients.domain.PatientRepository;
 import ec.rehabelite.patients.domain.PersonalData;
 import ec.rehabelite.shared.domain.BusinessRuleException;
+import ec.rehabelite.shared.domain.ClinicCalendar;
+import ec.rehabelite.shared.domain.InvalidRequestException;
 import ec.rehabelite.shared.domain.ResourceNotFoundException;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -36,6 +38,10 @@ public class PatientManagementService {
     private final AccountProvisioning accounts;
     private final CurrentUserProvider currentUserProvider;
     private final AuditLogService auditLogService;
+    static final int ADMISSION_WINDOW_DAYS = 5;
+    static final String ADMISSION_OUTSIDE_REGISTRATION =
+            "La fecha de ingreso puede ser de hasta 5 días antes del registro del paciente.";
+
     private final Clock clock;
 
     /** Partial, accent- and case-insensitive search by name, or by the beginning of the national ID. */
@@ -56,6 +62,8 @@ public class PatientManagementService {
      * @throws ec.rehabelite.shared.domain.BusinessRuleException if the birth date is after the admission date, the
      *         email changes while the portal account is deactivated, or the patient is blocked by an erasure request
      *         (MEJ-06)
+     * @throws InvalidRequestException if the admission date changes to more than 5 days before the patient's
+     *         registration day or after it (MEJ-14)
      * @throws ec.rehabelite.shared.domain.ExternalServiceException if the link to the new email cannot be sent;
      *         nothing changes then
      */
@@ -66,6 +74,7 @@ public class PatientManagementService {
         if (patient.isBlocked()) {
             throw new BusinessRuleException(PatientConsents.PATIENT_BLOCKED);
         }
+        checkAdmissionDate(patient, admissionDate);
         boolean emailChanged = !data.email().equals(patient.getEmail());
         if (emailChanged) {
             identityRules.checkEmail(data.email(), patient.getPortalUserId());
@@ -83,6 +92,20 @@ public class PatientManagementService {
             }
         }
         return patient;
+    }
+
+    /**
+     * MEJ-14: an unchanged admission date is kept, however old (patients registered before the rule); a corrected one
+     * must stay between 5 days before the registration day of the patient (in the clinic) and that day.
+     */
+    private static void checkAdmissionDate(Patient patient, LocalDate admissionDate) {
+        if (admissionDate.equals(patient.getAdmissionDate())) {
+            return;
+        }
+        LocalDate registered = LocalDate.ofInstant(patient.getCreatedAt(), ClinicCalendar.ZONE);
+        if (admissionDate.isAfter(registered) || admissionDate.isBefore(registered.minusDays(ADMISSION_WINDOW_DAYS))) {
+            throw new InvalidRequestException(ADMISSION_OUTSIDE_REGISTRATION);
+        }
     }
 
 }

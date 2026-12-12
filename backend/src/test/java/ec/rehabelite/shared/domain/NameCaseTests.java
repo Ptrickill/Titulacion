@@ -28,6 +28,14 @@ class NameCaseTests {
         assertThat(NameCase.of("ATOCHA – FICOA")).isEqualTo("Atocha – Ficoa");
     }
 
+    /** MEJ-14: after an apostrophe that follows a single letter, and with the typographic apostrophe as a plain one. */
+    @Test
+    void capitalizesAfterTheApostropheOfAnElidedParticle() {
+        assertThat(NameCase.of("O'BRIEN")).isEqualTo("O'Brien");
+        assertThat(NameCase.of("d\u2019alessandro")).isEqualTo("D'Alessandro");
+        assertThat(NameCase.of("JOSE\u0301")).isEqualTo("José");
+    }
+
     @Test
     void handlesNullAndBlank() {
         assertThat(NameCase.of(null)).isNull();

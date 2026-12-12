@@ -1,6 +1,9 @@
 package ec.rehabelite.staff.domain;
 
 import ec.rehabelite.shared.domain.BusinessRuleException;
+import ec.rehabelite.shared.domain.EmailAddress;
+import ec.rehabelite.shared.domain.PersonAge;
+import ec.rehabelite.shared.domain.PersonName;
 import ec.rehabelite.shared.domain.PhoneNumber;
 import ec.rehabelite.shared.domain.PostalAddress;
 import ec.rehabelite.shared.domain.Sex;
@@ -144,11 +147,13 @@ public class StaffRecord {
 
     /**
      * Data to complete: a record of an account created before MEJ-02 (no national ID, birth date, sex, address or
-     * last name) or a phone outside the rule of {@link PhoneNumber}.
+     * last name), a phone outside the rule of {@link PhoneNumber} and, since MEJ-14, names, email, address lengths or
+     * age (on the given day, today in the clinic: from 18 to 100) outside their rules.
      */
-    public boolean needsCompletion() {
-        return nationalId == null || birthDate == null || sex == null || lastName.isBlank()
-                || !PhoneNumber.isValid(phone) || !PostalAddress.isComplete(address);
+    public boolean needsCompletion(LocalDate today) {
+        return nationalId == null || sex == null || !PersonName.isValid(firstName) || !PersonName.isValid(lastName)
+                || !PersonAge.isWithin(birthDate, today, PersonAge.STAFF_MIN_AGE) || !EmailAddress.isValid(email)
+                || !PhoneNumber.isValid(phone) || !PostalAddress.followsRules(address);
     }
 
     /** Completed years on the given date; null without a birth date. */

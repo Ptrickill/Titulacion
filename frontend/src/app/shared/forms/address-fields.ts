@@ -1,9 +1,11 @@
 import { Component, computed, DestroyRef, inject, input, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
+  AbstractControl,
   FormControl,
   FormGroup,
   ReactiveFormsModule,
+  ValidationErrors,
   ValidatorFn,
   Validators,
 } from '@angular/forms';
@@ -26,17 +28,60 @@ export type AddressForm = FormGroup<{
   reference: FormControl<string>;
 }>;
 
+/** Limits of the address parts (MEJ-14), the same as the backend's PostalAddress. */
+export const ADDRESS_LIMITS = {
+  street: { min: 3, max: 100 },
+  number: { max: 15 },
+  reference: { min: 2, max: 100 },
+} as const;
+
+/** Spanish messages of the address rules, the same as the API's. */
+export const ADDRESS_MESSAGES = {
+  street: 'Escriba entre 3 y 100 caracteres.',
+  number: 'Use letras, dígitos, guion o barra (por ejemplo N12-34 o S/N).',
+  numberLength: 'Escriba hasta 15 caracteres.',
+  reference: 'Escriba entre 2 y 100 caracteres.',
+} as const;
+
+const STREET_NUMBER = /^[\p{Script=Latin}0-9/ -]+$/u;
+
+/** `{ length: true }` when the trimmed text is outside [min, max]; empty values are left to `required`. */
+export function trimmedLengthValidator(min: number, max: number): ValidatorFn {
+  return (control: AbstractControl): ValidationErrors | null => {
+    const text = ((control.value as string | null) ?? '').trim();
+    return text && (text.length < min || text.length > max) ? { length: true } : null;
+  };
+}
+
+/** The number of the house (optional): up to 15 letters, digits, hyphens, slashes or spaces ("N12-34", "S/N"). */
+export const streetNumberValidator: ValidatorFn = (
+  control: AbstractControl,
+): ValidationErrors | null => {
+  const text = ((control.value as string | null) ?? '').trim();
+  if (!text) {
+    return null;
+  }
+  if (text.length > ADDRESS_LIMITS.number.max) {
+    return { numberLength: true };
+  }
+  return STREET_NUMBER.test(text) ? null : { streetNumber: true };
+};
+
 export function createAddressForm(value?: Partial<AddressValue> | null): AddressForm {
   const text = (initial: string | null | undefined, validators: ValidatorFn[]) =>
     new FormControl(initial ?? '', { nonNullable: true, validators });
+  const street = trimmedLengthValidator(ADDRESS_LIMITS.street.min, ADDRESS_LIMITS.street.max);
   return new FormGroup({
     provinceCode: text(value?.provinceCode, [Validators.required]),
     cantonCode: text(value?.cantonCode, [Validators.required]),
     parishCode: text(value?.parishCode, [Validators.required]),
-    mainStreet: text(value?.mainStreet, [Validators.required, Validators.maxLength(150)]),
-    streetNumber: text(value?.streetNumber, [Validators.maxLength(20)]),
-    crossStreet: text(value?.crossStreet, [Validators.required, Validators.maxLength(150)]),
-    reference: text(value?.reference, [Validators.required, Validators.maxLength(255)]),
+    mainStreet: text(value?.mainStreet, [Validators.required, street]),
+    streetNumber: text(value?.streetNumber, [streetNumberValidator]),
+    crossStreet: text(value?.crossStreet, [Validators.required, street]),
+    reference: text(value?.reference, [
+      Validators.required,
+      trimmedLengthValidator(ADDRESS_LIMITS.reference.min, ADDRESS_LIMITS.reference.max),
+    ]),
   });
 }
 
@@ -77,6 +122,8 @@ export class AddressFields implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly group = input.required<AddressForm>();
+  protected readonly limits = ADDRESS_LIMITS;
+  protected readonly messages = ADDRESS_MESSAGES;
 
   protected readonly catalog = signal<LocationCatalog | null>(null);
   protected readonly loadError = signal(false);

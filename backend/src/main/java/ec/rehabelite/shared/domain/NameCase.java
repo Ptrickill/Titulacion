@@ -7,7 +7,9 @@ import java.util.Set;
  * Capitalization of names (MEJ-03): extra spaces removed and each word with a capital initial and the rest in lower
  * case ("MARÍA  josé" → "María José"). The particles de, del, la, las, los and y stay in lower case unless they
  * start the name ("SAN MIGUEL DE LOS BANCOS" → "San Miguel de los Bancos"). A letter after "(" or "-" is also a
- * word start ("(CAB. EN IRQUIS)" → "(Cab. En Irquis)").
+ * word start ("(CAB. EN IRQUIS)" → "(Cab. En Irquis)"), and so is a letter after an apostrophe that follows a single
+ * letter (MEJ-14: "O'BRIEN" → "O'Brien", "D'ALESSANDRO" → "D'Alessandro"). The text is composed first (NFC) and the
+ * typographic apostrophe (’) becomes a plain one.
  * <p>
  * Used for the names and surnames of patients, which are stored this way, and to show the official INEC place
  * names, which are stored as published. The frontend applies the same rule ({@code shared/text/name-case.ts}).
@@ -24,7 +26,7 @@ public final class NameCase {
         if (text == null) {
             return null;
         }
-        String collapsed = text.strip().replaceAll("\\s+", " ");
+        String collapsed = PersonName.normalize(text);
         if (collapsed.isEmpty()) {
             return collapsed;
         }
@@ -47,7 +49,7 @@ public final class NameCase {
             result.append(start && Character.isLetter(c) ? Character.toUpperCase(c) : c);
             if (Character.isLetter(c)) {
                 start = false;
-            } else if (c == '(' || c == '-') {
+            } else if (c == '(' || c == '-' || c == '\'' && i == 1) {
                 start = true;
             }
         }

@@ -26,10 +26,12 @@
         <span>
           @if (staff) {
             Este registro tiene datos por completar: complete la cédula, la fecha de nacimiento, el
-            sexo, el teléfono y la dirección.
+            sexo, el teléfono y la dirección, y revise los datos que ya no cumplen las reglas
+            actuales.
           } @else {
-            Este paciente tiene datos por completar: la dirección estructurada o un teléfono con el
-            formato actual.
+            Este paciente tiene datos por completar: la dirección estructurada, un teléfono con el
+            formato actual o algún dato que ya no cumple las reglas actuales (por ejemplo, la
+            ocupación, que ahora se elige de una lista). Los campos marcados indican qué corregir.
           }
         </span>
       </div>
@@ -58,6 +60,7 @@
               matInput
               id="person-national-id"
               formControlName="nationalId"
+              appAllowedChars="digits"
               inputmode="numeric"
               maxlength="10"
               autocomplete="off"
@@ -133,22 +136,31 @@
                 matInput
                 id="person-first-name"
                 formControlName="firstName"
+                appAllowedChars="letters"
+                maxlength="50"
                 autocomplete="off"
               />
               @if (personal.controls.firstName.hasError('required')) {
                 <mat-error>Ingrese los nombres.</mat-error>
               } @else {
-                <mat-error>Máximo 100 caracteres.</mat-error>
+                <mat-error>{{ nameMessage(personal.controls.firstName) }}</mat-error>
               }
             </mat-form-field>
 
             <mat-form-field appearance="fill" subscriptSizing="dynamic">
               <mat-label>Apellidos</mat-label>
-              <input matInput formControlName="lastName" autocomplete="off" />
+              <input
+                matInput
+                id="person-last-name"
+                formControlName="lastName"
+                appAllowedChars="letters"
+                maxlength="50"
+                autocomplete="off"
+              />
               @if (personal.controls.lastName.hasError('required')) {
                 <mat-error>Ingrese los apellidos.</mat-error>
               } @else {
-                <mat-error>Máximo 100 caracteres.</mat-error>
+                <mat-error>{{ nameMessage(personal.controls.lastName) }}</mat-error>
               }
             </mat-form-field>
 
@@ -162,6 +174,8 @@
                   required: 'Ingrese la fecha de nacimiento.',
                   notPast: 'Debe ser anterior a hoy.',
                   afterAdmission: 'No puede ser posterior a la fecha de ingreso.',
+                  tooOld: ageMessages.tooOld,
+                  tooYoung: ageMessages.tooYoung,
                 }"
               />
               <div class="age" aria-live="polite">
@@ -193,6 +207,7 @@
                 type="email"
                 id="person-email"
                 formControlName="email"
+                maxlength="100"
                 autocomplete="off"
               />
               @if (isStaff() && !editing) {
@@ -203,7 +218,7 @@
               } @else if (personal.controls.email.hasError('emailTaken')) {
                 <mat-error>El correo ya está registrado.</mat-error>
               } @else {
-                <mat-error>Ingrese un correo electrónico válido.</mat-error>
+                <mat-error>{{ emailMessage() }}</mat-error>
               }
             </mat-form-field>
 
@@ -261,24 +276,23 @@
                 class="short"
                 label="Fecha de ingreso"
                 inputId="patient-admission-date"
-                hint="Hoy, si no se cambia"
+                [hint]="editing ? '' : 'Hoy, si no se cambia; hasta 5 días atrás'"
                 [control]="admission.controls.admissionDate"
-                [max]="today"
+                [min]="admissionMin"
+                [max]="admissionMax"
                 [messages]="{
                   required: 'Ingrese la fecha de ingreso.',
-                  future: 'La fecha de ingreso no puede ser futura.',
+                  future: admissionMessages.future,
+                  tooOld: admissionMessages.tooOld,
+                  beforeRegistration: admissionMessages.beforeRegistration,
                 }"
               />
 
-              <mat-form-field appearance="fill" subscriptSizing="dynamic" class="short">
-                <mat-label>Ocupación</mat-label>
-                <input matInput formControlName="occupation" autocomplete="off" />
-                @if (admission.controls.occupation.hasError('required')) {
-                  <mat-error>Ingrese la ocupación.</mat-error>
-                } @else {
-                  <mat-error>Máximo 100 caracteres.</mat-error>
-                }
-              </mat-form-field>
+              <app-occupation-field
+                class="occupation"
+                [code]="admission.controls.occupation"
+                [other]="admission.controls.occupationOther"
+              />
 
               <mat-form-field appearance="fill" subscriptSizing="dynamic" class="short">
                 <mat-label>Nivel de instrucción</mat-label>

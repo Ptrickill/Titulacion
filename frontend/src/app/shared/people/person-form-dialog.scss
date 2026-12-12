@@ -56,8 +56,8 @@ mat-dialog-content {
 }
 
 // TEC-18: a 12-column grid. Names, email and the optional data take half the row; the short fields (national
-// ID, record number, admission date, occupation and education level) a third, and the sex and the phone a quarter
-// (next to the birth date and the age); one column
+// ID, record number, admission date and education level) a third, the occupation (MEJ-14: its long labels and
+// "¿Cuál?") two thirds, and the sex and the phone a quarter (next to the birth date and the age); one column
 // on narrow screens
 .step-grid {
   display: grid;
@@ -87,6 +87,10 @@ mat-dialog-content {
   }
 
   > .email {
+    grid-column: span 8;
+  }
+
+  > .occupation {
     grid-column: span 8;
   }
 
@@ -248,7 +252,8 @@ mat-form-field {
     > .birth-age,
     > .sex,
     > .phone,
-    > .email {
+    > .email,
+    > .occupation {
       grid-column: 1 / -1;
     }
   }

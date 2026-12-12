@@ -144,13 +144,13 @@ class StaffRegistrationIntegrationTests extends AbstractIntegrationTest {
 
         TestStaff.register(mockMvc, directorToken, """
                         {"role":"PHYSIOTHERAPIST","nationalId":"1234567890","firstName":"","lastName":"X",
-                         "birthDate":"1990-01-01","sex":"MALE","phone":"12345","email":"no-es-correo",
+                         "birthDate":"2015-01-01","sex":"MALE","phone":"12345","email":"no-es-correo",
                          "address":{"provinceCode":"09","cantonCode":"1701","parishCode":"170156","mainStreet":"A",
-                                    "crossStreet":"B","reference":"C"}}""")
+                                    "crossStreet":"Río Pita","reference":"Frente al parque"}}""")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Datos no válidos"))
-                .andExpect(jsonPath("$.errors[*].field").value(containsInAnyOrder("nationalId", "firstName", "phone",
-                        "email", "address.parishCode")));
+                .andExpect(jsonPath("$.errors[*].field").value(containsInAnyOrder("nationalId", "firstName",
+                        "lastName", "birthDate", "phone", "email", "address.parishCode", "address.mainStreet")));
     }
 
     @Test

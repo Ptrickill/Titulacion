@@ -199,13 +199,13 @@ class PersonIdentityUniquenessIntegrationTests extends AbstractIntegrationTest {
     private static String patientJson(String nationalId, String email) {
         String identification = nationalId == null ? "" : "\"nationalId\":\"%s\",".formatted(nationalId);
         return """
-                {%s"admissionDate":"2026-01-15","firstName":"Rosa Elena","lastName":"Ortiz Vega",
+                {%s"admissionDate":"%s","firstName":"Rosa Elena","lastName":"Ortiz Vega",
                  "birthDate":"1968-04-12","sex":"FEMALE","phone":"0990000101","email":"%s",
                  "address":{"provinceCode":"17","cantonCode":"1701","parishCode":"170156","mainStreet":"Av. Ilaló",
                             "crossStreet":"Río Pita","reference":"Frente al parque"},
-                 "occupation":"Contadora","educationLevel":"Superior","hasHealthInsurance":true,
+                 "occupation":"ACCOUNTANT_OR_ADMINISTRATOR","educationLevel":"Superior","hasHealthInsurance":true,
                  "dataProcessingConsentVersion":"%s"}"""
-                .formatted(identification, email, TestPatients.DATA_PROCESSING_VERSION);
+                .formatted(identification, TestPatients.today(), email, TestPatients.DATA_PROCESSING_VERSION);
     }
 
     private static String uniqueEmail(String prefix) {

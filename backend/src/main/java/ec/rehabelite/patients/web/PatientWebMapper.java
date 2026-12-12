@@ -18,7 +18,8 @@ interface PatientWebMapper {
      */
     @Mapping(target = "age", expression = "java(patient.ageOn(today))")
     @Mapping(target = "address", expression = "java(addressFormatter.view(patient.getAddress()))")
-    @Mapping(target = "needsCompletion", expression = "java(patient.needsCompletion())")
+    @Mapping(target = "needsCompletion", expression = "java(patient.needsCompletion(today))")
+    @Mapping(target = "occupation", expression = "java(patient.occupationText())")
     @Mapping(target = "portalAccount", expression = "java(PortalAccountResponse.of(account))")
     @Mapping(target = "consentPending", expression = "java(consentPending)")
     @Mapping(target = "blocked", expression = "java(patient.isBlocked())")
@@ -26,7 +27,7 @@ interface PatientWebMapper {
             @Context AccountSummary account, @Context boolean consentPending);
 
     @Mapping(target = "age", expression = "java(patient.ageOn(today))")
-    @Mapping(target = "needsCompletion", expression = "java(patient.needsCompletion())")
+    @Mapping(target = "needsCompletion", expression = "java(patient.needsCompletion(today))")
     PatientSummaryResponse toSummary(Patient patient, @Context LocalDate today);
 
 }

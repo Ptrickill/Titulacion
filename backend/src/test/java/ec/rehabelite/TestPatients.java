@@ -2,6 +2,9 @@ package ec.rehabelite;
 
 import ec.rehabelite.patients.ConsentType;
 import ec.rehabelite.patients.application.LegalTextCatalog;
+import ec.rehabelite.shared.domain.ClinicCalendar;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -48,12 +51,20 @@ public final class TestPatients {
         return jdbc.queryForObject("""
                 INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex,
                                       phone, email, province_code, canton_code, parish_code, main_street,
-                                      cross_street, address_reference, occupation, education_level,
-                                      has_health_insurance)
+                                      cross_street, address_reference, occupation_code, education_level,
+                                      has_health_insurance, admission_date)
                 VALUES (?, ?, ?, ?, DATE '1985-04-12', 'FEMALE', '0990000000', 'paciente@rehabelite.test',
                         '17', '1701', '170156', 'Calle de prueba', 'Calle secundaria de prueba', 'Referencia de prueba',
-                        'Ocupación de prueba', 'Superior', false)
-                RETURNING id""", Long.class, nationalId, nationalId, firstName, lastName);
+                        'TEACHER', 'Superior', false, ?)
+                RETURNING id""", Long.class, nationalId, nationalId, firstName, lastName, today());
+    }
+
+    /**
+     * Today in the clinic (Quito), the admission date of the inserted patients: the database's CURRENT_DATE is the
+     * date in UTC, a day later in the evening of Quito, and an admission date may be at most 5 days old (MEJ-14).
+     */
+    public static LocalDate today() {
+        return ClinicCalendar.today(Clock.systemUTC());
     }
 
     /** A signed consent of the type in force (DATA_PROCESSING or EMAIL_COMMUNICATIONS), with SQL. */

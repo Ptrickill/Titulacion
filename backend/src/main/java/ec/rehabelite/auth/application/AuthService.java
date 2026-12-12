@@ -4,6 +4,7 @@ import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
 import ec.rehabelite.auth.domain.User;
 import ec.rehabelite.auth.domain.UserRepository;
+import ec.rehabelite.shared.domain.EmailAddress;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
@@ -52,7 +53,7 @@ public class AuthService {
     @Transactional(noRollbackFor = InvalidCredentialsException.class)
     public LoginResult login(String email, String password) {
         Instant now = clock.instant();
-        Optional<User> found = userRepository.findByEmail(User.normalizeEmail(email));
+        Optional<User> found = userRepository.findByEmail(EmailAddress.normalize(email));
         // A pending account has no password yet: compare with the dummy hash too, so the timing is the same
         boolean passwordMatches = passwordMatches(password,
                 found.map(User::getPasswordHash).orElse(dummyPasswordHash));

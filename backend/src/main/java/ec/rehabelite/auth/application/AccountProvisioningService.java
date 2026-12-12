@@ -14,6 +14,7 @@ import ec.rehabelite.auth.domain.User;
 import ec.rehabelite.auth.domain.UserRepository;
 import ec.rehabelite.shared.domain.BusinessRuleException;
 import ec.rehabelite.shared.domain.ConflictException;
+import ec.rehabelite.shared.domain.EmailAddress;
 import ec.rehabelite.shared.domain.ResourceNotFoundException;
 import java.time.Clock;
 import java.time.Instant;
@@ -53,7 +54,7 @@ class AccountProvisioningService implements AccountProvisioning {
 
     @Override
     public Long create(String email, String fullName, Role role) {
-        String normalized = User.normalizeEmail(email);
+        String normalized = EmailAddress.normalize(email);
         if (!userRepository.findByEmailOrPendingEmail(normalized, normalized).isEmpty()) {
             throw new ConflictException(EMAIL_IN_USE, Map.of());
         }
@@ -84,7 +85,7 @@ class AccountProvisioningService implements AccountProvisioning {
     @Override
     public void changeEmail(Long userId, String newEmail) {
         User user = find(userId);
-        String email = User.normalizeEmail(newEmail);
+        String email = EmailAddress.normalize(newEmail);
         Long changedBy = currentUserProvider.currentUserId().orElse(null);
         Instant now = clock.instant();
 
@@ -174,7 +175,7 @@ class AccountProvisioningService implements AccountProvisioning {
     @Override
     @Transactional(readOnly = true)
     public List<AccountSummary> accountsUsingEmail(String email) {
-        String normalized = User.normalizeEmail(email);
+        String normalized = EmailAddress.normalize(email);
         return userRepository.findByEmailOrPendingEmail(normalized, normalized).stream().map(User::summary).toList();
     }
 

@@ -2,13 +2,18 @@ package ec.rehabelite.patients.web;
 
 import ec.rehabelite.catalogs.AddressRequest;
 import ec.rehabelite.patients.application.RegisterPatientCommand;
+import ec.rehabelite.patients.domain.Occupation;
 import ec.rehabelite.patients.domain.PersonalData;
 import ec.rehabelite.shared.domain.Sex;
+import ec.rehabelite.shared.web.NotOlderThanDays;
+import ec.rehabelite.shared.web.ValidBirthDate;
+import ec.rehabelite.shared.web.ValidEmail;
 import ec.rehabelite.shared.web.ValidNationalId;
+import ec.rehabelite.shared.web.ValidPersonName;
 import ec.rehabelite.shared.web.ValidPhone;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Past;
@@ -23,16 +28,18 @@ record RegisterPatientRequest(
         @NotBlank @ValidNationalId String nationalId,
 
         @Schema(description = "Fecha de ingreso; si se omite, la fecha de hoy", example = "2026-10-29")
-        @PastOrPresent LocalDate admissionDate,
+        @PastOrPresent(message = "La fecha de ingreso no puede ser futura.")
+        @NotOlderThanDays(value = 5, message = "La fecha de ingreso puede ser de hasta 5 días atrás.")
+        LocalDate admissionDate,
 
         @Schema(description = "Nombres", example = "Juan Carlos")
-        @NotBlank @Size(max = 100) String firstName,
+        @NotBlank @ValidPersonName String firstName,
 
         @Schema(description = "Apellidos", example = "Pérez Gómez")
-        @NotBlank @Size(max = 100) String lastName,
+        @NotBlank @ValidPersonName String lastName,
 
         @Schema(description = "Fecha de nacimiento; la edad se calcula a partir de ella", example = "1996-03-15")
-        @NotNull @Past LocalDate birthDate,
+        @NotNull @Past @ValidBirthDate LocalDate birthDate,
 
         @Schema(description = "Sexo", example = "MALE")
         @NotNull Sex sex,
@@ -42,13 +49,16 @@ record RegisterPatientRequest(
         @NotBlank @ValidPhone String phone,
 
         @Schema(description = "Correo electrónico", example = "juan.perez@correo.ec")
-        @NotBlank @Email @Size(max = 254) String email,
+        @NotBlank @ValidEmail String email,
 
         @Schema(description = "Dirección estructurada (MEJ-03)")
         @NotNull @Valid AddressRequest address,
 
-        @Schema(description = "Ocupación", example = "Ingeniero civil")
-        @NotBlank @Size(max = 100) String occupation,
+        @Schema(description = "Ocupación (MEJ-14): código de la lista", example = "ENGINEER_OR_ARCHITECT")
+        @NotNull(message = "Elija una ocupación de la lista.") Occupation occupation,
+
+        @Schema(description = "La ocupación, solo con OTHER (de 2 a 60 caracteres)", example = "Diseñadora gráfica")
+        @Size(max = Occupation.OTHER_MAX_LENGTH) String occupationOther,
 
         @Schema(description = "Nivel de instrucción", example = "Superior")
         @NotBlank @Size(max = 50) String educationLevel,
@@ -78,8 +88,15 @@ record RegisterPatientRequest(
                 ? null
                 : emailCommunicationsConsentVersion;
         return new RegisterPatientCommand(nationalId, admissionDate, new PersonalData(firstName, lastName,
-                birthDate, sex, phone, email, address.toAddress(), occupation, educationLevel, hasHealthInsurance,
-                ethnicSelfIdentification, religion), dataProcessingConsentVersion, emailVersion);
+                birthDate, sex, phone, email, address.toAddress(), occupation, occupationOther, educationLevel,
+                hasHealthInsurance, ethnicSelfIdentification, religion), dataProcessingConsentVersion, emailVersion);
+    }
+
+    /** "Otra" needs its text (2 to 60 characters); any other code goes without it (MEJ-14). */
+    @AssertTrue(message = Occupation.OTHER_MESSAGE)
+    @Schema(hidden = true)
+    boolean isOccupationOtherConsistent() {
+        return occupation == null || occupation.acceptsOther(occupationOther);
     }
 
     /** Never print personal data, e.g. in logs or debugger views. */

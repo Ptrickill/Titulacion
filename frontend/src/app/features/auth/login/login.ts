@@ -11,6 +11,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth-service';
 import { IDLE_LOGOUT_REASON } from '../../../core/auth/idle-session';
 import { ROLE_HOME } from '../../../core/auth/role';
+import { normalizeEmail } from '../../../shared/validation/email';
 
 /** Same wording as the backend: never reveals whether the email, the password or the lock failed. */
 export const INVALID_CREDENTIALS_MESSAGE =
@@ -65,7 +66,7 @@ export class Login implements OnInit {
     this.idleLogout.set(false);
 
     const { email, password, remember } = this.form.getRawValue();
-    this.auth.login({ email: email.trim(), password }, remember).subscribe({
+    this.auth.login({ email: normalizeEmail(email), password }, remember).subscribe({
       next: ({ role }) => void this.router.navigateByUrl(ROLE_HOME[role]),
       error: (error: unknown) => {
         this.submitting.set(false);

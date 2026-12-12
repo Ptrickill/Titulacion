@@ -39,7 +39,27 @@ import { formatAddress, LocationCatalogApi } from '../forms/location-catalog';
 import { phoneValidator } from '../forms/phone';
 import { PhoneField } from '../forms/phone-field';
 import { YesNoToggle } from '../forms/yes-no-toggle';
+import { AllowedCharsDirective } from '../forms/allowed-chars';
 import { nameCase } from '../text/name-case';
+import {
+  ADMISSION_MESSAGES,
+  ADMISSION_WINDOW_DAYS,
+  admissionDateValidator,
+  daysBefore,
+} from '../validation/admission-date';
+import {
+  ageLimitsValidator,
+  PATIENT_MIN_AGE,
+  STAFF_MIN_AGE,
+  STAFF_TOO_YOUNG_MESSAGE,
+  TOO_OLD_MESSAGE,
+} from '../validation/birth-date';
+import { EMAIL_MESSAGES, EmailError, emailValidator, normalizeEmail } from '../validation/email';
+import {
+  PERSON_NAME_MESSAGES,
+  PersonNameError,
+  personNameValidator,
+} from '../validation/person-name';
 import {
   NATIONAL_ID_MESSAGES,
   NationalIdError,
@@ -55,6 +75,8 @@ import {
   UpdatePatientRequest,
 } from './patient-api';
 import { EDUCATION_LEVELS, ETHNIC_IDENTIFICATIONS, SEX_LABELS, SEXES } from './patient-options';
+import { OccupationField, occupationOtherValidator, occupationValidator } from './occupation-field';
+import { Occupation, occupationLabel } from './occupations';
 import {
   CONFLICT_FIELD,
   EXISTING_STAFF_ID,
@@ -68,12 +90,6 @@ import {
 import { PERSON_ROLE_LABELS } from './people-labels';
 import { PersonKindStep } from './person-kind-step';
 import { Staff, StaffApi, UpdateStaffRequest } from './staff-api';
-
-/** yyyy-MM-dd strings compare correctly as text. */
-function notAfter(today: string): ValidatorFn {
-  return (control: AbstractControl): ValidationErrors | null =>
-    control.value && control.value > today ? { future: true } : null;
-}
 
 /** The backend requires a birth date before today and, for a patient, not after the admission date. */
 function validBirthDate(today: string): ValidatorFn {
@@ -160,6 +176,8 @@ interface ConsentTexts {
     PhoneField,
     YesNoToggle,
     PersonKindStep,
+    OccupationField,
+    AllowedCharsDirective,
   ],
   providers: [{ provide: STEPPER_GLOBAL_OPTIONS, useValue: { showError: true } }],
   templateUrl: './person-form-dialog.html',
@@ -181,9 +199,21 @@ export class PersonFormDialog {
   /** The account of the person being edited, if any. */
   private readonly account: PersonAccount | null =
     this.patient?.portalAccount ?? this.staff?.account ?? null;
-  private readonly originalEmail = (this.patient?.email ?? this.staff?.email ?? '').toLowerCase();
+  private readonly originalEmail = normalizeEmail(this.patient?.email ?? this.staff?.email);
 
   protected readonly today = todayIsoDate();
+  protected readonly ageMessages = {
+    tooOld: TOO_OLD_MESSAGE,
+    tooYoung: STAFF_TOO_YOUNG_MESSAGE,
+  };
+  protected readonly admissionMessages = ADMISSION_MESSAGES;
+  /**
+   * MEJ-14: the admission date of a new patient goes back at most 5 days; a changed one of a registered patient, at
+   * most 5 days before the day it was registered (its unchanged date is always kept).
+   */
+  private readonly registeredOn = this.patient ? isoDateOf(this.patient.createdAt) : null;
+  protected readonly admissionMin = daysBefore(this.registeredOn ?? this.today, ADMISSION_WINDOW_DAYS);
+  protected readonly admissionMax = this.registeredOn ?? this.today;
   protected readonly sexes = SEXES;
   protected readonly sexLabels = SEX_LABELS;
   protected readonly educationLevels = EDUCATION_LEVELS;
@@ -235,21 +265,46 @@ export class PersonFormDialog {
   });
 
   protected readonly personal = this.fb.group({
-    firstName: ['', [Validators.required, Validators.maxLength(100)]],
-    lastName: ['', [Validators.required, Validators.maxLength(100)]],
-    birthDate: ['', [Validators.required, validBirthDate(this.today)]],
+    firstName: ['', [Validators.required, personNameValidator]],
+    lastName: ['', [Validators.required, personNameValidator]],
+    birthDate: [
+      '',
+      [
+        Validators.required,
+        validBirthDate(this.today),
+        ageLimitsValidator(this.today, () => (this.isStaff() ? STAFF_MIN_AGE : PATIENT_MIN_AGE)),
+      ],
+    ],
     sex: [null as Sex | null, Validators.required],
     phone: ['', [Validators.required, phoneValidator]],
     email: this.fb.control('', {
-      validators: [Validators.required, Validators.email, Validators.maxLength(254)],
+      validators: [Validators.required, emailValidator],
       asyncValidators: [this.emailAvailable()],
     }),
     address: createAddressForm(addressOf(this.patient?.address ?? this.staff?.address)),
   });
 
+  /** MEJ-14: a code of the list; "¿Cuál?" (occupationOther) reads it to know whether it is required. */
+  private readonly occupation = this.fb.control<Occupation | null>(null, [
+    Validators.required,
+    occupationValidator,
+  ]);
+
   protected readonly admission = this.fb.group({
-    admissionDate: [this.today, [Validators.required, notAfter(this.today)]],
-    occupation: ['', [Validators.required, Validators.maxLength(100)]],
+    admissionDate: [
+      this.today,
+      [
+        Validators.required,
+        admissionDateValidator(
+          this.today,
+          this.patient && this.registeredOn
+            ? { registeredOn: this.registeredOn, original: this.patient.admissionDate }
+            : undefined,
+        ),
+      ],
+    ],
+    occupation: this.occupation,
+    occupationOther: ['', [occupationOtherValidator(() => this.occupation.value)]],
     educationLevel: ['', Validators.required],
     hasHealthInsurance: this.fb.control<boolean | null>(null, Validators.required),
     ethnicSelfIdentification: [''],
@@ -342,7 +397,7 @@ export class PersonFormDialog {
   /** What the account of the person will do with a new email, or null when nothing changes. */
   protected readonly emailChangeNotice = computed(() => {
     this.value();
-    const email = this.personal.controls.email.value.trim().toLowerCase();
+    const email = normalizeEmail(this.personal.controls.email.value);
     if (!this.account || !email || email === this.originalEmail) {
       return null;
     }
@@ -371,10 +426,15 @@ export class PersonFormDialog {
       age: formatAge(ageOn(personal.birthDate, this.today)),
       sex: personal.sex ? this.sexLabels[personal.sex] : '',
       phone: personal.phone.trim(),
-      email: personal.email.trim().toLowerCase(),
+      email: normalizeEmail(personal.email),
       address: formatAddress(this.catalog(), addressValueOf(this.personal.controls.address)),
       admissionDate: formatIsoDate(admission.admissionDate),
-      occupation: admission.occupation.trim(),
+      occupation:
+        admission.occupation === 'OTHER'
+          ? collapse(admission.occupationOther)
+          : admission.occupation
+            ? occupationLabel(admission.occupation)
+            : '',
       educationLevel: admission.educationLevel,
       hasHealthInsurance:
         admission.hasHealthInsurance === null ? '' : admission.hasHealthInsurance ? 'Sí' : 'No',
@@ -387,11 +447,20 @@ export class PersonFormDialog {
     this.admission.controls.admissionDate.valueChanges.subscribe(() =>
       this.personal.controls.birthDate.updateValueAndValidity({ emitEvent: false }),
     );
-    // Another type of person: the email rules change (a patient may share one), so check it again
+    // Another type of person: the email rules change (a patient may share one), so check it again, and so does the
+    // minimum age (18 for the staff)
     this.kind.controls.type.valueChanges.subscribe(() => {
       if (this.personal.controls.email.value) {
         this.personal.controls.email.updateValueAndValidity();
       }
+      this.personal.controls.birthDate.updateValueAndValidity({ emitEvent: false });
+    });
+    // "¿Cuál?" only goes with "Otra": another occupation clears it
+    this.admission.controls.occupation.valueChanges.subscribe((occupation) => {
+      if (occupation !== 'OTHER' && this.admission.controls.occupationOther.value) {
+        this.admission.controls.occupationOther.setValue('', { emitEvent: false });
+      }
+      this.admission.controls.occupationOther.updateValueAndValidity({ emitEvent: false });
     });
 
     const person = this.patient ?? this.staff;
@@ -413,7 +482,9 @@ export class PersonFormDialog {
       const patient = this.patient;
       this.admission.patchValue({
         admissionDate: patient.admissionDate,
-        occupation: patient.occupation ?? '',
+        // A free-text occupation registered before MEJ-14 has no code: it must be chosen from the list again
+        occupation: patient.occupationCode,
+        occupationOther: patient.occupationOther ?? '',
         educationLevel: patient.educationLevel ?? '',
         hasHealthInsurance: patient.hasHealthInsurance,
         ethnicSelfIdentification: patient.ethnicSelfIdentification ?? '',
@@ -425,6 +496,18 @@ export class PersonFormDialog {
   /** Index of a step in the current order, or -1 if it is not shown. */
   protected indexOf(step: StepKey): number {
     return this.steps().indexOf(step);
+  }
+
+  /** Message of the name rule the value of a name control breaks, if any (MEJ-14). */
+  protected nameMessage(control: AbstractControl): string | null {
+    const rule = control.getError('personName') as PersonNameError | undefined;
+    return rule ? PERSON_NAME_MESSAGES[rule] : null;
+  }
+
+  /** Message of the email rule the value breaks, if any (MEJ-14). */
+  protected emailMessage(): string | null {
+    const rule = this.personal.controls.email.getError('emailAddress') as EmailError | undefined;
+    return rule ? EMAIL_MESSAGES[rule] : null;
   }
 
   /** Message for the national ID rule the value breaks, if any. */
@@ -530,9 +613,10 @@ export class PersonFormDialog {
       birthDate: personal.birthDate,
       sex: personal.sex as Sex,
       phone: personal.phone.trim(),
-      email: personal.email.trim(),
+      email: normalizeEmail(personal.email),
       address: addressValueOf(this.personal.controls.address),
-      occupation: admission.occupation.trim(),
+      occupation: admission.occupation as Occupation,
+      occupationOther: admission.occupation === 'OTHER' ? collapse(admission.occupationOther) : null,
       educationLevel: admission.educationLevel,
       hasHealthInsurance: admission.hasHealthInsurance === true,
       ethnicSelfIdentification: admission.ethnicSelfIdentification || null,
@@ -577,7 +661,7 @@ export class PersonFormDialog {
       birthDate: personal.birthDate,
       sex: personal.sex as Sex,
       phone: personal.phone.trim(),
-      email: personal.email.trim(),
+      email: normalizeEmail(personal.email),
       address: addressValueOf(this.personal.controls.address),
     };
     return this.staff
@@ -651,12 +735,12 @@ export class PersonFormDialog {
    */
   private emailAvailable(): AsyncValidatorFn {
     return (control: AbstractControl): Observable<ValidationErrors | null> => {
-      const email = (control.value as string).trim().toLowerCase();
+      const email = normalizeEmail(control.value as string);
       this.emailOwner.set(null);
       this.sharedEmailPatients.set([]);
       if (
         !email ||
-        Validators.email(control) !== null ||
+        emailValidator(control) !== null ||
         (this.editing && email === this.originalEmail)
       ) {
         return of(null);
@@ -718,6 +802,16 @@ export class PersonFormDialog {
       ),
     );
   }
+}
+
+/** Single spaces without spaces at the ends. */
+function collapse(text: string): string {
+  return text.trim().replace(/\s+/g, ' ');
+}
+
+/** The day of an instant in the clinic's time zone (America/Guayaquil), as yyyy-MM-dd. */
+function isoDateOf(instant: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil' }).format(new Date(instant));
 }
 
 /** The address of a person as the form takes it; an incomplete one keeps only its reference. */
