@@ -110,7 +110,7 @@ record RegisterPatientRequest(
         String emailVersion = emailCommunicationsConsentVersion == null || emailCommunicationsConsentVersion.isBlank()
                 ? null
                 : emailCommunicationsConsentVersion;
-        return new RegisterPatientCommand(identification(), admissionDate, new PersonalData(firstName, lastName,
+        return new RegisterPatientCommand(sentIdentification(), admissionDate, new PersonalData(firstName, lastName,
                 birthDate, sex, phone, email, address.toAddress(), occupation, occupationOther, educationLevel,
                 hasHealthInsurance, ethnicSelfIdentification, religion), dataProcessingConsentVersion, emailVersion);
     }

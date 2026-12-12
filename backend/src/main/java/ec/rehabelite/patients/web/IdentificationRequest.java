@@ -19,7 +19,7 @@ interface IdentificationRequest {
     IdentificationType requestedIdentificationType();
 
     /** The identification sent, normalized, or null when none (editing without it keeps the registered one). */
-    default PatientIdentification identification() {
+    default PatientIdentification sentIdentification() {
         IdentificationType type = requestedIdentificationType();
         if (type == null) {
             return null;

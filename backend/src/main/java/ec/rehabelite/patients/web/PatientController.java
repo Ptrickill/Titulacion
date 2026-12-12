@@ -125,7 +125,7 @@ class PatientController {
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemDetail.class)))
     PatientResponse update(@PathVariable Long id, @Valid @RequestBody UpdatePatientRequest request) {
-        Patient patient = managementService.update(id, request.identification(), request.admissionDate(),
+        Patient patient = managementService.update(id, request.sentIdentification(), request.admissionDate(),
                 request.toPersonalData());
         return toResponse(patient);
     }
