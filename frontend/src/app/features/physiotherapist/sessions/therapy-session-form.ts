@@ -270,7 +270,7 @@ export class TherapySessionForm {
     const patient = this.patient();
     const treatment = this.treatment();
     return patient && treatment
-      ? `${patient.firstName} ${patient.lastName} (${patient.nationalId}) - ${treatment.diagnosis?.description ?? 'diagnóstico por definir'}`
+      ? `${patient.firstName} ${patient.lastName} (${patient.identification}) - ${treatment.diagnosis?.description ?? 'diagnóstico por definir'}`
       : '';
   });
   protected readonly sequenceLabel = computed(() => {

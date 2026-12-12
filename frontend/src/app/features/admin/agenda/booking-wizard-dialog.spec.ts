@@ -11,6 +11,7 @@ import { BookingWizardData, BookingWizardDialog } from './booking-wizard-dialog'
 const ROSA: PatientSummary = {
   id: 15,
   nationalId: '1710034065',
+  identification: 'Cédula 1710034065',
   medicalRecordNumber: '1710034065',
   firstName: 'Rosa Elena',
   lastName: 'Ortiz Vega',

@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -213,8 +214,25 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
         Long requestId = ((Number) JsonPath.read(request, "$.id")).longValue();
         perform(director, post("/api/data-requests/erasures/{id}/acceptance", requestId)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"nationalId\":\"%s\",\"response\":\"Aceptada\"}".formatted(nationalId)))
+                .content("{\"identificationNumber\":\"%s\",\"response\":\"Aceptada\"}".formatted(nationalId)))
                 .andExpect(status().isOk());
+
+        // MEJ-15: a foreign patient with a passport, its duplicate, its search, its renewal and its matches
+        String passport = TestUnique.letters(6).toUpperCase(Locale.ROOT) + "93";
+        String renewedPassport = TestUnique.letters(6).toUpperCase(Locale.ROOT) + "94";
+        String foreignEmail = "zoraida.pasaporte-" + UUID.randomUUID() + "@correo.ec";
+        String foreign = perform(reception, post("/api/patients").contentType(MediaType.APPLICATION_JSON)
+                .content(passportBody(passport, foreignEmail, true)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        Long foreignId = ((Number) JsonPath.read(foreign, "$.id")).longValue();
+        perform(reception, post("/api/patients").contentType(MediaType.APPLICATION_JSON)
+                .content(passportBody(passport, foreignEmail, true))).andExpect(status().isConflict());
+        perform(reception, get("/api/patients").param("q", passport)).andExpect(status().isOk());
+        perform(reception, get("/api/people/matches").param("passportCountry", "COL").param("passportNumber", passport))
+                .andExpect(status().isOk());
+        perform(reception, put("/api/patients/{id}", foreignId).contentType(MediaType.APPLICATION_JSON)
+                .content(passportBody(renewedPassport, foreignEmail, false))).andExpect(status().isOk());
+        perform(reception, get("/api/patients/{id}/data-export.pdf", foreignId)).andExpect(status().isOk());
 
         assertThat(userRepository.findById(userId).orElseThrow().isActive()).isFalse();
         assertThat(jdbc.queryForList("SELECT cancellation_reason FROM appointments WHERE id IN (?, ?) ORDER BY id",
@@ -224,7 +242,7 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
         assertThat(logs).as("the flows did log something").contains("patientId=" + patientId);
         for (String value : List.of(FIRST_NAME, LAST_NAME, "Zoraida", "Quintanilla", nationalId, email, newEmail,
                 "zoraida.", PHONE, NEW_PHONE, HABITS, OBSERVATION, ASSESSMENT_TEXT, "Dolor lumbar al levantar peso",
-                "Clave.Privada2026", TestExamFiles.SECRET)) {
+                "Clave.Privada2026", TestExamFiles.SECRET, passport, renewedPassport, foreignEmail)) {
             assertThat(logs).as("logs must not contain %s", value).doesNotContain(value);
         }
     }
@@ -248,6 +266,11 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
     }
 
     /** POST (with the national ID and the consents) or PUT body of the patient. */
+    private static String passportBody(String passport, String email, boolean registration) {
+        return "{\"identificationType\":\"PASSPORT\",\"passportCountry\":\"COL\",\"passportNumber\":\"" + passport
+                + "\"," + patientBody(null, email, PHONE, registration).substring(1);
+    }
+
     private static String patientBody(String nationalId, String email, String phone, boolean registration) {
         String identification = nationalId == null ? "" : "\"nationalId\":\"" + nationalId + "\",";
         String consents = registration ? ",\"dataProcessingConsentVersion\":\"" + TestPatients.DATA_PROCESSING_VERSION

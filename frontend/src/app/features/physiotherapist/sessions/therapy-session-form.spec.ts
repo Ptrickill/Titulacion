@@ -131,7 +131,7 @@ describe('TherapySessionForm', () => {
 
     expect(element.querySelector('h1')?.textContent).toContain('Registrar Sesión Terapéutica');
     expect(readonlyValues()).toEqual([
-      'Juan Carlos Pérez Gómez (1710034065) - Lumbago con ciática',
+      'Juan Carlos Pérez Gómez (Cédula 1710034065) - Lumbago con ciática',
       'Sesión N.º 4',
       'Lcda. Valeria Andrade',
     ]);
@@ -475,7 +475,7 @@ describe('TherapySessionForm', () => {
 
     expect(element.querySelector('h1')?.textContent).toContain('Corregir Sesión Terapéutica');
     expect(readonlyValues()).toEqual([
-      'Juan Carlos Pérez Gómez (1710034065) - Lumbago con ciática',
+      'Juan Carlos Pérez Gómez (Cédula 1710034065) - Lumbago con ciática',
       'Sesión N.º 2',
       'Lcda. Valeria Andrade',
     ]);

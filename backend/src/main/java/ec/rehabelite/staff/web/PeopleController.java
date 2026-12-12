@@ -38,8 +38,9 @@ class PeopleController {
     @GetMapping
     @Operation(summary = "Listar pacientes",
             description = "Pacientes con el estado de su acceso al portal: NONE (sin cuenta), PENDING_ACTIVATION, ACTIVE "
-                    + "o INACTIVE, y el último acceso, por apellidos y nombres. Dígitos buscan el inicio de la cédula; "
-                    + "si no, cada palabra debe aparecer en los nombres. Nunca el personal (MEJ-05). Datos personales: "
+                    + "o INACTIVE, y el último acceso, por apellidos y nombres. Dígitos buscan el inicio de la cédula o "
+                    + "del pasaporte, y letras con dígitos el inicio del pasaporte (MEJ-15); si no, cada palabra debe "
+                    + "aparecer en los nombres. Nunca el personal (MEJ-05). Datos personales: "
                     + "no se audita.")
     @ApiResponse(responseCode = "200", description = "Página de pacientes")
     @ApiResponse(responseCode = "400", description = "Filtro no válido o página fuera de rango", content = @Content(
@@ -69,18 +70,23 @@ class PeopleController {
     }
 
     @GetMapping("/matches")
-    @Operation(summary = "Buscar cédula o correo registrados",
+    @Operation(summary = "Buscar cédula, pasaporte o correo registrados",
             description = "Pacientes y personal que ya tienen la cédula o el correo (en su registro o en su cuenta, "
-                    + "también como correo nuevo por confirmar). Los formularios de la recepción y de la dirección lo "
-                    + "usan para impedir un duplicado o, entre pacientes que comparten correo, para avisar. No se "
-                    + "audita.")
+                    + "también como correo nuevo por confirmar) y, desde MEJ-15, el paciente que ya tiene el pasaporte "
+                    + "(país y número juntos). Los formularios de la recepción y de la dirección lo usan para impedir "
+                    + "un duplicado o, entre pacientes que comparten correo, para avisar. No se audita.")
     @ApiResponse(responseCode = "200", description = "Personas que coinciden; lista vacía si ninguna")
     List<PersonMatchResponse> matches(
             @Parameter(description = "Cédula", example = "1710034065")
             @RequestParam(required = false) @Size(max = 10) String nationalId,
             @Parameter(description = "Correo electrónico", example = "lucia.mora@correo.ec")
-            @RequestParam(required = false) @Size(max = 254) String email) {
-        return registryService.matches(nationalId, email).stream().map(PersonMatchResponse::of).toList();
+            @RequestParam(required = false) @Size(max = 254) String email,
+            @Parameter(description = "País del pasaporte (ISO 3166-1 alfa-3), con passportNumber", example = "COL")
+            @RequestParam(required = false) @Size(max = 3) String passportCountry,
+            @Parameter(description = "Número del pasaporte, con passportCountry", example = "AB123456")
+            @RequestParam(required = false) @Size(max = 40) String passportNumber) {
+        return registryService.matches(nationalId, email, passportCountry, passportNumber).stream()
+                .map(PersonMatchResponse::of).toList();
     }
 
     static PageResponse<PersonResponse> toPage(PeoplePage result, int page, int size) {

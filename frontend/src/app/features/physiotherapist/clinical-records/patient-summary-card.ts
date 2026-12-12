@@ -12,6 +12,7 @@ export type SummaryCardPatient = Pick<
   | 'lastName'
   | 'medicalRecordNumber'
   | 'nationalId'
+  | 'identification'
   | 'age'
   | 'sex'
   | 'occupation'
@@ -45,7 +46,7 @@ export type SummaryCardPatient = Pick<
       <div class="identity">
         <span class="hc">HC: {{ p.medicalRecordNumber }}</span>
         <h2 class="name">{{ p.firstName }} {{ p.lastName }}</h2>
-        <span class="meta">Cédula: {{ p.nationalId }}</span>
+        <span class="meta">{{ p.identification }}</span>
         @if (showContact() && p.admissionDate) {
           <span class="meta">Fecha de ingreso: {{ p.admissionDate | date: 'dd/MM/yyyy' }}</span>
         }

@@ -1,11 +1,13 @@
 package ec.rehabelite.patients.web;
 
 import ec.rehabelite.catalogs.AddressRequest;
+import ec.rehabelite.patients.domain.IdentificationType;
 import ec.rehabelite.patients.domain.Occupation;
 import ec.rehabelite.patients.domain.PersonalData;
 import ec.rehabelite.shared.domain.Sex;
 import ec.rehabelite.shared.web.ValidBirthDate;
 import ec.rehabelite.shared.web.ValidEmail;
+import ec.rehabelite.shared.web.ValidNationalId;
 import ec.rehabelite.shared.web.ValidPersonName;
 import ec.rehabelite.shared.web.ValidPhone;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -19,11 +21,28 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
 /**
- * New admission date and personal data. There is no national ID or medical record number: they never change, and
- * if a client sends them they are ignored. Same rules as {@link RegisterPatientRequest}.
+ * New admission date and personal data. The medical record number never changes, and if a client sends it it is
+ * ignored. Same rules as {@link RegisterPatientRequest}. MEJ-15: the identification is optional (without
+ * {@code identificationType} the registered one is kept); a national ID never changes, and a patient with a passport
+ * may renew it or register its national ID once.
  */
-@Schema(description = "Datos de admisión y personales actualizados (la cédula y el número de historia no cambian)")
+@Schema(description = "Datos de admisión y personales actualizados (el número de historia no cambia)")
+@ValidIdentification
 record UpdatePatientRequest(
+        @Schema(description = "Tipo de identificación (MEJ-15); si se omite, se conserva la registrada",
+                example = "PASSPORT")
+        IdentificationType identificationType,
+
+        @Schema(description = "Cédula, con NATIONAL_ID: la registrada, o la nueva de un paciente con pasaporte",
+                example = "1710034065")
+        @ValidNationalId String nationalId,
+
+        @Schema(description = "País del pasaporte (ISO 3166-1 alfa-3), con PASSPORT", example = "COL")
+        @Size(max = 3) String passportCountry,
+
+        @Schema(description = "Número del pasaporte, con PASSPORT (renovado o el mismo)", example = "AB123456")
+        @Size(max = 40) String passportNumber,
+
         @Schema(description = "Fecha de ingreso", example = "2026-10-29")
         @NotNull @PastOrPresent(message = "La fecha de ingreso no puede ser futura.") LocalDate admissionDate,
 
@@ -65,7 +84,12 @@ record UpdatePatientRequest(
         @Size(max = 50) String ethnicSelfIdentification,
 
         @Schema(description = "Religión (opcional)", example = "Católica")
-        @Size(max = 50) String religion) {
+        @Size(max = 50) String religion) implements IdentificationRequest {
+
+    @Override
+    public IdentificationType requestedIdentificationType() {
+        return identificationType;
+    }
 
     PersonalData toPersonalData() {
         return new PersonalData(firstName, lastName, birthDate, sex, phone, email, address.toAddress(), occupation,

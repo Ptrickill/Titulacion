@@ -6,7 +6,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @Schema(description = "Paciente en los resultados de búsqueda")
 record PatientSummaryResponse(
         @Schema(example = "15") Long id,
-        @Schema(description = "Cédula", example = "1710034065") String nationalId,
+        @Schema(description = "Cédula; null para un paciente con pasaporte", example = "1710034065") String nationalId,
+        @Schema(description = "La identificación como se muestra (MEJ-15)", example = "Cédula 1710034065")
+        String identification,
         @Schema(description = "Número de historia clínica", example = "1710034065") String medicalRecordNumber,
         @Schema(description = "Nombres", example = "Juan Carlos") String firstName,
         @Schema(description = "Apellidos", example = "Pérez Gómez") String lastName,

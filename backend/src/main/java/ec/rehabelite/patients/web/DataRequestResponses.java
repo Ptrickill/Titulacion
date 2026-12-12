@@ -5,10 +5,10 @@ import ec.rehabelite.patients.application.DataSubjectRequestService.TrackedReque
 import ec.rehabelite.patients.domain.DataRequestStatus;
 import ec.rehabelite.patients.domain.DataRequestType;
 import ec.rehabelite.patients.domain.DataSubjectRequest;
+import ec.rehabelite.patients.domain.IdentificationType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -37,9 +37,10 @@ final class DataRequestResponses {
 
     @Schema(description = "Aceptación de una solicitud de eliminación por la dirección operativa")
     record AcceptErasure(
-            @Schema(description = "Cédula del paciente, escrita para confirmar", example = "1710034065")
-            @NotBlank @Pattern(regexp = "\\d{10}", message = "Ingrese los 10 dígitos de la cédula del paciente.")
-            String nationalId,
+            @Schema(description = "Cédula o, para un paciente con pasaporte (MEJ-15), número de pasaporte del paciente, "
+                    + "escrito para confirmar", example = "1710034065")
+            @NotBlank(message = "Ingrese la cédula o el número de pasaporte del paciente.") @Size(max = 40)
+            String identificationNumber,
             @Schema(description = "Respuesta al titular (hasta 2000 caracteres)")
             @NotBlank @Size(max = DataSubjectRequest.MAX_RESPONSE_LENGTH) String response) {
 
@@ -84,12 +85,21 @@ final class DataRequestResponses {
             @Schema(description = "La solicitud con su plazo") DataRequestResponse request,
             @Schema(example = "15") Long patientId,
             @Schema(description = "Nombres y apellidos del paciente", example = "Lucía Ortiz Vega") String patientName,
-            @Schema(description = "Cédula del paciente, que se escribe para confirmar", example = "1710034065")
-            String nationalId) {
+            @Schema(description = "Cédula del paciente; null si tiene pasaporte (MEJ-15)", example = "1710034065")
+            String nationalId,
+            @Schema(description = "Tipo de identificación (MEJ-15): la cédula o el número de pasaporte se escribe para "
+                    + "confirmar", example = "NATIONAL_ID")
+            IdentificationType identificationType,
+            @Schema(description = "La cédula o el número de pasaporte que se escribe para confirmar (MEJ-15)",
+                    example = "1710034065")
+            String identificationNumber,
+            @Schema(description = "La identificación como se muestra", example = "Cédula 1710034065")
+            String identification) {
 
         static ErasureRequestResponse of(ErasureRequest erasure) {
             return new ErasureRequestResponse(DataRequestResponse.of(erasure.tracked()),
-                    erasure.tracked().request().getPatientId(), erasure.patientName(), erasure.nationalId());
+                    erasure.tracked().request().getPatientId(), erasure.patientName(), erasure.nationalId(),
+                    erasure.identificationType(), erasure.identificationNumber(), erasure.identification());
         }
 
         /** Never print personal data, e.g. in logs or debugger views. */

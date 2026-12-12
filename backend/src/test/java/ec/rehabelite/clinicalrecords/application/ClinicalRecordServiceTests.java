@@ -68,7 +68,7 @@ class ClinicalRecordServiceTests {
     void setUp() {
         when(currentUserProvider.currentUserId()).thenReturn(Optional.of(PHYSIO_ID));
         when(patientDirectory.find(PATIENT_ID)).thenReturn(Optional.of(new PatientCard(PATIENT_ID, "1710034065",
-                "1710034065", "Juan Carlos", "Pérez Gómez", LocalDate.of(1996, 3, 15))));
+                "Cédula 1710034065", "1710034065", "Juan Carlos", "Pérez Gómez", LocalDate.of(1996, 3, 15))));
         when(recordRepository.findByPatientId(any())).thenReturn(Optional.empty());
         // Simulates the identity columns: the record and its cascaded treatments get ids on save
         when(recordRepository.save(any(ClinicalRecord.class))).thenAnswer(invocation -> assignIds(invocation.getArgument(0)));

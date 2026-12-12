@@ -146,7 +146,9 @@ class PatientSearchIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.content[0].email").exists())
                 // MEJ-03 adds needsCompletion ("Datos por completar"), which is not clinical data either
                 .andExpect(jsonPath("$.content[0].needsCompletion").value(false))
-                .andExpect(jsonPath("$.content[0].length()").value(9))
+                // MEJ-15 adds identification ("Cédula …" or "Pasaporte (…) …")
+                .andExpect(jsonPath("$.content[0].identification").value(startsWith("Cédula ")))
+                .andExpect(jsonPath("$.content[0].length()").value(10))
                 .andExpect(jsonPath("$.content[0].diagnosis").doesNotExist())
                 .andExpect(jsonPath("$.content[0].treatments").doesNotExist());
     }

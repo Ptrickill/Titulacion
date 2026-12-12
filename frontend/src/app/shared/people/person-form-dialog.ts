@@ -12,6 +12,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import {
   MAT_DIALOG_DATA,
@@ -65,9 +66,19 @@ import {
   NationalIdError,
   nationalIdValidator,
 } from '../validation/national-id';
+import {
+  normalizePassportNumber,
+  PASSPORT_MESSAGES,
+  PASSPORT_NUMBER_MAX_LENGTH,
+  passportCountryValidator,
+  passportNumberValidator,
+} from '../validation/identification';
+import { countryName, PASSPORT_COUNTRIES } from './countries';
 import { ageOn, formatAge, todayIsoDate } from './patient-age';
 import {
   EXISTING_PATIENT_ID,
+  IdentificationRequest,
+  IdentificationType,
   Patient,
   PatientAddress,
   PatientApi,
@@ -143,7 +154,8 @@ interface ConsentTexts {
  * 1. Identificación: the national ID first, validated while typing. A national ID that a patient or a staff member
  *    already has shows the notice here (GET /api/people/matches), with the link to that record only when it belongs
  *    to the same side (the reception never opens a staff record, nor the director a patient's). Patients also see
- *    their medical record number live.
+ *    their medical record number live. MEJ-15: a patient may be identified by a passport instead (country of the ISO
+ *    list and number), checked the same way; its record number (EXT and a sequence) is assigned when registering.
  * 2. Datos personales y contacto: names, birth date with the age, sex, phone, email and the structured address.
  *    The email is checked too: a staff member's email must be unique; a patient may share one with other patients
  *    (only a warning), never with the staff.
@@ -152,7 +164,8 @@ interface ConsentTexts {
  *    and its owner receives the activation link (MEJ-01).
  *
  * Editing uses the same steps without step 0, not linear. A national ID never changes once registered; a staff
- * record still to be completed receives it here. Changing the email of a person with an account explains what the
+ * record still to be completed receives it here, and a patient with a passport may renew it or register its national
+ * ID once (MEJ-15). Changing the email of a person with an account explains what the
  * account will do. Errors show only after a field is touched or "Siguiente" is pressed.
  */
 @Component({
@@ -167,6 +180,7 @@ interface ConsentTexts {
     MatInputModule,
     MatSelectModule,
     MatButtonModule,
+    MatButtonToggleModule,
     MatIconModule,
     MatProgressSpinnerModule,
     MatCheckboxModule,
@@ -253,16 +267,36 @@ export class PersonFormDialog {
   /** Other patients with the typed email: a patient may share one, so it is only a warning. */
   protected readonly sharedEmailPatients = signal<string[]>([]);
 
-  /** A registered national ID never changes; a staff record still to be completed receives one. */
+  /**
+   * A registered national ID never changes; a staff record still to be completed receives one, and so does a patient
+   * identified by a passport (MEJ-15), once.
+   */
   private readonly nationalIdLocked =
-    this.patient !== undefined || (this.staff !== undefined && this.staff.nationalId !== null);
+    (this.patient !== undefined && this.patient.identificationType !== 'PASSPORT') ||
+    (this.staff !== undefined && this.staff.nationalId !== null);
+  /** MEJ-15: whether the identification of a patient can still change (the national ID of a patient never does). */
+  protected readonly identificationEditable = !this.nationalIdLocked;
+  protected readonly countries = PASSPORT_COUNTRIES;
+  protected readonly passportMessages = PASSPORT_MESSAGES;
+  protected readonly passportMaxLength = PASSPORT_NUMBER_MAX_LENGTH;
 
   protected readonly identification = this.fb.group({
+    /** MEJ-15: only a patient chooses; the staff always has a national ID. */
+    identificationType: this.fb.control<IdentificationType>('NATIONAL_ID'),
     nationalId: this.fb.control('', {
       validators: [Validators.required, nationalIdValidator],
       asyncValidators: this.nationalIdLocked ? [] : [this.notRegistered()],
     }),
+    passportCountry: this.fb.control<string | null>(null, [
+      Validators.required,
+      passportCountryValidator,
+    ]),
+    passportNumber: this.fb.control('', {
+      validators: [Validators.required, passportNumberValidator],
+      asyncValidators: [this.passportAvailable()],
+    }),
   });
+  protected readonly checkingPassport = signal(false);
 
   protected readonly personal = this.fb.group({
     firstName: ['', [Validators.required, personNameValidator]],
@@ -383,10 +417,31 @@ export class PersonFormDialog {
     return this.editing ? `Editar ${what}` : `Registrar ${what}`;
   });
 
-  /** The medical record number is the national ID; the server assigns it (patients only). */
+  /** MEJ-15: the patient is identified by a passport. */
+  protected readonly isPassport = computed(() => {
+    this.value();
+    return !this.isStaff() && this.identification.controls.identificationType.value === 'PASSPORT';
+  });
+
+  /**
+   * The medical record number is the national ID, or EXT and a sequence for a passport (MEJ-15); the server assigns
+   * it (patients only) and it never changes.
+   */
   protected readonly medicalRecordNumber = computed(() => {
     this.value();
-    return this.identification.getRawValue().nationalId.trim();
+    if (this.patient) {
+      return this.patient.medicalRecordNumber;
+    }
+    return this.isPassport() ? '' : this.identification.getRawValue().nationalId.trim();
+  });
+
+  /** MEJ-15: a patient with a passport that registers its national ID can never go back to the passport. */
+  protected readonly switchesToNationalId = computed(() => {
+    this.value();
+    return (
+      this.patient?.identificationType === 'PASSPORT' &&
+      this.identification.controls.identificationType.value === 'NATIONAL_ID'
+    );
   });
 
   protected readonly age = computed(() => {
@@ -417,8 +472,12 @@ export class PersonFormDialog {
     const personal = this.personal.getRawValue();
     const admission = this.admission.getRawValue();
     const role = this.kind.controls.role.value;
+    const identification = this.identification.getRawValue();
     return {
-      nationalId: this.identification.getRawValue().nationalId.trim(),
+      nationalId: identification.nationalId.trim(),
+      passport: `${countryName(identification.passportCountry)} ${normalizePassportNumber(identification.passportNumber)}`,
+      medicalRecordNumber:
+        this.medicalRecordNumber() || 'EXT y un número correlativo, al registrar',
       role: role ? this.roleLabels[role] : '',
       firstName: nameCase(personal.firstName),
       lastName: nameCase(personal.lastName),
@@ -454,6 +513,17 @@ export class PersonFormDialog {
         this.personal.controls.email.updateValueAndValidity();
       }
       this.personal.controls.birthDate.updateValueAndValidity({ emitEvent: false });
+      this.applyIdentificationType();
+    });
+    // MEJ-15: the fields of the other identification are disabled, so they neither validate nor block the step
+    this.identification.controls.identificationType.valueChanges.subscribe(() =>
+      this.applyIdentificationType(),
+    );
+    // Another country is another passport: check the number again
+    this.identification.controls.passportCountry.valueChanges.subscribe(() => {
+      if (this.identification.controls.passportNumber.value) {
+        this.identification.controls.passportNumber.updateValueAndValidity();
+      }
     });
     // "¿Cuál?" only goes with "Otra": another occupation clears it
     this.admission.controls.occupation.valueChanges.subscribe((occupation) => {
@@ -465,9 +535,17 @@ export class PersonFormDialog {
 
     const person = this.patient ?? this.staff;
     if (person) {
-      this.identification.patchValue({ nationalId: person.nationalId ?? '' });
+      this.identification.patchValue(
+        {
+          identificationType: this.patient?.identificationType ?? 'NATIONAL_ID',
+          nationalId: person.nationalId ?? '',
+          passportCountry: this.patient?.passportCountry ?? null,
+          passportNumber: this.patient?.passportNumber ?? '',
+        },
+        { emitEvent: false },
+      );
       if (this.nationalIdLocked) {
-        this.identification.controls.nationalId.disable();
+        this.identification.controls.identificationType.disable({ emitEvent: false });
       }
       this.personal.patchValue({
         firstName: person.firstName,
@@ -491,6 +569,31 @@ export class PersonFormDialog {
         religion: patient.religion ?? '',
       });
     }
+    this.applyIdentificationType();
+  }
+
+  /**
+   * Enables the fields of the chosen identification and disables the others (MEJ-15). The staff, and a patient whose
+   * national ID is registered, only have the national ID, which a registered one never changes.
+   */
+  private applyIdentificationType(): void {
+    const controls = this.identification.controls;
+    const passport = !this.isStaff() && controls.identificationType.value === 'PASSPORT';
+    if (passport) {
+      controls.nationalId.disable({ emitEvent: false });
+      controls.passportCountry.enable({ emitEvent: false });
+      controls.passportNumber.enable({ emitEvent: false });
+    } else {
+      controls.passportCountry.disable({ emitEvent: false });
+      controls.passportNumber.disable({ emitEvent: false });
+      if (this.nationalIdLocked) {
+        controls.nationalId.disable({ emitEvent: false });
+      } else {
+        controls.nationalId.enable({ emitEvent: false });
+      }
+    }
+    this.existingRecord.set(null);
+    this.identification.updateValueAndValidity();
   }
 
   /** Index of a step in the current order, or -1 if it is not shown. */
@@ -508,6 +611,18 @@ export class PersonFormDialog {
   protected emailMessage(): string | null {
     const rule = this.personal.controls.email.getError('emailAddress') as EmailError | undefined;
     return rule ? EMAIL_MESSAGES[rule] : null;
+  }
+
+  /** MEJ-15: message of the passport number rule the value breaks, if any. */
+  protected passportNumberMessage(): string | null {
+    const control = this.identification.controls.passportNumber;
+    if (control.hasError('required')) {
+      return PASSPORT_MESSAGES.required;
+    }
+    if (control.hasError('passportNumber')) {
+      return PASSPORT_MESSAGES.number;
+    }
+    return control.hasError('duplicate') ? 'El pasaporte ya está registrado.' : null;
   }
 
   /** Message for the national ID rule the value breaks, if any. */
@@ -623,12 +738,30 @@ export class PersonFormDialog {
       religion: admission.religion.trim() || null,
     };
     return this.patient
-      ? this.patientApi.update(this.patient.id, data)
+      ? this.patientApi.update(this.patient.id, { ...this.identificationRequest(), ...data })
       : this.patientApi.register({
-          nationalId: this.identification.getRawValue().nationalId.trim(),
+          ...this.identificationRequest(),
           ...data,
           ...this.consentVersions(),
         });
+  }
+
+  /** MEJ-15: the chosen identification, with the fields of the other type null, as the API expects it. */
+  private identificationRequest(): IdentificationRequest {
+    const value = this.identification.getRawValue();
+    return value.identificationType === 'PASSPORT'
+      ? {
+          identificationType: 'PASSPORT',
+          nationalId: null,
+          passportCountry: value.passportCountry,
+          passportNumber: normalizePassportNumber(value.passportNumber),
+        }
+      : {
+          identificationType: 'NATIONAL_ID',
+          nationalId: value.nationalId.trim(),
+          passportCountry: null,
+          passportNumber: null,
+        };
   }
 
   /** MEJ-06: only the registration of a patient records its consents. */
@@ -729,6 +862,50 @@ export class PersonFormDialog {
   }
 
   /**
+   * MEJ-15: async check of step 1 for a passport: another patient already has it (same country and number). Waits
+   * 300 ms after typing, like the national ID; the patient being edited never matches itself.
+   */
+  private passportAvailable(): AsyncValidatorFn {
+    return (control: AbstractControl): Observable<ValidationErrors | null> => {
+      const passportNumber = normalizePassportNumber(control.value as string);
+      const passportCountry = this.identification?.controls.passportCountry.value ?? null;
+      this.existingRecord.set(null);
+      if (!passportCountry || passportNumberValidator(control) !== null || !passportNumber) {
+        return of(null);
+      }
+      // The unchanged passport of the patient being edited is not checked
+      if (
+        this.patient?.passportCountry === passportCountry &&
+        this.patient.passportNumber === passportNumber
+      ) {
+        return of(null);
+      }
+      return timer(300).pipe(
+        switchMap(() => {
+          this.checkingPassport.set(true);
+          return this.peopleApi.matches({ passportCountry, passportNumber });
+        }),
+        map((matches) => {
+          this.checkingPassport.set(false);
+          const match = matches.find(
+            (candidate) => candidate.field === 'passportNumber' && !this.isSelf(candidate),
+          );
+          if (!match) {
+            return null;
+          }
+          this.existingRecord.set({ type: match.type, id: match.id, name: match.fullName });
+          return { duplicate: true };
+        }),
+        // Without the check the server still rejects a duplicate (409) when registering
+        catchError(() => {
+          this.checkingPassport.set(false);
+          return of(null);
+        }),
+      );
+    };
+  }
+
+  /**
    * Async check of the email (MEJ-02): the email of a staff member is unique against patients, staff and accounts;
    * a patient's email must not be a staff member's, and other patients with it only get a warning. An unchanged
    * email of the person being edited is not checked.
@@ -788,8 +965,12 @@ export class PersonFormDialog {
     }
     if (existing) {
       this.existingRecord.set(existing);
-      this.identification.controls.nationalId.setErrors({ duplicate: true });
-      this.identification.controls.nationalId.markAsTouched();
+      const control =
+        problem?.[CONFLICT_FIELD] === 'passportNumber'
+          ? this.identification.controls.passportNumber
+          : this.identification.controls.nationalId;
+      control.setErrors({ duplicate: true });
+      control.markAsTouched();
       this.goTo('identification');
       return;
     }

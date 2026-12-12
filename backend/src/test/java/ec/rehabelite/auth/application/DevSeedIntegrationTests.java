@@ -135,8 +135,14 @@ class DevSeedIntegrationTests {
     }
 
     @Test
-    void seedsFifteenPatientsAndLinksTheThreePortalAccounts() {
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM patients", Integer.class)).isEqualTo(15);
+    void seedsSixteenPatientsAndLinksTheThreePortalAccounts() {
+        // MEJ-15: fifteen with a national ID and one foreign patient with a passport
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM patients", Integer.class)).isEqualTo(16);
+        assertThat(jdbc.queryForObject("""
+                SELECT identification_type || ' ' || passport_country || ' ' || passport_number || ' '
+                       || (national_id IS NULL) || ' ' || (medical_record_number ~ '^EXT[0-9]{7}$')
+                FROM patients WHERE passport_number IS NOT NULL""", String.class))
+                .isEqualTo("PASSPORT COL ZZ0000001 true true");
         assertThat(jdbc.queryForObject("""
                 SELECT count(*) FROM patients p JOIN users u ON u.id = p.portal_user_id
                 WHERE u.role = 'PATIENT' AND u.full_name = p.first_name || ' ' || p.last_name""",

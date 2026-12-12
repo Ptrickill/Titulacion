@@ -11,6 +11,7 @@ import ec.rehabelite.patients.ConsentType;
 import ec.rehabelite.patients.domain.DataRequestStatus;
 import ec.rehabelite.patients.domain.DataRequestType;
 import ec.rehabelite.patients.domain.DataSubjectRequestRepository;
+import ec.rehabelite.patients.domain.IdentificationType;
 import ec.rehabelite.patients.domain.Patient;
 import ec.rehabelite.patients.domain.PatientConsentRepository;
 import ec.rehabelite.patients.domain.PatientRepository;
@@ -59,10 +60,12 @@ public class PatientDataExportService {
 
     /**
      * Admission, personal and contact data; email, phone, address, occupation, education level, insurance, ethnic
-     * self-identification and religion are null after an accepted erasure.
+     * self-identification and religion are null after an accepted erasure. MEJ-15: the type of identification, the
+     * national ID or the passport (the other one null) and the identification as shown.
      */
-    public record PersonalDataExport(Long id, String nationalId, String medicalRecordNumber, String firstName,
-            String lastName, LocalDate birthDate, String sex, String phone, String email, String address,
+    public record PersonalDataExport(Long id, IdentificationType identificationType, String nationalId,
+            String passportCountry, String passportNumber, String identification, String medicalRecordNumber,
+            String firstName, String lastName, LocalDate birthDate, String sex, String phone, String email, String address,
             String occupation, String educationLevel, Boolean hasHealthInsurance, String ethnicSelfIdentification,
             String religion, LocalDate admissionDate, Instant registeredAt, Instant blockedAt) {
     }
@@ -89,8 +92,10 @@ public class PatientDataExportService {
         Patient patient = patientRepository.findById(patientId)
                 .orElseThrow(() -> new ResourceNotFoundException(PatientRegistrationService.PATIENT_NOT_FOUND));
         String address = addressFormatter.format(patient.getAddress());
-        PersonalDataExport personal = new PersonalDataExport(patient.getId(), patient.getNationalId(),
-                patient.getMedicalRecordNumber(), patient.getFirstName(), patient.getLastName(), patient.getBirthDate(),
+        PersonalDataExport personal = new PersonalDataExport(patient.getId(), patient.getIdentificationType(),
+                patient.getNationalId(), patient.getPassportCountry(), patient.getPassportNumber(),
+                patient.identification().label(), patient.getMedicalRecordNumber(), patient.getFirstName(),
+                patient.getLastName(), patient.getBirthDate(),
                 patient.getSex().name(), patient.getPhone(), patient.getEmail(), address.isEmpty() ? null : address,
                 patient.occupationText(), patient.getEducationLevel(), patient.getHasHealthInsurance(),
                 patient.getEthnicSelfIdentification(), patient.getReligion(), patient.getAdmissionDate(),

@@ -21,7 +21,7 @@ import { AssessmentAlerts, AssessmentHeader as Header } from './assessment-api';
     <div class="identity">
       <div class="who">
         <h2 class="name">{{ header().firstName }} {{ header().lastName }}</h2>
-        <span class="meta">{{ header().age }} años · Cédula {{ header().nationalId }}</span>
+        <span class="meta">{{ header().age }} años · {{ header().identification }}</span>
       </div>
       <div class="treatment">
         @if (header().diagnosisCode) {

@@ -132,7 +132,10 @@ export interface AssessmentHeader {
   patientId: number;
   firstName: string;
   lastName: string;
-  nationalId: string;
+  /** Null for a patient identified by a passport (MEJ-15). */
+  nationalId: string | null;
+  /** "Cédula 1710034065" or "Pasaporte (Colombia) AB123456" (MEJ-15). */
+  identification: string;
   age: number;
   treatmentId: number;
   clinicalRecordId: number;

@@ -59,7 +59,7 @@ final class ClinicalRecordPdf {
 
         pdf.heading("Identificación del paciente");
         pdf.table(FIELDS, List.of(
-                List.of("Cédula", patient.nationalId()),
+                List.of("Identificación", patient.identification()),
                 List.of("N.º de historia clínica", patient.medicalRecordNumber()),
                 List.of("Fecha de nacimiento", patient.birthDate().format(DATE)),
                 List.of("Sexo", SEX.getOrDefault(patient.sex(), patient.sex()))), false);

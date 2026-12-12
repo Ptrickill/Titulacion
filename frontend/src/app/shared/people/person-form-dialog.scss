@@ -97,6 +97,33 @@ mat-dialog-content {
   > .full {
     grid-column: 1 / -1;
   }
+
+  // MEJ-15: the country of the passport is a selector of the medium width (TEC-18), next to the number
+  > .country {
+    grid-column: 1 / span 6;
+  }
+}
+
+// MEJ-15: "Cédula / Pasaporte", above the fields of the chosen identification
+.identification-type {
+  margin-bottom: 8px;
+
+  .question {
+    margin: 0 0 6px;
+    color: var(--re-gray-700);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .type-note {
+    margin: 4px 0 0;
+    color: var(--re-gray-600);
+    font-size: 12px;
+  }
+}
+
+.passport-number {
+  text-transform: uppercase;
 }
 
 mat-form-field {
@@ -253,7 +280,8 @@ mat-form-field {
     > .sex,
     > .phone,
     > .email,
-    > .occupation {
+    > .occupation,
+    > .country {
       grid-column: 1 / -1;
     }
   }

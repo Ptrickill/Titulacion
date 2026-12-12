@@ -187,7 +187,7 @@ class OrphanAppointmentsIntegrationTests extends AbstractIntegrationTest {
         perform(director, preview("patientId", patient)).andExpect(jsonPath("$.count").value(2));
         perform(director, post("/api/data-requests/erasures/{id}/acceptance", request)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"nationalId\":\"%s\",\"response\":\"Solicitud atendida.\"}"
+                .content("{\"identificationNumber\":\"%s\",\"response\":\"Solicitud atendida.\"}"
                         .formatted(TestPatients.nationalIdOf(jdbc, patient))))
                 .andExpect(status().isOk());
 

@@ -66,13 +66,22 @@ public class PeopleRegistryService {
     /**
      * A row of the registry; {@code account} is null for a patient without a portal account.
      *
+     * @param identification MEJ-15: as shown, "Cédula 1710034065" or, for a patient, "Pasaporte (Colombia) AB123456";
+     *                       null for a staff record without a national ID yet
      * @param specialistName MEJ-13: the specialist of a patient (its responsible or its assigned physiotherapist), or
      *                       null; always null for the staff
      */
-    public record PersonEntry(PersonType type, Long id, String nationalId, String firstName, String lastName,
-            Role role, String email, String phone, boolean needsCompletion, AccountSummary account,
+    public record PersonEntry(PersonType type, Long id, String nationalId, String identification, String firstName,
+            String lastName, Role role, String email, String phone, boolean needsCompletion, AccountSummary account,
             boolean blocked, String specialistName) {
     }
+
+    /** "Cédula 1710034065", as the identification of a patient (MEJ-15); null without a national ID. */
+    static String nationalIdLabel(String nationalId) {
+        return nationalId == null ? null : NATIONAL_ID_LABEL + " " + nationalId;
+    }
+
+    static final String NATIONAL_ID_LABEL = "Cédula";
 
     public record PeoplePage(List<PersonEntry> content, long total) {
     }
@@ -131,11 +140,13 @@ public class PeopleRegistryService {
         staff.forEach(record -> {
             AccountSummary account = accountsById.get(record.getUserId());
             content.add(new PersonEntry(PersonType.STAFF, record.getId(), record.getNationalId(),
-                    record.getFirstName(), record.getLastName(), account == null ? null : account.role(),
-                    record.getEmail(), record.getPhone(), record.needsCompletion(today), account, false, null));
+                    nationalIdLabel(record.getNationalId()), record.getFirstName(), record.getLastName(),
+                    account == null ? null : account.role(), record.getEmail(), record.getPhone(),
+                    record.needsCompletion(today), account, false, null));
         });
         patientSlice.content().forEach(patient -> content.add(new PersonEntry(PersonType.PATIENT, patient.id(),
-                patient.nationalId(), patient.firstName(), patient.lastName(), Role.PATIENT, patient.email(),
+                patient.nationalId(), patient.identification(), patient.firstName(), patient.lastName(), Role.PATIENT,
+                patient.email(),
                 patient.phone(), patient.needsCompletion(),
                 patient.portalUserId() == null ? null : accountsById.get(patient.portalUserId()), patient.blocked(),
                 specialists.get(patient.id()))));
@@ -181,7 +192,20 @@ public class PeopleRegistryService {
      */
     @Transactional(readOnly = true)
     public List<PersonMatch> matches(String nationalId, String email) {
+        return matches(nationalId, email, null, null);
+    }
+
+    /**
+     * Same as {@link #matches(String, String)}, and MEJ-15: the patient that already has the passport (country and
+     * number); only patients have one, so the match is always a patient, with the field {@code passportNumber}.
+     */
+    @Transactional(readOnly = true)
+    public List<PersonMatch> matches(String nationalId, String email, String passportCountry,
+            String passportNumber) {
         Map<String, PersonMatch> found = new LinkedHashMap<>();
+        patients.findIdByPassport(passportCountry, passportNumber).ifPresent(patientId -> add(found,
+                new PersonMatch(PersonType.PATIENT, patientId, patients.fullNames(List.of(patientId)).get(patientId),
+                        "passportNumber")));
         if (nationalId != null && !nationalId.isBlank()) {
             String id = nationalId.strip();
             staffRepository.findByNationalId(id).ifPresent(record -> add(found,

@@ -1,6 +1,7 @@
 package ec.rehabelite.patients.web;
 
 import ec.rehabelite.catalogs.AddressView;
+import ec.rehabelite.patients.domain.IdentificationType;
 import ec.rehabelite.patients.domain.Occupation;
 import ec.rehabelite.shared.domain.Sex;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -11,8 +12,16 @@ import java.time.LocalDate;
 @Schema(description = "Datos de admisión y datos personales del paciente")
 record PatientResponse(
         @Schema(example = "15") Long id,
-        @Schema(description = "Cédula", example = "1710034065") String nationalId,
-        @Schema(description = "Número de historia clínica (igual a la cédula)", example = "1710034065")
+        @Schema(description = "Tipo de identificación (MEJ-15)", example = "NATIONAL_ID")
+        IdentificationType identificationType,
+        @Schema(description = "Cédula; null para un paciente con pasaporte", example = "1710034065") String nationalId,
+        @Schema(description = "País del pasaporte (ISO 3166-1 alfa-3); null con cédula", example = "null")
+        String passportCountry,
+        @Schema(description = "Número del pasaporte; null con cédula", example = "null") String passportNumber,
+        @Schema(description = "La identificación como se muestra (MEJ-15)", example = "Cédula 1710034065")
+        String identification,
+        @Schema(description = "Número de historia clínica: la cédula o, con pasaporte, EXT y una secuencia",
+                example = "1710034065")
         String medicalRecordNumber,
         @Schema(description = "Fecha de ingreso", example = "2026-10-29") LocalDate admissionDate,
         @Schema(description = "Nombres", example = "Juan Carlos") String firstName,

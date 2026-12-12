@@ -16,9 +16,9 @@ import { AppointmentApi } from '../../../shared/appointments/appointment-api';
 import { appointmentsToCancel } from '../../../shared/appointments/appointment-labels';
 import { ErasureRequest } from './erasure-api';
 
-/** What the director decided: accept (with the typed national ID) or reject, with the response. */
+/** What the director decided: accept (with the typed identification number) or reject, with the response. */
 export type ErasureDecision =
-  | { decision: 'accept'; nationalId: string; response: string }
+  | { decision: 'accept'; identificationNumber: string; response: string }
   | { decision: 'reject'; response: string };
 
 /** The decision the dialog opens for. */
@@ -29,7 +29,7 @@ export interface ErasureDialogData {
 
 /**
  * Acceptance or rejection of an erasure request (MEJ-06). Accepting is irreversible, so the director types the
- * patient's national ID to confirm it, as in other destructive actions; both need the response to the data subject.
+ * patient's national ID (or, MEJ-15, its passport number) to confirm it, as in other destructive actions; both need the response to the data subject.
  * TEC-17: the warning says how many of the patient's appointments the acceptance will cancel.
  */
 @Component({
@@ -65,18 +65,24 @@ export interface ErasureDialogData {
       <form class="form" [formGroup]="form" novalidate>
         @if (accepting) {
           <mat-form-field appearance="fill" subscriptSizing="dynamic">
-            <mat-label>Cédula del paciente</mat-label>
+            <mat-label>{{ passport ? 'N.º de pasaporte del paciente' : 'Cédula del paciente' }}</mat-label>
             <input
               matInput
-              id="erasure-national-id"
-              inputmode="numeric"
-              maxlength="10"
+              id="erasure-identification-number"
+              [attr.inputmode]="passport ? null : 'numeric'"
+              [maxlength]="passport ? 20 : 10"
               autocomplete="off"
-              formControlName="nationalId"
+              formControlName="identificationNumber"
             />
-            <mat-hint>Escriba {{ data.erasure.nationalId }} para confirmar.</mat-hint>
-            @if (form.controls.nationalId.touched && !matches()) {
-              <mat-error>La cédula no coincide con la del paciente.</mat-error>
+            <mat-hint>Escriba {{ data.erasure.identificationNumber }} para confirmar.</mat-hint>
+            @if (form.controls.identificationNumber.touched && !matches()) {
+              <mat-error>
+                {{
+                  passport
+                    ? 'El número de pasaporte no coincide con el del paciente.'
+                    : 'La cédula no coincide con la del paciente.'
+                }}
+              </mat-error>
             }
           </mat-form-field>
         }
@@ -142,16 +148,20 @@ export class ErasureDialog {
   private readonly ref = inject<MatDialogRef<ErasureDialog, ErasureDecision>>(MatDialogRef);
   protected readonly data = inject<ErasureDialogData>(MAT_DIALOG_DATA);
   protected readonly accepting = this.data.decision === 'accept';
+  /** MEJ-15: the patient is identified by a passport, so its number is typed (any case). */
+  protected readonly passport = this.data.erasure.identificationType === 'PASSPORT';
 
   protected readonly form = inject(NonNullableFormBuilder).group({
-    nationalId: [''],
+    identificationNumber: [''],
     response: ['', [Validators.required, Validators.pattern(/\S/), Validators.maxLength(2000)]],
   });
   private readonly typed = toSignal(
-    this.form.controls.nationalId.valueChanges.pipe(startWith('')),
+    this.form.controls.identificationNumber.valueChanges.pipe(startWith('')),
     { initialValue: '' },
   );
-  protected readonly matches = computed(() => this.typed().trim() === this.data.erasure.nationalId);
+  protected readonly matches = computed(
+    () => this.typed().trim().toUpperCase() === this.data.erasure.identificationNumber.toUpperCase(),
+  );
 
   /** TEC-17: the appointments the acceptance cancels; empty while loading, when none or when rejecting. */
   protected readonly cancellation = toSignal(
@@ -182,7 +192,7 @@ export class ErasureDialog {
     const response = this.form.controls.response.value.trim();
     this.ref.close(
       this.accepting
-        ? { decision: 'accept', nationalId: this.typed().trim(), response }
+        ? { decision: 'accept', identificationNumber: this.typed().trim(), response }
         : { decision: 'reject', response },
     );
   }

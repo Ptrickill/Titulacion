@@ -81,6 +81,7 @@ final class AssessmentResponses {
             String firstName,
             String lastName,
             String nationalId,
+            String identification,
             int age,
             Long treatmentId,
             Long clinicalRecordId,

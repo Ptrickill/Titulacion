@@ -15,6 +15,7 @@ import ec.rehabelite.audit.AuditLogService;
 import ec.rehabelite.auth.CurrentUserProvider;
 import ec.rehabelite.patients.domain.Occupation;
 import ec.rehabelite.patients.domain.Patient;
+import ec.rehabelite.patients.domain.PatientIdentification;
 import ec.rehabelite.patients.domain.PatientRepository;
 import ec.rehabelite.patients.domain.PersonalData;
 import ec.rehabelite.shared.domain.BusinessRuleException;
@@ -70,9 +71,24 @@ class PatientRegistrationServiceTests {
         assertThat(patient.getCreatedBy()).isEqualTo(ADMIN_ID);
         assertThat(patient.getCreatedAt()).isEqualTo(NOW);
         assertThat(patient.getReligion()).isNull();
-        verify(identityRules).checkNationalId(NATIONAL_ID);
+        verify(identityRules).checkIdentification(PatientIdentification.nationalId(NATIONAL_ID), null);
         verify(identityRules).checkEmail("juan.perez@correo.ec", null);
         verify(auditLogService).record(AuditAction.CREATE, PatientRegistrationService.AUDITED_ENTITY, NEW_PATIENT_ID);
+    }
+
+    @Test
+    void aPassportGetsAForeignMedicalRecordNumberFromTheSequence() {
+        when(patientRepository.nextForeignRecordNumber()).thenReturn(42L);
+        PatientIdentification passport = PatientIdentification.passport("col", " ab123456 ");
+
+        Patient patient = service.register(new RegisterPatientCommand(passport, LocalDate.of(2026, 10, 20),
+                personalData(), "0.1-borrador", null));
+
+        assertThat(patient.getMedicalRecordNumber()).isEqualTo("EXT0000042");
+        assertThat(patient.getNationalId()).isNull();
+        assertThat(patient.getPassportCountry()).isEqualTo("COL");
+        assertThat(patient.getPassportNumber()).isEqualTo("AB123456");
+        verify(identityRules).checkIdentification(passport, null);
     }
 
     @Test
@@ -86,7 +102,7 @@ class PatientRegistrationServiceTests {
     void aRegisteredNationalIdIsAConflictWithoutSavingOrAuditing() {
         doThrow(new ConflictException(PatientIdentityRules.DUPLICATE_NATIONAL_ID,
                 Map.of(PatientIdentityRules.EXISTING_PATIENT_ID, 12L))).when(identityRules)
-                .checkNationalId(NATIONAL_ID);
+                .checkIdentification(PatientIdentification.nationalId(NATIONAL_ID), null);
 
         assertThatThrownBy(() -> service.register(command(NATIONAL_ID, null)))
                 .isInstanceOf(ConflictException.class)
@@ -113,7 +129,7 @@ class PatientRegistrationServiceTests {
     }
 
     private static RegisterPatientCommand command(String nationalId, LocalDate admissionDate) {
-        return new RegisterPatientCommand(nationalId, admissionDate, personalData(), "0.1-borrador", null);
+        return new RegisterPatientCommand(PatientIdentification.nationalId(nationalId), admissionDate, personalData(), "0.1-borrador", null);
     }
 
     private static PersonalData personalData() {

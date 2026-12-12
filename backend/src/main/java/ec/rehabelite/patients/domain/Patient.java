@@ -38,15 +38,35 @@ public class Patient {
     public static final String ALREADY_LINKED = "El paciente ya tiene una cuenta de acceso al portal.";
     public static final String BORN_AFTER_ADMISSION =
             "La fecha de nacimiento no puede ser posterior a la fecha de ingreso.";
+    public static final String NATIONAL_ID_FIXED = "La cédula registrada no se puede modificar.";
+    public static final String NO_PASSPORT_AFTER_NATIONAL_ID =
+            "Un paciente registrado con cédula no puede cambiar a pasaporte.";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** Fixed-length char(10) column: the national ID always has exactly 10 digits. */
-    @Column(name = "national_id", nullable = false, length = 10)
+    /**
+     * Fixed-length char(10) column: the national ID always has exactly 10 digits. Null for a patient identified by a
+     * passport (MEJ-15).
+     */
+    @Column(name = "national_id", length = 10)
     @JdbcTypeCode(SqlTypes.CHAR)
     private String nationalId;
+
+    /** MEJ-15: the national ID or a passport; exactly one of them is filled (ck_patients_identification). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "identification_type", nullable = false, length = 15)
+    private IdentificationType identificationType;
+
+    /** ISO 3166-1 alpha-3 code of the country that issued the passport; null with a national ID. */
+    @Column(name = "passport_country", length = 3)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    private String passportCountry;
+
+    /** 5 to 20 capital letters or digits; null with a national ID. */
+    @Column(name = "passport_number", length = 20)
+    private String passportNumber;
 
     @Column(name = "medical_record_number", nullable = false, length = 20)
     private String medicalRecordNumber;
@@ -135,15 +155,27 @@ public class Patient {
     private Long blockedBy;
 
     /**
-     * New patient. The medical record number is the national ID, assigned here and never by the client.
+     * New patient identified by its national ID; the medical record number is the national ID, assigned here and
+     * never by the client.
      *
      * @throws BusinessRuleException if the birth date is after the admission date
      */
     public static Patient register(String nationalId, LocalDate admissionDate, PersonalData data, Long createdBy,
             Instant now) {
+        return register(PatientIdentification.nationalId(nationalId), nationalId, admissionDate, data, createdBy, now);
+    }
+
+    /**
+     * New patient (MEJ-15) with its identification and the medical record number the server assigned: the national
+     * ID, or EXT and a sequence for a passport.
+     *
+     * @throws BusinessRuleException if the birth date is after the admission date
+     */
+    public static Patient register(PatientIdentification identification, String medicalRecordNumber,
+            LocalDate admissionDate, PersonalData data, Long createdBy, Instant now) {
         Patient patient = new Patient();
-        patient.nationalId = nationalId;
-        patient.medicalRecordNumber = nationalId;
+        patient.applyIdentification(identification);
+        patient.medicalRecordNumber = medicalRecordNumber;
         patient.apply(admissionDate, data);
         patient.createdBy = createdBy;
         patient.createdAt = now;
@@ -158,15 +190,63 @@ public class Patient {
      * @throws BusinessRuleException if the birth date is after the admission date
      */
     public boolean update(LocalDate admissionDate, PersonalData data, Long updatedBy, Instant now) {
+        return update(null, admissionDate, data, updatedBy, now);
+    }
+
+    /**
+     * Same as {@link #update(LocalDate, PersonalData, Long, Instant)}, and MEJ-15: a patient identified by a passport
+     * may renew its passport or, once, take a national ID instead. Whether that change is allowed and unique is
+     * decided by the caller ({@link #acceptsIdentification}); the medical record number never changes.
+     *
+     * @param identification the new identification, or null to keep it
+     * @return whether something changed (and updatedBy/updatedAt were set)
+     */
+    public boolean update(PatientIdentification identification, LocalDate admissionDate, PersonalData data,
+            Long updatedBy, Instant now) {
+        boolean identificationChanged = identification != null && !identification.equals(identification());
         // personalData() capitalizes the stored names again: a name stored before MEJ-03 must still count as a change
-        if (admissionDate.equals(this.admissionDate) && data.equals(personalData())
+        if (!identificationChanged && admissionDate.equals(this.admissionDate) && data.equals(personalData())
                 && data.firstName().equals(firstName) && data.lastName().equals(lastName)) {
             return false;
+        }
+        if (identificationChanged) {
+            if (!acceptsIdentification(identification)) {
+                throw new BusinessRuleException(identificationChangeDenied(identification));
+            }
+            applyIdentification(identification);
         }
         apply(admissionDate, data);
         this.updatedBy = updatedBy;
         this.updatedAt = now;
         return true;
+    }
+
+    /**
+     * Whether the identification may replace the current one (MEJ-15): the same one always; a patient with a national
+     * ID never changes it; a patient with a passport may renew it or take a national ID.
+     */
+    public boolean acceptsIdentification(PatientIdentification identification) {
+        return identification.equals(identification()) || identificationType == IdentificationType.PASSPORT;
+    }
+
+    private String identificationChangeDenied(PatientIdentification identification) {
+        return identification.isPassport() ? NO_PASSPORT_AFTER_NATIONAL_ID : NATIONAL_ID_FIXED;
+    }
+
+    /** The message of why the identification cannot replace the current one, or null if it can (MEJ-15). */
+    public String identificationProblem(PatientIdentification identification) {
+        return acceptsIdentification(identification) ? null : identificationChangeDenied(identification);
+    }
+
+    public PatientIdentification identification() {
+        return new PatientIdentification(identificationType, nationalId, passportCountry, passportNumber);
+    }
+
+    private void applyIdentification(PatientIdentification identification) {
+        identificationType = identification.type();
+        nationalId = identification.isPassport() ? null : identification.nationalId();
+        passportCountry = identification.isPassport() ? identification.passportCountry() : null;
+        passportNumber = identification.isPassport() ? identification.passportNumber() : null;
     }
 
     public PersonalData personalData() {

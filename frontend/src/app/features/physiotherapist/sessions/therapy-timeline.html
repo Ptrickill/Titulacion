@@ -37,7 +37,7 @@
   @if (timeline(); as t) {
     <section class="patient-bar" aria-label="Paciente y tratamiento">
       @if (patient(); as p) {
-        <span class="national-id">{{ p.nationalId }}</span>
+        <span class="national-id">{{ p.identification }}</span>
       }
       <div class="identity">
         <div class="name">

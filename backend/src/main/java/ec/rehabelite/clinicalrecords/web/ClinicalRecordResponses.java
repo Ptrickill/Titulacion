@@ -97,6 +97,7 @@ final class ClinicalRecordResponses {
     record PatientProfileResponse(
             Long id,
             String nationalId,
+            String identification,
             String medicalRecordNumber,
             String firstName,
             String lastName,
@@ -239,6 +240,7 @@ final class ClinicalRecordResponses {
     record PhysioPatientResponse(
             Long id,
             String nationalId,
+            String identification,
             String medicalRecordNumber,
             String firstName,
             String lastName,

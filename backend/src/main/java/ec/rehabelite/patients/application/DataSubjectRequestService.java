@@ -10,6 +10,7 @@ import ec.rehabelite.patients.domain.DataRequestStatus;
 import ec.rehabelite.patients.domain.DataRequestType;
 import ec.rehabelite.patients.domain.DataSubjectRequest;
 import ec.rehabelite.patients.domain.DataSubjectRequestRepository;
+import ec.rehabelite.patients.domain.IdentificationType;
 import ec.rehabelite.patients.domain.Patient;
 import ec.rehabelite.patients.domain.PatientRepository;
 import ec.rehabelite.shared.config.AppProperties;
@@ -22,6 +23,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -34,7 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Requests of the data subject (MEJ-06): the reception registers them and follows them up to their response. An
- * erasure request is accepted only by the operations director, who confirms it by typing the patient's national ID;
+ * erasure request is accepted only by the operations director, who confirms it by typing the patient's national ID (or passport number, MEJ-15);
  * accepting it blocks the patient, clears its contact data (email, phone and address) and the rest of its personal data
  * that does not identify the clinical record (occupation, education level, health insurance, ethnic self-identification
  * and religion), revokes its consents and anonymizes its portal account, while the clinical record is kept. Every change is audited and locks the patient row.
@@ -50,6 +52,7 @@ public class DataSubjectRequestService {
             + "eliminación.";
     static final String NOT_AN_ERASURE = "La solicitud no es de eliminación.";
     static final String NATIONAL_ID_MISMATCH = "La cédula ingresada no coincide con la del paciente.";
+    static final String PASSPORT_MISMATCH = "El número de pasaporte ingresado no coincide con el del paciente.";
     static final String ALREADY_BLOCKED = "Los datos del paciente ya están bloqueados.";
     /** Domain that receives nothing (RFC 2606 reserves .invalid), for the anonymized portal account. */
     static final String ANONYMIZED_EMAIL_DOMAIN = "@invalid.rehabelite";
@@ -70,8 +73,12 @@ public class DataSubjectRequestService {
     public record TrackedRequest(DataSubjectRequest request, LocalDate dueOn, long daysElapsed, boolean overdue) {
     }
 
-    /** An open erasure request with the patient's name and national ID, for the operations director. */
-    public record ErasureRequest(TrackedRequest tracked, String patientName, String nationalId) {
+    /**
+     * An open erasure request with the patient's name and identification, for the operations director (MEJ-15: the
+     * national ID, or null with a passport; and the identification as shown).
+     */
+    public record ErasureRequest(TrackedRequest tracked, String patientName, String nationalId,
+            IdentificationType identificationType, String identificationNumber, String identification) {
     }
 
     /** The patient's requests, the most recently received first. */
@@ -125,7 +132,7 @@ public class DataSubjectRequestService {
         return track(request);
     }
 
-    /** The open erasure requests, the oldest first, with the patient's name and national ID. */
+    /** The open erasure requests, the oldest first, with the patient's name and identification. */
     @Transactional(readOnly = true)
     public List<ErasureRequest> openErasureRequests() {
         List<DataSubjectRequest> requests = requestRepository.findOpenByType(DataRequestType.ERASURE);
@@ -134,12 +141,14 @@ public class DataSubjectRequestService {
                 .collect(Collectors.toMap(Patient::getId, Function.identity()));
         return requests.stream().map(request -> {
             Patient patient = patients.get(request.getPatientId());
-            return new ErasureRequest(track(request), patient.fullName(), patient.getNationalId());
+            return new ErasureRequest(track(request), patient.fullName(), patient.getNationalId(),
+                    patient.getIdentificationType(), patient.identification().number(),
+                    patient.identification().label());
         }).toList();
     }
 
     /**
-     * The operations director accepts an erasure request, confirming it with the patient's national ID: the patient
+     * The operations director accepts an erasure request, confirming it with the patient's national ID or, MEJ-15, passport number: the patient
      * is blocked and its email, phone and address cleared (ANONYMIZATION Patient), its consents revoked, its portal
      * account deactivated and anonymized (ANONYMIZATION User), and the request resolved with the response
      * (STATUS_CHANGE DataSubjectRequest). Its future scheduled appointments are cancelled in the same transaction
@@ -147,15 +156,18 @@ public class DataSubjectRequestService {
      * reason is the erasure). The clinical record is kept, readable by the physiotherapists. Irreversible.
      *
      * @throws ResourceNotFoundException if the request does not exist
-     * @throws BusinessRuleException if it is not an open erasure request, the national ID does not match, the
+     * @throws BusinessRuleException if it is not an open erasure request, the national ID (or passport) does not match, the
      *         response is blank or the patient is already blocked
      */
     @Transactional
-    public TrackedRequest acceptErasure(Long requestId, String nationalId, String response) {
+    public TrackedRequest acceptErasure(Long requestId, String identificationNumber, String response) {
         DataSubjectRequest request = findErasure(requestId);
         Patient patient = lockPatient(request.getPatientId());
-        if (!patient.getNationalId().equals(nationalId == null ? null : nationalId.strip())) {
-            throw new BusinessRuleException(NATIONAL_ID_MISMATCH);
+        String written = identificationNumber == null ? null : identificationNumber.strip().toUpperCase(Locale.ROOT);
+        if (!patient.identification().number().equals(written)) {
+            throw new BusinessRuleException(patient.getIdentificationType() == IdentificationType.PASSPORT
+                    ? PASSPORT_MISMATCH
+                    : NATIONAL_ID_MISMATCH);
         }
         if (patient.isBlocked()) {
             throw new BusinessRuleException(ALREADY_BLOCKED);

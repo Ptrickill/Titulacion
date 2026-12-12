@@ -13,6 +13,9 @@ const ERASURE: ErasureRequest = {
   patientId: 25,
   patientName: 'Rosa Elena Ortiz Vega',
   nationalId: '1710034065',
+  identificationType: 'NATIONAL_ID',
+  identificationNumber: '1710034065',
+  identification: 'Cédula 1710034065',
 };
 
 /** MEJ-06: only the operations director accepts an erasure, confirming it with the national ID. */
@@ -53,7 +56,11 @@ describe('ErasureRequests', () => {
     await render([ERASURE]);
     const dialog = vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
       afterClosed: () =>
-        of({ decision: 'accept', nationalId: '1710034065', response: 'Se bloquearon sus datos.' }),
+        of({
+          decision: 'accept',
+          identificationNumber: '1710034065',
+          response: 'Se bloquearon sus datos.',
+        }),
     } as never);
 
     button('Aceptar eliminación')!.click();
@@ -65,7 +72,7 @@ describe('ErasureRequests', () => {
     );
     const request = backend.expectOne('/api/data-requests/erasures/9/acceptance');
     expect(request.request.body).toEqual({
-      nationalId: '1710034065',
+      identificationNumber: '1710034065',
       response: 'Se bloquearon sus datos.',
     });
     request.flush(fakeDataRequest(9, { type: 'ERASURE', status: 'RESOLVED' }));

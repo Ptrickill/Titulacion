@@ -70,7 +70,8 @@ public class ClinicalRecordExporter {
     }
 
     /** Only what identifies the record: no contact data (minimization). */
-    public record PatientIdentification(Long id, String nationalId, String medicalRecordNumber, String firstName,
+    public record PatientIdentification(Long id, String nationalId, String identification,
+            String medicalRecordNumber, String firstName,
             String lastName, LocalDate birthDate, String sex) {
     }
 
@@ -146,7 +147,8 @@ public class ClinicalRecordExporter {
         log.info("Clinical record exported recordId={} patientId={}", record.recordId(), patientId);
         return new ClinicalRecordExport(clock.instant(),
                 currentUserProvider.currentUser().map(CurrentUser::fullName).orElse(null),
-                new PatientIdentification(profile.id(), profile.nationalId(), profile.medicalRecordNumber(),
+                new PatientIdentification(profile.id(), profile.nationalId(), profile.identification(),
+                        profile.medicalRecordNumber(),
                         profile.firstName(), profile.lastName(), profile.birthDate(), profile.sex()),
                 new RecordExport(record.recordId(), record.habits(), record.physicalActivity(), record.allergies(),
                         record.currentMedication(), record.personalHistory(), record.surgicalHistory(),

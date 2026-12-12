@@ -52,15 +52,17 @@ class PatientController {
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Registrar paciente",
             description = "Registra los datos de admisión y personales de un paciente nuevo (sin datos clínicos). "
-                    + "El número de historia clínica es la cédula y lo asigna el servidor; la edad se calcula desde "
-                    + "la fecha de nacimiento y no se almacena. Queda auditado como CREATE. Solo administrador.")
+                    + "El número de historia clínica lo asigna el servidor: la cédula o, para un paciente con "
+                    + "pasaporte (MEJ-15), EXT y una secuencia (EXT0000001); la edad se calcula desde la fecha de "
+                    + "nacimiento y no se almacena. Queda auditado como CREATE. Solo administrador.")
     @ApiResponse(responseCode = "201", description = "Paciente registrado")
     @ApiResponse(responseCode = "400", description = "Datos no válidos (p. ej. cédula con dígito verificador "
             + "incorrecto)", content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "403", description = "El rol no es administrador", content = @Content(
             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(responseCode = "409", description = "La cédula ya es de un paciente o de un miembro del personal, o el "
+    @ApiResponse(responseCode = "409", description = "La cédula ya es de un paciente o de un miembro del personal, el "
+            + "pasaporte ya es de otro paciente (MEJ-15, field passportNumber), o el "
             + "correo es de un miembro del personal o de una cuenta del personal (MEJ-02); las propiedades "
             + "existingPatientId o existingStaffId y field indican cuál. Otro paciente sí puede tener el mismo correo.",
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
@@ -76,7 +78,8 @@ class PatientController {
     @GetMapping
     @Operation(summary = "Buscar pacientes",
             description = "Búsqueda parcial sin distinguir tildes ni mayúsculas: si la consulta son solo dígitos, "
-                    + "busca las cédulas que empiezan así; si no, cada palabra debe aparecer en los nombres o "
+                    + "busca las cédulas y los pasaportes que empiezan así; letras y dígitos juntos buscan el inicio "
+                    + "del pasaporte (MEJ-15); si no, cada palabra debe aparecer en los nombres o "
                     + "apellidos. Sin consulta lista todos. Ordenado por apellidos y nombres, paginado. No incluye "
                     + "datos clínicos.")
     @ApiResponse(responseCode = "200", description = "Página de pacientes")
@@ -96,8 +99,9 @@ class PatientController {
 
     @PutMapping(path = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Actualizar datos del paciente",
-            description = "Reemplaza la fecha de ingreso y los datos personales. La cédula y el número de historia "
-                    + "clínica no se modifican. Registra quién y cuándo (updated_by, updated_at) y queda auditado como "
+            description = "Reemplaza la fecha de ingreso y los datos personales. El número de historia clínica y la "
+                    + "cédula registrada no se modifican; un paciente con pasaporte (MEJ-15) puede renovarlo o "
+                    + "registrar su cédula una vez, y sin identificationType se conserva la identificación. Registra quién y cuándo (updated_by, updated_at) y queda auditado como "
                     + "UPDATE; enviar los mismos datos no cambia nada. Con cuenta de portal (MEJ-02), la cuenta toma "
                     + "los nombres del paciente, y un correo nuevo envía un enlace de confirmación al nuevo correo y un "
                     + "aviso sin enlace al anterior; hasta confirmarlo, la cuenta sigue con el correo anterior (queda "
@@ -109,17 +113,20 @@ class PatientController {
             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "404", description = "El paciente no existe", content = @Content(
             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(responseCode = "409", description = "El nuevo correo es de un miembro del personal o de otra cuenta",
+    @ApiResponse(responseCode = "409", description = "El nuevo correo es de un miembro del personal o de otra cuenta, "
+            + "o la nueva cédula o el nuevo pasaporte ya están registrados",
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(responseCode = "422", description = "La fecha de nacimiento es posterior a la fecha de ingreso, o se "
-            + "cambia el correo de una cuenta desactivada", content = @Content(
+    @ApiResponse(responseCode = "422", description = "La fecha de nacimiento es posterior a la fecha de ingreso, se "
+            + "cambia el correo de una cuenta desactivada, se cambia la cédula registrada o un paciente con cédula "
+            + "envía un pasaporte", content = @Content(
             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "503", description = "No se pudo enviar el enlace al nuevo correo; no cambió nada",
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemDetail.class)))
     PatientResponse update(@PathVariable Long id, @Valid @RequestBody UpdatePatientRequest request) {
-        Patient patient = managementService.update(id, request.admissionDate(), request.toPersonalData());
+        Patient patient = managementService.update(id, request.identification(), request.admissionDate(),
+                request.toPersonalData());
         return toResponse(patient);
     }
 

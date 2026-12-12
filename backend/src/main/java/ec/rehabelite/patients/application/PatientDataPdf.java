@@ -60,7 +60,7 @@ final class PatientDataPdf {
 
         pdf.heading("Datos personales");
         List<List<String>> personal = new ArrayList<>(List.of(
-                List.of("Cédula", p.nationalId()),
+                List.of("Identificación", p.identification()),
                 List.of("N.º de historia clínica", p.medicalRecordNumber()),
                 List.of("Nombres", p.firstName()),
                 List.of("Apellidos", p.lastName()),

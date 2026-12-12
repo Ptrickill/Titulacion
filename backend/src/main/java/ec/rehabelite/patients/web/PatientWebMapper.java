@@ -17,6 +17,7 @@ interface PatientWebMapper {
      * whether the DATA_PROCESSING consent is pending, and the block of an accepted erasure request.
      */
     @Mapping(target = "age", expression = "java(patient.ageOn(today))")
+    @Mapping(target = "identification", expression = "java(patient.identification().label())")
     @Mapping(target = "address", expression = "java(addressFormatter.view(patient.getAddress()))")
     @Mapping(target = "needsCompletion", expression = "java(patient.needsCompletion(today))")
     @Mapping(target = "occupation", expression = "java(patient.occupationText())")
@@ -27,6 +28,7 @@ interface PatientWebMapper {
             @Context AccountSummary account, @Context boolean consentPending);
 
     @Mapping(target = "age", expression = "java(patient.ageOn(today))")
+    @Mapping(target = "identification", expression = "java(patient.identification().label())")
     @Mapping(target = "needsCompletion", expression = "java(patient.needsCompletion(today))")
     PatientSummaryResponse toSummary(Patient patient, @Context LocalDate today);
 
