@@ -283,6 +283,7 @@ export function fakeAssessment(overrides: Partial<Assessment> = {}): Assessment 
       firstName: 'Juan Carlos',
       lastName: 'Pérez Gómez',
       nationalId: '1710034065',
+      identification: 'Cédula 1710034065',
       age: 41,
       treatmentId: 30,
       clinicalRecordId: 40,

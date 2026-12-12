@@ -10,7 +10,8 @@ record PersonMatchResponse(
         @Schema(description = "Paciente o personal", example = "PATIENT") PersonType type,
         @Schema(description = "Id del paciente o del registro del personal", example = "15") Long id,
         @Schema(description = "Nombres y apellidos", example = "Juan Carlos Pérez Gómez") String fullName,
-        @Schema(description = "Dato que coincide: nationalId o email", example = "email") String field) {
+        @Schema(description = "Dato que coincide: nationalId, email o, para un paciente, passportNumber (MEJ-15)",
+                example = "email") String field) {
 
     static PersonMatchResponse of(PersonMatch match) {
         return new PersonMatchResponse(match.type(), match.id(), match.fullName(), match.field());

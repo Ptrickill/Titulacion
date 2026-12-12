@@ -74,7 +74,8 @@ class AssessmentWebMapper {
         List<Contraindication> contraindications = background == null ? List.of()
                 : List.copyOf(background.contraindications());
         HeaderResponse header = new HeaderResponse(page.patient().id(), page.patient().firstName(),
-                page.patient().lastName(), page.patient().nationalId(), page.patient().ageOn(page.today()),
+                page.patient().lastName(), page.patient().nationalId(), page.patient().identification(),
+                page.patient().ageOn(page.today()),
                 treatment.getId(), page.record().getId(), treatment.getStatus().name(), treatment.isActive(),
                 treatment.getStartDate(), diagnosisCode(treatment), diagnosisDescription(treatment),
                 severity(treatment), treatment.getChiefComplaint(), painScore(treatment),

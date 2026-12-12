@@ -129,7 +129,9 @@ class DataSubjectRequestIntegrationTests extends AbstractIntegrationTest {
                         .value("Paciente Por Eliminar"));
         accept(requestId, "1710034065", "Aceptada").andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value("La cédula ingresada no coincide con la del paciente."));
-        accept(requestId, "123", "Aceptada").andExpect(status().isBadRequest());
+        // MEJ-15: the number is a national ID or a passport, so a short one is a mismatch too
+        accept(requestId, "123", "Aceptada").andExpect(status().isUnprocessableContent());
+        accept(requestId, " ", "Aceptada").andExpect(status().isBadRequest());
         assertThat(jdbc.queryForObject("SELECT blocked_at IS NULL FROM patients WHERE id = ?", Boolean.class,
                 erasure.patientId())).isTrue();
 
@@ -250,7 +252,7 @@ class DataSubjectRequestIntegrationTests extends AbstractIntegrationTest {
     private ResultActions accept(Long requestId, String nationalId, String response) throws Exception {
         return perform(director, post("/api/data-requests/erasures/{id}/acceptance", requestId)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"nationalId\":\"%s\",\"response\":\"%s\"}".formatted(nationalId, response)));
+                .content("{\"identificationNumber\":\"%s\",\"response\":\"%s\"}".formatted(nationalId, response)));
     }
 
     private Long idOf(String json) {

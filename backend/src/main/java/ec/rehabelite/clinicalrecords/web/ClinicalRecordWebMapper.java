@@ -87,7 +87,7 @@ interface ClinicalRecordWebMapper {
     default ClinicalRecordViewResponse toResponse(ClinicalRecordView view, LocalDate today) {
         PatientProfile patient = view.patient();
         PatientProfileResponse patientResponse = new PatientProfileResponse(patient.id(), patient.nationalId(),
-                patient.medicalRecordNumber(), patient.firstName(), patient.lastName(), patient.birthDate(),
+                patient.identification(), patient.medicalRecordNumber(), patient.firstName(), patient.lastName(), patient.birthDate(),
                 patient.ageOn(today), patient.sex(), patient.phone(), patient.email(), patient.address(),
                 patient.addressComplete(), patient.occupation(), patient.educationLevel(),
                 patient.hasHealthInsurance(), patient.admissionDate());
@@ -128,7 +128,8 @@ interface ClinicalRecordWebMapper {
                         clinical.getDiagnosisDescription(),
                         clinical.getSeverity() == null ? null : Severity.valueOf(clinical.getSeverity()),
                         clinical.getPlannedSessions(), TreatmentStatus.valueOf(clinical.getStatus()));
-        return new PhysioPatientResponse(patient.id(), patient.nationalId(), patient.medicalRecordNumber(),
+        return new PhysioPatientResponse(patient.id(), patient.nationalId(), patient.identification(),
+                patient.medicalRecordNumber(),
                 patient.firstName(), patient.lastName(), patient.ageOn(today),
                 clinical == null ? null : clinical.getClinicalRecordId(), current, row.pendingAssessment(),
                 row.assignedSpecialistName());

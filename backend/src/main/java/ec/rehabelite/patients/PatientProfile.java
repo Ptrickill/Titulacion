@@ -7,6 +7,8 @@ import java.time.Period;
  * Personal and contact data of a patient for the full clinical record view (HU-09). Ethnic self-identification and
  * religion are left out: no other module needs them.
  *
+ * @param nationalId null for a patient identified by a passport (MEJ-15)
+ * @param identification as shown (MEJ-15): "Cédula 1710034065" or "Pasaporte (Colombia) AB123456"
  * @param sex {@code MALE} or {@code FEMALE}
  * @param address the composed address (MEJ-03), with the place names of the INEC catalog; for a patient registered
  *                before MEJ-03, its former free text
@@ -16,6 +18,7 @@ import java.time.Period;
 public record PatientProfile(
         Long id,
         String nationalId,
+        String identification,
         String medicalRecordNumber,
         String firstName,
         String lastName,

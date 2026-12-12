@@ -59,7 +59,7 @@ import { openErasureDialog } from './erasure-dialog';
               <div class="head">
                 <div>
                   <p class="name">{{ erasure.patientName }}</p>
-                  <p class="id">Cédula {{ erasure.nationalId }}</p>
+                  <p class="id">{{ erasure.identification }}</p>
                 </div>
                 <span class="badges">
                   @if (erasure.request.overdue) {
@@ -202,7 +202,7 @@ export class ErasureRequests {
           this.busy.set(true);
           const request =
             result.decision === 'accept'
-              ? this.api.accept(erasure.request.id, result.nationalId, result.response)
+              ? this.api.accept(erasure.request.id, result.identificationNumber, result.response)
               : this.api.reject(erasure.request.id, result.response);
           return request.pipe(finalize(() => this.busy.set(false)));
         }),

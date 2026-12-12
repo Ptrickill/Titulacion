@@ -6,6 +6,7 @@ import ec.rehabelite.auth.AccountProvisioning;
 import ec.rehabelite.auth.CurrentUserProvider;
 import ec.rehabelite.patients.PatientConsents;
 import ec.rehabelite.patients.domain.Patient;
+import ec.rehabelite.patients.domain.PatientIdentification;
 import ec.rehabelite.patients.domain.PatientRepository;
 import ec.rehabelite.patients.domain.PersonalData;
 import ec.rehabelite.shared.domain.BusinessRuleException;
@@ -69,19 +70,44 @@ public class PatientManagementService {
      */
     @Transactional
     public Patient update(Long patientId, LocalDate admissionDate, PersonalData data) {
+        return update(patientId, null, admissionDate, data);
+    }
+
+    /**
+     * Same as {@link #update(Long, LocalDate, PersonalData)}, and MEJ-15: the identification, or null to keep it. The
+     * one registered is always accepted; a patient with a passport may renew it or register its national ID once,
+     * keeping the medical record number; a national ID never changes.
+     *
+     * @throws ec.rehabelite.shared.domain.BusinessRuleException if the national ID changes or a patient with a national
+     *         ID sends a passport
+     * @throws ec.rehabelite.shared.domain.ConflictException if the new national ID or passport is already registered
+     */
+    @Transactional
+    public Patient update(Long patientId, PatientIdentification identification, LocalDate admissionDate,
+            PersonalData data) {
         Patient patient = patientRepository.findById(patientId)
                 .orElseThrow(() -> new ResourceNotFoundException(PatientRegistrationService.PATIENT_NOT_FOUND));
         if (patient.isBlocked()) {
             throw new BusinessRuleException(PatientConsents.PATIENT_BLOCKED);
         }
+        boolean identificationChanged = identification != null && !identification.equals(patient.identification());
+        if (identificationChanged) {
+            String problem = patient.identificationProblem(identification);
+            if (problem != null) {
+                throw new BusinessRuleException(problem);
+            }
+        }
         checkAdmissionDate(patient, admissionDate);
+        if (identificationChanged) {
+            identityRules.checkIdentification(identification, patient.getId());
+        }
         boolean emailChanged = !data.email().equals(patient.getEmail());
         if (emailChanged) {
             identityRules.checkEmail(data.email(), patient.getPortalUserId());
         }
 
         Long updatedBy = currentUserProvider.currentUserId().orElse(null);
-        if (patient.update(admissionDate, data, updatedBy, clock.instant())) {
+        if (patient.update(identification, admissionDate, data, updatedBy, clock.instant())) {
             auditLogService.record(AuditAction.UPDATE, PatientRegistrationService.AUDITED_ENTITY, patient.getId());
             log.info("Patient updated patientId={} updatedBy={}", patient.getId(), updatedBy);
         }

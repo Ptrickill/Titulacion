@@ -52,10 +52,10 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void appliesV1ToV22() {
+    void appliesV1ToV23() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
                 .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17", "18", "19", "20", "21", "22");
+                        "17", "18", "19", "20", "21", "22", "23");
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -1174,6 +1174,63 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
                     Integer.class)).isZero();
             assertThat(other.queryForList("SELECT email FROM users ORDER BY id", String.class))
                     .containsExactly("duplicada@rehabelite.test", " Duplicada@RehabElite.test");
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
+        }
+    }
+
+    /**
+     * MEJ-15: V23 on a database at V22. The existing patients keep their national ID and become NATIONAL_ID; a
+     * patient has exactly one identification consistent with its type, the passport is unique per country and
+     * number, and the sequence of the foreign medical record numbers starts at 1.
+     */
+    @Test
+    void v23AddsThePassportAndKeepsTheExistingPatientsWithTheirNationalId() {
+        String database = "mej15_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE DATABASE " + database);
+        try {
+            String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+            DriverManagerDataSource dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                    POSTGRES.getPassword());
+            JdbcTemplate other = new JdbcTemplate(dataSource);
+            configure(dataSource).target("22").load().migrate();
+            other.update("""
+                    INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex)
+                    VALUES ('1710034065', '1710034065', 'Rosa', 'Ortiz', DATE '1968-04-12', 'FEMALE')""");
+
+            configure(dataSource).load().migrate();
+
+            assertThat(other.queryForMap("""
+                    SELECT identification_type, national_id, passport_country, passport_number, medical_record_number
+                    FROM patients"""))
+                    .containsEntry("identification_type", "NATIONAL_ID").containsEntry("national_id", "1710034065")
+                    .containsEntry("passport_country", null).containsEntry("passport_number", null)
+                    .containsEntry("medical_record_number", "1710034065");
+            assertThat(other.queryForObject("SELECT nextval('patient_foreign_record_number_seq')", Long.class))
+                    .isEqualTo(1L);
+
+            String passport = """
+                    INSERT INTO patients (identification_type, national_id, passport_country, passport_number,
+                                          medical_record_number, first_name, last_name, birth_date, sex)
+                    VALUES (?, ?, ?, ?, ?, 'Valentina', 'Restrepo', DATE '1991-08-21', 'FEMALE')""";
+            other.update(passport, "PASSPORT", null, "COL", "AB123456", "EXT0000001");
+            assertThatThrownBy(() -> other.update(passport, "PASSPORT", null, "COL", "AB123456", "EXT0000002"))
+                    .rootCause().hasMessageContaining("uq_patients_passport");
+            other.update(passport, "PASSPORT", null, "VEN", "AB123456", "EXT0000003");
+            assertThatThrownBy(() -> other.update(passport, "PASSPORT", "0926687856", "PER", "CD123456",
+                    "EXT0000004")).rootCause().hasMessageContaining("ck_patients_identification");
+            assertThatThrownBy(() -> other.update(passport, "NATIONAL_ID", null, null, null, "EXT0000005"))
+                    .rootCause().hasMessageContaining("ck_patients_identification");
+            assertThatThrownBy(() -> other.update(passport, "PASSPORT", null, "col", "CD123456", "EXT0000006"))
+                    .rootCause().hasMessageContaining("ck_patients_passport_country");
+            assertThatThrownBy(() -> other.update(passport, "PASSPORT", null, "PER", "cd-1234", "EXT0000007"))
+                    .rootCause().hasMessageContaining("ck_patients_passport_number");
+            // PostgreSQL checks the constraints by name, so an unknown type already breaks ck_patients_identification
+            assertThatThrownBy(() -> other.update(passport, "VISA", null, "PER", "CD123456", "EXT0000008"))
+                    .rootCause().hasMessageContaining("ck_patients_identification");
+            assertThat(other.queryForObject("""
+                    SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'ck_patients_identification_type'
+                    """, String.class)).contains("NATIONAL_ID", "PASSPORT");
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
         }

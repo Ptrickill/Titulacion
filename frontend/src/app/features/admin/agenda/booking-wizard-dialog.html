@@ -55,7 +55,7 @@
           @for (patient of matches(); track patient.id) {
             <mat-option [value]="patient">
               <span class="option-name">{{ patient.lastName }} {{ patient.firstName }}</span>
-              <span class="option-meta">Cédula {{ patient.nationalId }}</span>
+              <span class="option-meta">{{ patient.identification }}</span>
             </mat-option>
           }
         </mat-autocomplete>

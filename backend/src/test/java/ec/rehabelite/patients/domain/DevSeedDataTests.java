@@ -104,6 +104,22 @@ class DevSeedDataTests {
         assertThat(script).contains("AND p.occupation_code IS NULL");
     }
 
+    /**
+     * MEJ-15: one foreign patient with a fictitious passport (country of the ISO list, number of the rule), whose
+     * medical record number comes from the sequence and is inserted only once.
+     */
+    @Test
+    void hasOneForeignPatientWithAValidFictitiousPassport() {
+        Matcher passport = Pattern.compile("SELECT 'PASSPORT', '([A-Z]{3})', '([A-Z0-9]+)',").matcher(script);
+
+        assertThat(passport.find()).isTrue();
+        assertThat(Passport.isValidCountry(passport.group(1))).isTrue();
+        assertThat(Passport.isValidNumber(passport.group(2))).isTrue();
+        assertThat(passport.find()).isFalse();
+        assertThat(script).contains("nextval('patient_foreign_record_number_seq')",
+                "existing.passport_country = 'COL' AND existing.passport_number = 'ZZ0000001'");
+    }
+
     @Test
     void containsNoPasswordHash() {
         assertThat(script).doesNotContainPattern("\\$2[aby]\\$");

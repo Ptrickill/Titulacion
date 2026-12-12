@@ -44,7 +44,11 @@ export function legacyAddress(text = 'Av. Ilaló y Río Pita, Valle de los Chill
 export function fakePatient(id: number, overrides: Partial<Patient> = {}): Patient {
   return {
     id,
+    identificationType: 'NATIONAL_ID',
     nationalId: '1710034065',
+    passportCountry: null,
+    passportNumber: null,
+    identification: 'Cédula 1710034065',
     medicalRecordNumber: '1710034065',
     admissionDate: '2026-10-29',
     firstName: 'Juan Carlos',

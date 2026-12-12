@@ -25,8 +25,9 @@ public interface PatientDirectory {
     Optional<PatientProfile> findProfile(Long patientId);
 
     /**
-     * Same search as GET /api/patients (HU-06): digits match the beginning of the national ID, otherwise every word
-     * must appear in the name ignoring accents and case; ordered by last name. The pageable's sort is ignored.
+     * Same search as GET /api/patients (HU-06): digits match the beginning of the national ID or of the passport
+     * (MEJ-15), letters with digits the beginning of the passport, otherwise every word must appear in the name
+     * ignoring accents and case; ordered by last name. The pageable's sort is ignored.
      */
     Page<PatientCard> search(String query, Pageable pageable);
 
@@ -44,6 +45,12 @@ public interface PatientDirectory {
 
     /** The patient with that national ID (MEJ-02: unique between patients and staff). */
     Optional<Long> findIdByNationalId(String nationalId);
+
+    /**
+     * The patient with that passport (MEJ-15: unique among patients; the staff never has one). The country (ISO 3166-1
+     * alpha-3) and the number are normalized here; empty when one of them is missing.
+     */
+    Optional<Long> findIdByPassport(String country, String number);
 
     /**
      * The patients with that email (MEJ-02). Patients may share an email (e.g. a minor and a parent), but the email

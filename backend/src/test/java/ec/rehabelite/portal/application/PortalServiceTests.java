@@ -62,7 +62,7 @@ class PortalServiceTests {
     void aPatientIsLoggedIn() {
         when(currentUserProvider.currentUserId()).thenReturn(Optional.of(USER_ID));
         when(patientDirectory.findByPortalUser(USER_ID)).thenReturn(Optional.of(
-                new PatientCard(PATIENT_ID, "1750000018", "1750000018", "Rosa Elena", "Ortiz Vega",
+                new PatientCard(PATIENT_ID, "1750000018", "Cédula 1750000018", "1750000018", "Rosa Elena", "Ortiz Vega",
                         LocalDate.of(1985, 4, 12))));
     }
 

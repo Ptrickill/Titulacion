@@ -9,6 +9,7 @@ import ec.rehabelite.patients.PatientRegistryCounts;
 import ec.rehabelite.patients.PatientRegistryEntry;
 import ec.rehabelite.patients.PatientRegistrySlice;
 import ec.rehabelite.patients.PortalAccountFilter;
+import ec.rehabelite.patients.domain.Passport;
 import ec.rehabelite.patients.domain.Patient;
 import ec.rehabelite.patients.domain.PatientName;
 import ec.rehabelite.patients.domain.PatientRepository;
@@ -84,6 +85,16 @@ class PatientDirectoryService implements PatientDirectory {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<Long> findIdByPassport(String country, String number) {
+        if (country == null || number == null || country.isBlank() || number.isBlank()) {
+            return Optional.empty();
+        }
+        return patientRepository.findByPassportCountryAndPassportNumber(Passport.normalizeCountry(country),
+                Passport.normalizeNumber(number)).map(Patient::getId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<Long> idsWithEmail(String email) {
         return email == null ? List.of() : patientRepository.findIdsByEmail(EmailAddress.normalize(email));
     }
@@ -107,19 +118,22 @@ class PatientDirectoryService implements PatientDirectory {
     }
 
     private static PatientCard toCard(Patient patient) {
-        return new PatientCard(patient.getId(), patient.getNationalId(), patient.getMedicalRecordNumber(),
-                patient.getFirstName(), patient.getLastName(), patient.getBirthDate());
+        return new PatientCard(patient.getId(), patient.getNationalId(), patient.identification().label(),
+                patient.getMedicalRecordNumber(), patient.getFirstName(), patient.getLastName(),
+                patient.getBirthDate());
     }
 
     private PatientRegistryEntry toRegistryEntry(Patient patient) {
-        return new PatientRegistryEntry(patient.getId(), patient.getNationalId(), patient.getFirstName(),
-                patient.getLastName(), patient.getEmail(), patient.getPhone(),
-                !patient.isBlocked() && patient.needsCompletion(ClinicCalendar.today(clock)), patient.getPortalUserId(), patient.isBlocked());
+        return new PatientRegistryEntry(patient.getId(), patient.getNationalId(), patient.identification().label(),
+                patient.getFirstName(), patient.getLastName(), patient.getEmail(), patient.getPhone(),
+                !patient.isBlocked() && patient.needsCompletion(ClinicCalendar.today(clock)),
+                patient.getPortalUserId(), patient.isBlocked());
     }
 
     private PatientProfile toProfile(Patient patient) {
         AddressView address = addressFormatter.view(patient.getAddress());
-        return new PatientProfile(patient.getId(), patient.getNationalId(), patient.getMedicalRecordNumber(),
+        return new PatientProfile(patient.getId(), patient.getNationalId(), patient.identification().label(),
+                patient.getMedicalRecordNumber(),
                 patient.getFirstName(), patient.getLastName(), patient.getBirthDate(), patient.getSex().name(),
                 patient.getPhone(), patient.getEmail(), address.formatted(), address.complete(),
                 patient.occupationText(), patient.getEducationLevel(), patient.getHasHealthInsurance(),

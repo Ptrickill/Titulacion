@@ -9,6 +9,7 @@ export function fakePerson(id: number, overrides: Partial<PersonSummary> = {}): 
     type: 'PATIENT',
     id,
     nationalId: '1710034065',
+    identification: 'Cédula 1710034065',
     firstName: 'Juan Carlos',
     lastName: 'Pérez Gómez',
     role: 'PATIENT',

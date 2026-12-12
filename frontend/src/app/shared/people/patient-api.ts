@@ -8,9 +8,21 @@ import { PersonAccount } from './people-api';
 
 export type Sex = 'MALE' | 'FEMALE';
 
+/** MEJ-15: a patient is identified by its national ID (also a resident foreigner's) or by a passport. */
+export type IdentificationType = 'NATIONAL_ID' | 'PASSPORT';
+
+/** The identification sent to the API: the fields of the other type go null. */
+export interface IdentificationRequest {
+  identificationType: IdentificationType;
+  nationalId: string | null;
+  /** ISO 3166-1 alpha-3 ("COL"), with PASSPORT. */
+  passportCountry: string | null;
+  /** 5 to 20 letters or digits in upper case, with PASSPORT. */
+  passportNumber: string | null;
+}
+
 /** Body of POST /api/patients: admission and personal data only (the server assigns the record number). */
-export interface RegisterPatientRequest {
-  nationalId: string;
+export interface RegisterPatientRequest extends IdentificationRequest {
   /** ISO date (yyyy-MM-dd). */
   admissionDate: string;
   firstName: string;
@@ -37,10 +49,10 @@ export interface RegisterPatientRequest {
   emailCommunicationsConsentVersion: string | null;
 }
 
-/** The personal data of the form, without the consents (which only go with the registration). */
+/** The personal data of the form, without the identification and the consents (which only go with the registration). */
 type PersonalDataRequest = Omit<
   RegisterPatientRequest,
-  'dataProcessingConsentVersion' | 'emailCommunicationsConsentVersion'
+  keyof IdentificationRequest | 'dataProcessingConsentVersion' | 'emailCommunicationsConsentVersion'
 >;
 
 /** Address of a patient as the API returns it, with the place names and the composed text (MEJ-03). */
@@ -74,6 +86,13 @@ export interface Patient
     | 'hasHealthInsurance'
   > {
   id: number;
+  /** MEJ-15: the national ID (null with a passport), or the passport's country and number. */
+  identificationType: IdentificationType;
+  nationalId: string | null;
+  passportCountry: string | null;
+  passportNumber: string | null;
+  /** As shown: "Cédula 1710034065" or "Pasaporte (Colombia) AB123456". */
+  identification: string;
   /** Null only after an accepted erasure request (MEJ-06), like occupation, education level and insurance. */
   phone: string | null;
   email: string | null;
@@ -89,7 +108,7 @@ export interface Patient
   address: PatientAddress;
   /** "Datos por completar": incomplete address, phone outside the rule (MEJ-03) or data outside the rules of MEJ-14. */
   needsCompletion: boolean;
-  /** Equal to the national ID. */
+  /** Equal to the national ID; EXT and 7 digits for a patient registered with a passport (MEJ-15). */
   medicalRecordNumber: string;
   /** Portal account (MEJ-02), created from the record; null while the patient has none. */
   portalAccount: PersonAccount | null;
@@ -105,13 +124,20 @@ export interface Patient
   blockedAt: string | null;
 }
 
-/** Body of PUT /api/patients/{id}: the national ID and the medical record number never change. */
-export type UpdatePatientRequest = Omit<PersonalDataRequest, 'nationalId'>;
+/**
+ * Body of PUT /api/patients/{id}: the medical record number never changes. MEJ-15: the identification is optional
+ * (without it the registered one is kept); a national ID never changes, and a passport is renewed or replaced once by
+ * a national ID.
+ */
+export type UpdatePatientRequest = PersonalDataRequest & Partial<IdentificationRequest>;
 
 /** Search result row (GET /api/patients): identification and contact data only. */
 export interface PatientSummary {
   id: number;
-  nationalId: string;
+  /** Null for a patient identified by a passport (MEJ-15). */
+  nationalId: string | null;
+  /** "Cédula 1710034065" or "Pasaporte (Colombia) AB123456" (MEJ-15). */
+  identification: string;
   medicalRecordNumber: string;
   firstName: string;
   lastName: string;
@@ -129,7 +155,10 @@ export const EXISTING_PATIENT_ID = 'existingPatientId';
 export class PatientApi {
   private readonly http = inject(HttpClient);
 
-  /** Partial search by name (accents and case ignored) or by the beginning of the national ID. */
+  /**
+   * Partial search by name (accents and case ignored), by the beginning of the national ID or, MEJ-15, by the
+   * beginning of the passport number.
+   */
   search(query: string, page: number, size: number): Observable<Page<PatientSummary>> {
     return this.http.get<Page<PatientSummary>>('/api/patients', {
       params: new HttpParams().set('q', query).set('page', page).set('size', size),

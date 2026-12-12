@@ -4,6 +4,7 @@ import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
 import ec.rehabelite.auth.CurrentUserProvider;
 import ec.rehabelite.patients.domain.Patient;
+import ec.rehabelite.patients.domain.PatientIdentification;
 import ec.rehabelite.patients.domain.PatientRepository;
 import ec.rehabelite.shared.domain.ClinicCalendar;
 import ec.rehabelite.shared.domain.ConflictException;
@@ -26,6 +27,7 @@ public class PatientRegistrationService {
 
     static final String AUDITED_ENTITY = "Patient";
     static final String PATIENT_NOT_FOUND = "El paciente no existe.";
+    static final String FOREIGN_RECORD_PREFIX = "EXT";
 
     private static final Logger log = LoggerFactory.getLogger(PatientRegistrationService.class);
 
@@ -41,27 +43,42 @@ public class PatientRegistrationService {
      * admission date, today's date in the clinic is used. MEJ-06: the signed consents are recorded with it (CREATE
      * PatientConsent each); registering is already processing the data, so DATA_PROCESSING is required.
      *
-     * @throws ConflictException if a patient or a staff member has the national ID, or the email belongs to a staff
+     * MEJ-15: a patient with a passport gets EXT and a sequence as medical record number.
+     *
+     * @throws ConflictException if a patient or a staff member has the national ID, another patient has the passport
+     *         (MEJ-15), or the email belongs to a staff
      *         member or a staff account (MEJ-02, see {@link PatientIdentityRules})
      * @throws ec.rehabelite.shared.domain.BusinessRuleException if the birth date is after the admission date, or a
      *         consent version is not the one in force
      */
     @Transactional
     public Patient register(RegisterPatientCommand command) {
-        identityRules.checkNationalId(command.nationalId());
+        PatientIdentification identification = command.identification();
+        identityRules.checkIdentification(identification, null);
         identityRules.checkEmail(command.personalData().email(), null);
 
         LocalDate admissionDate = command.admissionDate() != null
                 ? command.admissionDate()
                 : ClinicCalendar.today(clock);
         Long createdBy = currentUserProvider.currentUserId().orElse(null);
-        Patient patient = patientRepository.save(Patient.register(command.nationalId(), admissionDate,
-                command.personalData(), createdBy, clock.instant()));
+        Patient patient = patientRepository.save(Patient.register(identification,
+                medicalRecordNumberOf(identification), admissionDate, command.personalData(), createdBy,
+                clock.instant()));
         auditLogService.record(AuditAction.CREATE, AUDITED_ENTITY, patient.getId());
         consentService.grantAtRegistration(patient, command.dataProcessingConsentVersion(),
                 command.emailCommunicationsConsentVersion());
         log.info("Patient registered patientId={} createdBy={}", patient.getId(), createdBy);
         return patient;
+    }
+
+    /**
+     * The national ID, or MEJ-15 for a passport: EXT and 7 digits of a sequence (EXT0000001), never the passport
+     * number, which is renewed and needs not be repeated.
+     */
+    private String medicalRecordNumberOf(PatientIdentification identification) {
+        return identification.isPassport()
+                ? FOREIGN_RECORD_PREFIX + String.format("%07d", patientRepository.nextForeignRecordNumber())
+                : identification.nationalId();
     }
 
     @Transactional(readOnly = true)

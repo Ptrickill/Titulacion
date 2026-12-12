@@ -1,17 +1,18 @@
 import { Directive, ElementRef, HostListener, inject, input } from '@angular/core';
 
 /** What a field accepts while typing (MEJ-14). */
-export type AllowedChars = 'letters' | 'digits';
+export type AllowedChars = 'letters' | 'digits' | 'alphanumeric';
 
-/** The characters each kind keeps: Latin letters with the separators of a name, or digits. */
+/** The characters each kind keeps: Latin letters with the separators of a name, digits, or ASCII letters and digits. */
 const KEPT: Record<AllowedChars, RegExp> = {
   letters: /[\p{Script=Latin}\p{M} '’-]/u,
   digits: /[0-9]/,
+  alphanumeric: /[A-Za-z0-9]/,
 };
 
 /**
  * Filters the keystrokes of a field so it never receives characters its rule rejects (MEJ-14): `letters` for first
- * names and last names (Latin letters, spaces, apostrophe and hyphen), `digits` for the national ID and the phone.
+ * names and last names (Latin letters, spaces, apostrophe and hyphen), `digits` for the national ID and the phone, and `alphanumeric` (MEJ-15) for the passport number.
  * It filters typing (`beforeinput`) and pasting (the pasted text keeps only the allowed characters). Text composed
  * with an input method (dead keys, accents on mobile keyboards) is never interrupted: the form validator still checks
  * the final value, and the backend checks it again.

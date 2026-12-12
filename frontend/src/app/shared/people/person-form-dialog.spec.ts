@@ -84,7 +84,10 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
   }
 
   /** Answers the pending GET /api/people/matches of a lookup. */
-  function answerMatches(param: 'nationalId' | 'email', matches: PersonMatch[] = []) {
+  function answerMatches(
+    param: 'nationalId' | 'email' | 'passportNumber',
+    matches: PersonMatch[] = [],
+  ) {
     const request = backend.expectOne(
       (r) => r.url === '/api/people/matches' && r.params.has(param),
     );
@@ -401,7 +404,10 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
       expect(request.request.method).toBe('POST');
       expect(request.request.body).toEqual(
         expect.objectContaining({
+          identificationType: 'NATIONAL_ID',
           nationalId: '1710034065',
+          passportCountry: null,
+          passportNumber: null,
           firstName: 'Juan Carlos',
           lastName: 'Pérez de la Torre',
           email: 'juan.perez@correo.ec',
@@ -475,6 +481,135 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
         }),
       );
       request.flush(fakePatient(8));
+    });
+  });
+
+  describe('passport (MEJ-15)', () => {
+    beforeEach(async () => create({ type: 'PATIENT' }));
+
+    async function choosePassport(): Promise<void> {
+      const toggles = element.querySelectorAll<HTMLButtonElement>('mat-button-toggle button');
+      toggles[1].click();
+      await fixture.whenStable();
+    }
+
+    /** Colombia and a passport number nobody has. */
+    async function passPassport(number = 'ab123456'): Promise<void> {
+      component()['identification'].controls.passportCountry.setValue('COL');
+      await type('#person-passport-number', number);
+      await pause();
+      answerMatches('passportNumber');
+      await fixture.whenStable();
+      await next();
+    }
+
+    it('asks the country and the number instead of the national ID and validates them', async () => {
+      await choosePassport();
+
+      expect(element.querySelector('#person-national-id')).toBeNull();
+      expect(element.querySelector('#person-passport-number')).not.toBeNull();
+      expect(element.querySelector<HTMLInputElement>('.record-number')?.placeholder).toBe(
+        'Se asigna al registrar',
+      );
+      expect(stepContent().textContent).toContain('EXT y un número correlativo');
+
+      await next();
+      expect(selectedStep()).toBe(0);
+      expect(errors()).toEqual([
+        'Elija el país que emitió el pasaporte.',
+        'Ingrese el número de pasaporte.',
+      ]);
+
+      component()['identification'].controls.passportCountry.setValue('COL');
+      await type('#person-passport-number', 'AB12');
+      expect(errors()).toContain(
+        'El pasaporte debe tener de 5 a 20 letras o dígitos, sin espacios ni símbolos.',
+      );
+      backend.expectNone((request) => request.url === '/api/people/matches');
+    });
+
+    it('registers the patient with the passport in upper case and without a national ID', async () => {
+      await choosePassport();
+      await passPassport();
+      expect(selectedStep()).toBe(1);
+      await fillPersonal();
+      await next();
+      fillAdmission();
+      await next();
+
+      const review = stepContent().textContent ?? '';
+      expect(review).toMatch(/Pasaporte\s*Colombia AB123456/);
+      expect(review).toContain('EXT y un número correlativo, al registrar');
+
+      await signConsents();
+      button('button.submit').click();
+      await fixture.whenStable();
+      const request = backend.expectOne('/api/patients');
+      expect(request.request.body).toEqual(
+        expect.objectContaining({
+          identificationType: 'PASSPORT',
+          nationalId: null,
+          passportCountry: 'COL',
+          passportNumber: 'AB123456',
+        }),
+      );
+      request.flush(fakePatient(7));
+    });
+
+    it('warns when another patient has the passport and lets the same number of another country through', async () => {
+      await choosePassport();
+      component()['identification'].controls.passportCountry.setValue('COL');
+      await type('#person-passport-number', 'ab123456');
+      await pause();
+      const lookup = answerMatches('passportNumber', [
+        fakeMatch({ field: 'passportNumber' }),
+      ]);
+      expect(lookup.request.params.get('passportCountry')).toBe('COL');
+      expect(lookup.request.params.get('passportNumber')).toBe('AB123456');
+      await fixture.whenStable();
+
+      const notice = element.querySelector('.duplicate');
+      expect(notice?.textContent).toContain('Ya existe un paciente registrado con este pasaporte');
+      expect(notice?.querySelector('a')?.getAttribute('href')).toBe('/admin/patients/15');
+      await next();
+      expect(selectedStep()).toBe(0);
+
+      component()['identification'].controls.passportCountry.setValue('VEN');
+      await pause();
+      answerMatches('passportNumber');
+      await fixture.whenStable();
+      expect(element.querySelector('.duplicate')).toBeNull();
+      await next();
+      expect(selectedStep()).toBe(1);
+    });
+
+    it('goes back to step 1 when the server says the passport is taken', async () => {
+      await choosePassport();
+      await passPassport();
+      await fillPersonal();
+      await next();
+      fillAdmission();
+      await next();
+
+      await signConsents();
+      button('button.submit').click();
+      await fixture.whenStable();
+      backend.expectOne('/api/patients').flush(
+        {
+          status: 409,
+          detail: 'Este pasaporte ya está registrado para otro paciente.',
+          existingPatientId: 15,
+          field: 'passportNumber',
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+      await fixture.whenStable();
+
+      expect(selectedStep()).toBe(0);
+      expect(element.querySelector('.duplicate')?.textContent).toContain('este pasaporte');
+      expect(element.querySelector('.duplicate a')?.getAttribute('href')).toBe(
+        '/admin/patients/15',
+      );
     });
   });
 
@@ -653,9 +788,67 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
 
       const request = backend.expectOne('/api/patients/15');
       expect(request.request.method).toBe('PUT');
-      expect(request.request.body.nationalId).toBeUndefined();
+      // MEJ-15: the registered national ID goes as it is; the server never changes it
+      expect(request.request.body).toEqual(
+        expect.objectContaining({
+          identificationType: 'NATIONAL_ID',
+          nationalId: '1710034065',
+          passportCountry: null,
+          passportNumber: null,
+        }),
+      );
+      expect(element.querySelector('mat-button-toggle-group')?.textContent).toContain('Cédula');
       request.flush(fakePatient(15));
       expect(dialogRef.close).toHaveBeenCalledWith({ type: 'PATIENT', patient: fakePatient(15) });
+    });
+
+    it('lets a passport patient register its national ID once, keeping the medical record number (MEJ-15)', async () => {
+      await create({
+        patient: fakePatient(15, {
+          identificationType: 'PASSPORT',
+          nationalId: null,
+          passportCountry: 'COL',
+          passportNumber: 'ZZ0000001',
+          identification: 'Pasaporte (Colombia) ZZ0000001',
+          medicalRecordNumber: 'EXT0000001',
+        }),
+      });
+
+      // The unchanged passport of the patient is not checked against the registry
+      await pause();
+      backend.expectNone((request) => request.url === '/api/people/matches');
+      expect(element.querySelector<HTMLInputElement>('#person-passport-number')?.value).toBe(
+        'ZZ0000001',
+      );
+      expect(element.querySelector<HTMLInputElement>('.record-number')?.value).toBe('EXT0000001');
+      expect(stepContent().textContent).toContain('Puede actualizar el pasaporte renovado');
+
+      element.querySelectorAll<HTMLButtonElement>('mat-button-toggle button')[0].click();
+      await fixture.whenStable();
+      expect(element.querySelector('.email-change')?.textContent).toContain(
+        'no podrá volver al pasaporte',
+      );
+      await type('#person-national-id', '1702000165');
+      await pause();
+      answerMatches('nationalId');
+      await fixture.whenStable();
+
+      component()['goTo']('review');
+      await fixture.whenStable();
+      expect(stepContent().textContent).toMatch(/N\.º de historia clínica\s*EXT0000001/);
+      button('button.submit').click();
+      await fixture.whenStable();
+
+      const request = backend.expectOne('/api/patients/15');
+      expect(request.request.body).toEqual(
+        expect.objectContaining({
+          identificationType: 'NATIONAL_ID',
+          nationalId: '1702000165',
+          passportCountry: null,
+          passportNumber: null,
+        }),
+      );
+      request.flush(fakePatient(15));
     });
 
     it('explains what the account does with a new email', async () => {

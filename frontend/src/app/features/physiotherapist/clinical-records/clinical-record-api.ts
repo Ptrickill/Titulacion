@@ -97,7 +97,10 @@ export interface CurrentTreatment {
 /** Row of the physiotherapist's patient list (GET /api/physio/patients). */
 export interface PhysioPatient {
   id: number;
-  nationalId: string;
+  /** Null for a patient identified by a passport (MEJ-15). */
+  nationalId: string | null;
+  /** "Cédula 1710034065" or "Pasaporte (Colombia) AB123456" (MEJ-15). */
+  identification: string;
   medicalRecordNumber: string;
   firstName: string;
   lastName: string;
@@ -125,7 +128,10 @@ export interface ClinicalHistory extends ClinicalHistoryRequest {
 /** Personal and contact data of the patient in the clinical record view. */
 export interface PatientProfile {
   id: number;
-  nationalId: string;
+  /** Null for a patient identified by a passport (MEJ-15). */
+  nationalId: string | null;
+  /** "Cédula 1710034065" or "Pasaporte (Colombia) AB123456" (MEJ-15). */
+  identification: string;
   medicalRecordNumber: string;
   firstName: string;
   lastName: string;

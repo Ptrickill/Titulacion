@@ -152,6 +152,20 @@ FROM (VALUES ('1750000018', 'ACCOUNTANT_OR_ADMINISTRATOR', NULL),
 WHERE p.national_id = coded.national_id
   AND p.occupation_code IS NULL;
 
+-- MEJ-15: a foreign patient identified by a fictitious passport (COL ZZ0000001). Its medical record number is EXT and
+-- the next value of the sequence, taken only when the patient does not exist yet, so a rerun never consumes it
+INSERT INTO patients (identification_type, passport_country, passport_number, medical_record_number, first_name,
+                      last_name, birth_date, sex, phone, email, province_code, canton_code, parish_code, main_street,
+                      street_number, cross_street, address_reference, occupation, occupation_code, education_level,
+                      has_health_insurance, ethnic_self_identification, religion, admission_date)
+SELECT 'PASSPORT', 'COL', 'ZZ0000001',
+       'EXT' || lpad(nextval('patient_foreign_record_number_seq')::text, 7, '0'), 'Valentina', 'Restrepo Gómez',
+       DATE '1991-08-21', 'FEMALE', '0990000116', 'valentina.restrepo@example.com', '17', '1701', '170112',
+       'Av. de Prueba', 'E5-20', 'Calle Ficticia', 'Departamento de prueba 4B', 'Arquitecta', 'ENGINEER_OR_ARCHITECT',
+       'Superior', false, NULL, NULL, DATE '2026-10-29'
+WHERE NOT EXISTS (SELECT 1 FROM patients existing
+                  WHERE existing.passport_country = 'COL' AND existing.passport_number = 'ZZ0000001');
+
 -- ---------------------------------------------------------------------
 -- Portal accounts: link each PATIENT account to its patient, once
 -- ---------------------------------------------------------------------
@@ -295,3 +309,14 @@ FROM patients p
          JOIN users u ON u.email = 'recepcion@dev-seed.rehabelite.test'
 WHERE NOT EXISTS (SELECT 1 FROM patient_consents other
                   WHERE other.patient_id = p.id AND other.consent_type = c.consent_type);
+
+-- MEJ-15: the passport patient also signed the consent to process its data
+INSERT INTO patient_consents (patient_id, consent_type, text_version, channel, granted_by, granted_at)
+SELECT p.id, 'DATA_PROCESSING', '0.1-borrador', 'PHYSICAL_SIGNATURE', u.id,
+       (p.admission_date + TIME '09:00') AT TIME ZONE 'America/Guayaquil'
+FROM patients p
+         JOIN users u ON u.email = 'recepcion@dev-seed.rehabelite.test'
+WHERE p.passport_country = 'COL'
+  AND p.passport_number = 'ZZ0000001'
+  AND NOT EXISTS (SELECT 1 FROM patient_consents other
+                  WHERE other.patient_id = p.id AND other.consent_type = 'DATA_PROCESSING');

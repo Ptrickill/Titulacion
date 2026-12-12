@@ -20,7 +20,7 @@
         </a>
         <!-- TEC-18: the national ID and the tags share one line when they fit -->
         <div class="details">
-          <span class="meta">Cédula: {{ person.nationalId ?? 'por completar' }}</span>
+          <span class="meta">{{ person.identification ?? 'Cédula: por completar' }}</span>
           <div class="tags">
             <app-status-badge
               class="role"

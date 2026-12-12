@@ -64,6 +64,7 @@ export function fakeClinicalRecord(
     patient: {
       id: patientId,
       nationalId: '1710034065',
+      identification: 'Cédula 1710034065',
       medicalRecordNumber: '1710034065',
       firstName: 'Juan Carlos',
       lastName: 'Pérez Gómez',

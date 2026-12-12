@@ -13,15 +13,28 @@ describe('ErasureDialog', () => {
   const ref = { close: vi.fn() };
 
   /** TEC-17: accepting asks how many appointments it cancels; `count` answers it (none when rejecting). */
-  async function open(decision: 'accept' | 'reject', count = 0): Promise<void> {
+  async function open(decision: 'accept' | 'reject', count = 0, passport = false): Promise<void> {
     const data: ErasureDialogData = {
       decision,
-      erasure: {
-        request: fakeDataRequest(9, { type: 'ERASURE' }),
-        patientId: 25,
-        patientName: 'Rosa Elena Ortiz Vega',
-        nationalId: '1710034065',
-      },
+      erasure: passport
+        ? {
+            request: fakeDataRequest(9, { type: 'ERASURE' }),
+            patientId: 25,
+            patientName: 'Valentina Restrepo Gómez',
+            nationalId: null,
+            identificationType: 'PASSPORT',
+            identificationNumber: 'AB123456',
+            identification: 'Pasaporte (Colombia) AB123456',
+          }
+        : {
+            request: fakeDataRequest(9, { type: 'ERASURE' }),
+            patientId: 25,
+            patientName: 'Rosa Elena Ortiz Vega',
+            nationalId: '1710034065',
+            identificationType: 'NATIONAL_ID',
+            identificationNumber: '1710034065',
+            identification: 'Cédula 1710034065',
+          },
     };
     TestBed.configureTestingModule({
       providers: [
@@ -71,23 +84,40 @@ describe('ErasureDialog', () => {
     expect(element.textContent).toContain('La historia clínica se conserva');
     expect(confirm().disabled).toBe(true);
 
-    await type('#erasure-national-id', '1710034066');
+    await type('#erasure-identification-number', '1710034066');
     expect(confirm().disabled).toBe(true);
-    await type('#erasure-national-id', '1710034065');
+    await type('#erasure-identification-number', '1710034065');
     await type('#erasure-response', '  Se bloquearon sus datos.  ');
     expect(confirm().disabled).toBe(false);
     confirm().click();
 
     expect(ref.close).toHaveBeenCalledWith({
       decision: 'accept',
-      nationalId: '1710034065',
+      identificationNumber: '1710034065',
+      response: 'Se bloquearon sus datos.',
+    });
+  });
+
+  it('confirms the erasure of a passport patient with its number, in any case (MEJ-15)', async () => {
+    await open('accept', 0, true);
+    expect(element.textContent).toContain('N.º de pasaporte del paciente');
+    expect(element.textContent).toContain('Escriba AB123456 para confirmar.');
+
+    await type('#erasure-identification-number', 'ab123456');
+    await type('#erasure-response', 'Se bloquearon sus datos.');
+    expect(confirm().disabled).toBe(false);
+    confirm().click();
+
+    expect(ref.close).toHaveBeenCalledWith({
+      decision: 'accept',
+      identificationNumber: 'ab123456',
       response: 'Se bloquearon sus datos.',
     });
   });
 
   it('rejects with the response and without the national ID', async () => {
     await open('reject');
-    expect(element.querySelector('#erasure-national-id')).toBeNull();
+    expect(element.querySelector('#erasure-identification-number')).toBeNull();
 
     confirm().click();
     expect(ref.close).not.toHaveBeenCalled();

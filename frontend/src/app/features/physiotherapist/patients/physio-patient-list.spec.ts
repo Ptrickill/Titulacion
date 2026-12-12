@@ -23,6 +23,7 @@ function patient(
   return {
     id,
     nationalId: '1710034065',
+    identification: 'Cédula 1710034065',
     medicalRecordNumber: '1710034065',
     firstName,
     lastName,
@@ -110,7 +111,7 @@ describe('PhysioPatientList', () => {
 
     const [active, completed, none] = rows().map((row) => row.textContent!.replace(/\s+/g, ' '));
     expect(active).toContain('Juan Carlos Pérez Gómez');
-    expect(active).toContain('Cédula: 1710034065 • 45 años');
+    expect(active).toContain('Cédula 1710034065 • 45 años');
     expect(active).toContain('Trastorno de disco lumbar y otros, con radiculopatía');
     expect(active).toContain('Severidad: Moderada');
     const sessions = rows()[0].querySelector('.sessions')!;

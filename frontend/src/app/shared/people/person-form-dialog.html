@@ -54,30 +54,88 @@
       <!-- 1. Identificación -->
       <mat-step [stepControl]="identification" label="Identificación">
         <div class="step-grid" [formGroup]="identification">
-          <mat-form-field appearance="fill" subscriptSizing="dynamic" class="short">
-            <mat-label>Cédula</mat-label>
-            <input
-              matInput
-              id="person-national-id"
-              formControlName="nationalId"
-              appAllowedChars="digits"
-              inputmode="numeric"
-              maxlength="10"
-              autocomplete="off"
-            />
-            @if (identification.controls.nationalId.disabled) {
-              <mat-hint>La cédula no se modifica.</mat-hint>
-            } @else if (checkingNationalId()) {
-              <mat-hint>Comprobando si ya está registrada…</mat-hint>
-            }
-            @if (identification.controls.nationalId.hasError('required')) {
-              <mat-error>Ingrese la cédula.</mat-error>
-            } @else if (nationalIdMessage(); as message) {
-              <mat-error>{{ message }}</mat-error>
-            } @else if (identification.controls.nationalId.hasError('duplicate')) {
-              <mat-error>La cédula ya está registrada.</mat-error>
-            }
-          </mat-form-field>
+          <!-- MEJ-15: a patient without an Ecuadorian national ID is identified by a passport -->
+          @if (!isStaff()) {
+            <div class="full identification-type">
+              <div class="question" id="person-identification-type">Tipo de identificación</div>
+              <mat-button-toggle-group
+                formControlName="identificationType"
+                aria-labelledby="person-identification-type"
+                hideSingleSelectionIndicator
+              >
+                <mat-button-toggle value="NATIONAL_ID">Cédula</mat-button-toggle>
+                <mat-button-toggle value="PASSPORT">Pasaporte</mat-button-toggle>
+              </mat-button-toggle-group>
+              @if (!identificationEditable) {
+                <p class="type-note">La cédula registrada no se modifica.</p>
+              } @else if (patient?.identificationType === 'PASSPORT') {
+                <p class="type-note">
+                  Puede actualizar el pasaporte renovado o registrar la cédula si el paciente ya la
+                  obtuvo.
+                </p>
+              } @else {
+                <p class="type-note">
+                  Un extranjero residente con cédula ecuatoriana se registra con su cédula.
+                </p>
+              }
+            </div>
+          }
+
+          @if (isPassport()) {
+            <mat-form-field appearance="fill" subscriptSizing="dynamic" class="country re-wrap-select">
+              <mat-label>País que emitió el pasaporte</mat-label>
+              <mat-select id="person-passport-country" formControlName="passportCountry">
+                @for (country of countries; track country.code) {
+                  <mat-option [value]="country.code">{{ country.name }}</mat-option>
+                }
+              </mat-select>
+              <mat-error>{{ passportMessages.country }}</mat-error>
+            </mat-form-field>
+
+            <mat-form-field appearance="fill" subscriptSizing="dynamic" class="short">
+              <mat-label>N.º de pasaporte</mat-label>
+              <input
+                matInput
+                id="person-passport-number"
+                class="passport-number"
+                formControlName="passportNumber"
+                appAllowedChars="alphanumeric"
+                [maxlength]="passportMaxLength"
+                autocomplete="off"
+              />
+              @if (checkingPassport()) {
+                <mat-hint>Comprobando si ya está registrado…</mat-hint>
+              } @else {
+                <mat-hint>Letras y dígitos, sin espacios.</mat-hint>
+              }
+              <mat-error>{{ passportNumberMessage() }}</mat-error>
+            </mat-form-field>
+          } @else {
+            <mat-form-field appearance="fill" subscriptSizing="dynamic" class="short">
+              <mat-label>Cédula</mat-label>
+              <input
+                matInput
+                id="person-national-id"
+                formControlName="nationalId"
+                appAllowedChars="digits"
+                inputmode="numeric"
+                maxlength="10"
+                autocomplete="off"
+              />
+              @if (identification.controls.nationalId.disabled) {
+                <mat-hint>La cédula no se modifica.</mat-hint>
+              } @else if (checkingNationalId()) {
+                <mat-hint>Comprobando si ya está registrada…</mat-hint>
+              }
+              @if (identification.controls.nationalId.hasError('required')) {
+                <mat-error>Ingrese la cédula.</mat-error>
+              } @else if (nationalIdMessage(); as message) {
+                <mat-error>{{ message }}</mat-error>
+              } @else if (identification.controls.nationalId.hasError('duplicate')) {
+                <mat-error>La cédula ya está registrada.</mat-error>
+              }
+            </mat-form-field>
+          }
 
           @if (!isStaff()) {
             <mat-form-field
@@ -92,12 +150,26 @@
                 readonly
                 class="record-number"
                 [value]="medicalRecordNumber()"
-                placeholder="Se genera desde la cédula"
+                [placeholder]="isPassport() ? 'Se asigna al registrar' : 'Se genera desde la cédula'"
               />
               <mat-hint>{{
-                editing ? 'No se modifica' : 'Igual a la cédula; lo asigna el sistema'
+                editing
+                  ? 'No se modifica'
+                  : isPassport()
+                    ? 'EXT y un número correlativo; lo asigna el sistema'
+                    : 'Igual a la cédula; lo asigna el sistema'
               }}</mat-hint>
             </mat-form-field>
+          }
+
+          @if (switchesToNationalId()) {
+            <div class="full email-change" role="status">
+              <mat-icon aria-hidden="true">badge</mat-icon>
+              <span>
+                Al guardar, el paciente quedará identificado con su cédula y no podrá volver al
+                pasaporte. El N.º de historia clínica no cambia.
+              </span>
+            </div>
           }
 
           @if (existingRecord(); as existing) {
@@ -106,7 +178,8 @@
               <span>
                 Ya existe
                 {{ existing.type === 'PATIENT' ? 'un paciente' : 'un miembro del personal' }}
-                registrado con esta cédula{{ existing.name ? ': ' + existing.name : '' }}.
+                registrado con {{ isPassport() ? 'este pasaporte' : 'esta cédula'
+                }}{{ existing.name ? ': ' + existing.name : '' }}.
                 @if (!canOpen(existing)) {
                   {{ managedBy(existing) }}
                 }
@@ -348,7 +421,7 @@
         <section class="summary" aria-labelledby="summary-identification">
           <header>
             <h3 id="summary-identification">Identificación</h3>
-            @if (!editing || !identification.controls.nationalId.disabled) {
+            @if (!editing || identificationEditable) {
               <button mat-button type="button" class="edit" (click)="goTo('identification')">
                 <mat-icon aria-hidden="true">edit</mat-icon>
                 Editar
@@ -360,11 +433,16 @@
               <dt>Rol</dt>
               <dd>{{ data.role }}</dd>
             }
-            <dt>Cédula</dt>
-            <dd>{{ data.nationalId }}</dd>
+            @if (isPassport()) {
+              <dt>Pasaporte</dt>
+              <dd>{{ data.passport }}</dd>
+            } @else {
+              <dt>Cédula</dt>
+              <dd>{{ data.nationalId }}</dd>
+            }
             @if (!isStaff()) {
               <dt>N.º de historia clínica</dt>
-              <dd>{{ data.nationalId }}</dd>
+              <dd>{{ data.medicalRecordNumber }}</dd>
             }
           </dl>
         </section>

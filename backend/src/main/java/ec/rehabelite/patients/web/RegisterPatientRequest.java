@@ -2,6 +2,7 @@ package ec.rehabelite.patients.web;
 
 import ec.rehabelite.catalogs.AddressRequest;
 import ec.rehabelite.patients.application.RegisterPatientCommand;
+import ec.rehabelite.patients.domain.IdentificationType;
 import ec.rehabelite.patients.domain.Occupation;
 import ec.rehabelite.patients.domain.PersonalData;
 import ec.rehabelite.shared.domain.Sex;
@@ -21,11 +22,28 @@ import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
-/** Admission and personal data only: no clinical data, and no medical record number (the server assigns it). */
+/**
+ * Admission and personal data only: no clinical data, and no medical record number (the server assigns it). MEJ-15:
+ * the national ID or, for a patient without one, a passport.
+ */
 @Schema(description = "Datos de admisión y datos personales del nuevo paciente")
+@ValidIdentification
 record RegisterPatientRequest(
-        @Schema(description = "Cédula ecuatoriana; también será el número de historia clínica", example = "1710034065")
-        @NotBlank @ValidNationalId String nationalId,
+        @Schema(description = "Tipo de identificación (MEJ-15): NATIONAL_ID (cédula, también la de un extranjero "
+                + "residente) o PASSPORT; si se omite, NATIONAL_ID", example = "NATIONAL_ID")
+        IdentificationType identificationType,
+
+        @Schema(description = "Cédula ecuatoriana, obligatoria con NATIONAL_ID; también será el número de historia "
+                + "clínica", example = "1710034065")
+        @ValidNationalId String nationalId,
+
+        @Schema(description = "País que emitió el pasaporte (ISO 3166-1 alfa-3), obligatorio con PASSPORT",
+                example = "COL")
+        @Size(max = 3) String passportCountry,
+
+        @Schema(description = "Número del pasaporte, de 5 a 20 letras o dígitos, obligatorio con PASSPORT; se guarda en "
+                + "mayúsculas. El número de historia clínica será EXT y una secuencia", example = "AB123456")
+        @Size(max = 40) String passportNumber,
 
         @Schema(description = "Fecha de ingreso; si se omite, la fecha de hoy", example = "2026-10-29")
         @PastOrPresent(message = "La fecha de ingreso no puede ser futura.")
@@ -81,13 +99,18 @@ record RegisterPatientRequest(
 
         @Schema(description = "Versión vigente del texto del consentimiento para comunicaciones por correo, si el "
                 + "paciente lo firmó; null si no (MEJ-06, opcional)", example = "0.1-borrador")
-        @Size(max = 30) String emailCommunicationsConsentVersion) {
+        @Size(max = 30) String emailCommunicationsConsentVersion) implements IdentificationRequest {
+
+    @Override
+    public IdentificationType requestedIdentificationType() {
+        return identificationType == null ? IdentificationType.NATIONAL_ID : identificationType;
+    }
 
     RegisterPatientCommand toCommand() {
         String emailVersion = emailCommunicationsConsentVersion == null || emailCommunicationsConsentVersion.isBlank()
                 ? null
                 : emailCommunicationsConsentVersion;
-        return new RegisterPatientCommand(nationalId, admissionDate, new PersonalData(firstName, lastName,
+        return new RegisterPatientCommand(sentIdentification(), admissionDate, new PersonalData(firstName, lastName,
                 birthDate, sex, phone, email, address.toAddress(), occupation, occupationOther, educationLevel,
                 hasHealthInsurance, ethnicSelfIdentification, religion), dataProcessingConsentVersion, emailVersion);
     }

@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -13,7 +14,9 @@ import org.springframework.data.domain.Pageable;
 /**
  * Builds one condition per word on {@code normalize_text(last_name || ' ' || first_name)}, the exact expression of
  * the trigram index ix_patients_full_name_trgm (V1), so PostgreSQL can combine the index scans of every word.
- * Words are passed as bind parameters, never concatenated into the SQL.
+ * Words are passed as bind parameters, never concatenated into the SQL. Digits look for the beginning of the national
+ * ID or of the passport number, and one word of letters and digits for the beginning of the passport number (MEJ-15,
+ * index ix_patients_passport_number).
  */
 class PatientSearchImpl implements PatientSearch {
 
@@ -95,9 +98,14 @@ class PatientSearchImpl implements PatientSearch {
             conditions.add("p.portal_user_id = ANY (CAST(?" + parameters.size() + " AS bigint[]))");
         }
         if (!query.isEmpty()) {
-            if (query.chars().allMatch(c -> c >= '0' && c <= '9')) {
+            if (query.chars().allMatch(PatientSearchImpl::isDigit)) {
+                // MEJ-15: a passport may have only digits too
                 parameters.add(query);
-                conditions.add("p.national_id LIKE ?" + parameters.size() + " || '%'");
+                conditions.add("(p.national_id LIKE ?" + parameters.size() + " || '%' OR p.passport_number LIKE ?"
+                        + parameters.size() + " || '%')");
+            } else if (isPassportPrefix(query)) {
+                parameters.add(query.toUpperCase(Locale.ROOT));
+                conditions.add("p.passport_number LIKE ?" + parameters.size() + " || '%'");
             } else {
                 Arrays.stream(query.split("\\s+")).limit(MAX_WORDS).forEach(word -> {
                     parameters.add(word);
@@ -106,6 +114,19 @@ class PatientSearchImpl implements PatientSearch {
             }
         }
         return conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
+    }
+
+    private static boolean isDigit(int c) {
+        return c >= '0' && c <= '9';
+    }
+
+    /**
+     * MEJ-15: one word of letters and digits with at least one digit is the beginning of a passport number (a name
+     * never has digits, MEJ-14).
+     */
+    private static boolean isPassportPrefix(String query) {
+        return query.chars().anyMatch(PatientSearchImpl::isDigit)
+                && query.chars().allMatch(c -> isDigit(c) || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z');
     }
 
     private static void bind(Query query, List<Object> parameters) {

@@ -65,6 +65,7 @@ describe('StaffList (MEJ-05: "Gestión de Personal" of the operations director)'
       firstName: 'Martín',
       lastName: 'Cevallos Ruiz',
       nationalId: null,
+      identification: null,
       role: 'PHYSIOTHERAPIST',
       accountStatus: 'INACTIVE',
       userId: 14,

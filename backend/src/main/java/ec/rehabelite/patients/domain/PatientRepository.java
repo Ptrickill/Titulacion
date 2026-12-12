@@ -13,6 +13,13 @@ public interface PatientRepository extends JpaRepository<Patient, Long>, Patient
 
     Optional<Patient> findByNationalId(String nationalId);
 
+    /** The patient with that passport (MEJ-15, uq_patients_passport); both values already normalized. */
+    Optional<Patient> findByPassportCountryAndPassportNumber(String passportCountry, String passportNumber);
+
+    /** The next number of the medical record of a passport patient (MEJ-15: EXT and these 7 digits). */
+    @Query(value = "SELECT nextval('patient_foreign_record_number_seq')", nativeQuery = true)
+    long nextForeignRecordNumber();
+
     /**
      * Locks the patient row until the transaction ends (MEJ-06): consents, requests and the erasure of a patient go
      * one after another.

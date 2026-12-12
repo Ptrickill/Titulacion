@@ -19,8 +19,10 @@ export interface PersonSummary {
   type: PersonType;
   /** Id of the patient or of the staff record. */
   id: number;
-  /** Null only for a staff record still to be completed. */
+  /** Null for a staff record still to be completed, or a patient identified by a passport (MEJ-15). */
   nationalId: string | null;
+  /** "Cédula 1710034065" or "Pasaporte (Colombia) AB123456" (MEJ-15); null without identification. */
+  identification: string | null;
   firstName: string;
   lastName: string;
   /** PATIENT for the patients; the account's role for the staff. */
@@ -44,12 +46,12 @@ export interface PersonSummary {
   specialistName?: string | null;
 }
 
-/** A registered person that already has the national ID or the email looked up. */
+/** A registered person that already has the national ID, the email or, a patient, the passport looked up. */
 export interface PersonMatch {
   type: PersonType;
   id: number;
   fullName: string;
-  field: 'nationalId' | 'email';
+  field: 'nationalId' | 'email' | 'passportNumber';
 }
 
 /** The account of a person (in a patient's or a staff member's record): never its email nor its password. */
@@ -107,11 +109,21 @@ export class PeopleApi {
     return this.http.get<PatientRegistryStats>('/api/people/stats');
   }
 
-  /** Patients and staff that already have the national ID or the email. */
-  matches(lookup: { nationalId?: string; email?: string }): Observable<PersonMatch[]> {
+  /** Patients and staff that already have the national ID or the email, and the patient with the passport (MEJ-15). */
+  matches(lookup: {
+    nationalId?: string;
+    email?: string;
+    passportCountry?: string;
+    passportNumber?: string;
+  }): Observable<PersonMatch[]> {
     let params = new HttpParams();
     if (lookup.nationalId) {
       params = params.set('nationalId', lookup.nationalId);
+    }
+    if (lookup.passportCountry && lookup.passportNumber) {
+      params = params
+        .set('passportCountry', lookup.passportCountry)
+        .set('passportNumber', lookup.passportNumber);
     }
     if (lookup.email) {
       params = params.set('email', lookup.email);

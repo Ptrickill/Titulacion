@@ -11,7 +11,10 @@ import java.time.Instant;
 record PersonResponse(
         @Schema(description = "Paciente o personal", example = "STAFF") PersonType type,
         @Schema(description = "Id del paciente o del registro del personal", example = "4") Long id,
-        @Schema(description = "Cédula; null si el registro aún no la tiene", example = "1710034065") String nationalId,
+        @Schema(description = "Cédula; null si el registro aún no la tiene o el paciente tiene pasaporte",
+                example = "1710034065") String nationalId,
+        @Schema(description = "La identificación como se muestra (MEJ-15): \"Cédula …\" o \"Pasaporte (país) …\"; "
+                + "null sin cédula ni pasaporte", example = "Cédula 1710034065") String identification,
         @Schema(description = "Nombres", example = "Lucía Fernanda") String firstName,
         @Schema(description = "Apellidos", example = "Mora Paz") String lastName,
         @Schema(description = "Rol: PATIENT para los pacientes, el de la cuenta para el personal",
@@ -34,7 +37,8 @@ record PersonResponse(
                 + "para el personal", example = "Lcda. Valeria Andrade", nullable = true) String specialistName) {
 
     static PersonResponse of(PersonEntry entry) {
-        return new PersonResponse(entry.type(), entry.id(), entry.nationalId(), entry.firstName(), entry.lastName(),
+        return new PersonResponse(entry.type(), entry.id(), entry.nationalId(), entry.identification(),
+                entry.firstName(), entry.lastName(),
                 entry.role(), entry.email(), entry.phone(),
                 entry.account() == null ? "NONE" : entry.account().status().name(),
                 entry.account() == null ? null : entry.account().userId(),
