@@ -19,7 +19,7 @@ public final class PersonName {
     public static final String LENGTH_MESSAGE = "Escriba entre 2 y 50 caracteres.";
     public static final String CHARACTERS_MESSAGE = "Use solo letras, espacios, apóstrofo (') o guion (-).";
 
-    private static final Pattern LETTERS = Pattern.compile("^\\p{IsLatin}+(?:[ '\\-]\\p{IsLatin}+)*$");
+    private static final Pattern LETTERS = Pattern.compile("^\\p{IsLatin}++(?:[ '\\-]\\p{IsLatin}++)*+$");
 
     private PersonName() {
     }

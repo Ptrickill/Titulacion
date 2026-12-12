@@ -23,9 +23,11 @@ public final class EmailAddress {
     public static final String FORMAT_MESSAGE = "Ingrese un correo válido, por ejemplo nombre@dominio.com.";
 
     private static final String LABEL = "[a-z0-9](?:[a-z0-9-]*[a-z0-9])?";
+    // Possessive repetitions: a dot never belongs to a part, so they match the same as the greedy ones without
+    // backtracking. The domain is one or more "label." followed by the letters of the top-level domain.
     private static final Pattern FORMAT = Pattern.compile(
-            "^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@" + LABEL + "(?:\\." + LABEL
-                    + ")*\\.[a-z]{2,}$");
+            "^[a-z0-9!#$%&'*+/=?^_`{|}~-]++(?:\\.[a-z0-9!#$%&'*+/=?^_`{|}~-]++)*+@(?:" + LABEL
+                    + "\\.)++[a-z]{2,}$");
 
     private EmailAddress() {
     }
