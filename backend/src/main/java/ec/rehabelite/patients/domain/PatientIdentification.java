@@ -31,8 +31,9 @@ public record PatientIdentification(IdentificationType type, String nationalId, 
     /** As shown (MEJ-15): "Cédula 1710034065" or "Pasaporte (Colombia) AB123456". */
     public String label() {
         return isPassport()
-                ? type.label() + " (" + Passport.countryName(passportCountry) + ") " + passportNumber
-                : type.label() + " " + nationalId;
+                ? IdentificationType.PASSPORT.label() + " (" + Passport.countryName(passportCountry) + ") "
+                        + passportNumber
+                : IdentificationType.NATIONAL_ID.label() + " " + nationalId;
     }
 
     /** Never print personal data, e.g. in logs or debugger views. */
