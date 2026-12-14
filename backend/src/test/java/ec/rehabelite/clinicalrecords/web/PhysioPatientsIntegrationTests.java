@@ -65,10 +65,16 @@ class PhysioPatientsIntegrationTests extends AbstractIntegrationTest {
         diagnoses("ciatica", physioToken)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].code").value(hasItem("M54.4")))
-                .andExpect(jsonPath("$[0].description").value("Lumbago con ciática"));
+                .andExpect(jsonPath("$[0].description").value("Ciática"));
+        // MEJ-19 (V25): M54.1, M54.3, M54.6 and M54.9 join the three of V2
         diagnoses("m54", physioToken)
                 .andExpect(jsonPath("$[*].code").value(everyItem(startsWith("M54"))))
-                .andExpect(jsonPath("$.length()").value(3));
+                .andExpect(jsonPath("$.length()").value(7));
+        diagnoses("hemiplejia", physioToken)
+                .andExpect(jsonPath("$[*].code").value(hasItem("G81.1")))
+                .andExpect(jsonPath("$[*].description").value(hasItem("Hemiplejía espástica")));
+        diagnoses("marcha", physioToken)
+                .andExpect(jsonPath("$[*].code").value(hasItem("R26.8")));
         diagnoses("TUNEL CARPIANO", physioToken)
                 .andExpect(jsonPath("$[0].code").value("G56.0"));
         diagnoses("%", physioToken).andExpect(status().isOk());

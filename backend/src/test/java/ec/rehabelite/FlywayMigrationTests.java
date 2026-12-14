@@ -52,10 +52,10 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void appliesV1ToV24() {
+    void appliesV1ToV25() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
                 .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17", "18", "19", "20", "21", "22", "23", "24");
+                        "17", "18", "19", "20", "21", "22", "23", "24", "25");
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -109,6 +109,51 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     void icd10CatalogHasRows() {
         Integer total = jdbc.queryForObject("SELECT count(*) FROM icd10_diagnoses", Integer.class);
         assertThat(total).isGreaterThan(0);
+    }
+
+    /**
+     * MEJ-19: V25 on a database at V24 with a treatment. The catalog grows from the 34 codes of V2 to 152, the eight V2
+     * descriptions that differed from the PAHO text are corrected, and the treatment keeps its diagnosis code.
+     */
+    @Test
+    void v25ExtendsTheIcd10CatalogAndCorrectsTheV2Descriptions() {
+        String database = "mej19_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE DATABASE " + database);
+        try {
+            String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+            DriverManagerDataSource dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                    POSTGRES.getPassword());
+            JdbcTemplate other = new JdbcTemplate(dataSource);
+            configure(dataSource).target("24").load().migrate();
+            assertThat(other.queryForObject("SELECT count(*) FROM icd10_diagnoses", Integer.class)).isEqualTo(34);
+            Long patient = other.queryForObject("""
+                    INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex)
+                    VALUES ('1710034065', '1710034065', 'Rosa', 'Ortiz', DATE '1968-04-12', 'FEMALE')
+                    RETURNING id""", Long.class);
+            Long record = other.queryForObject(
+                    "INSERT INTO clinical_records (patient_id) VALUES (?) RETURNING id", Long.class, patient);
+            other.update("""
+                    INSERT INTO treatments (clinical_record_id, chief_complaint, status, start_date, diagnosis_code)
+                    VALUES (?, 'x', 'IN_ASSESSMENT', DATE '2026-12-01', 'S72.0')""", record);
+
+            configure(dataSource).load().migrate();
+
+            assertThat(other.queryForObject("SELECT count(*) FROM icd10_diagnoses", Integer.class)).isEqualTo(152);
+            assertThat(other.queryForList("""
+                    SELECT code || ' ' || description FROM icd10_diagnoses
+                    WHERE code IN ('S72.0', 'Z96.6', 'I69.4', 'G82.4', 'Z50.1') ORDER BY code""", String.class))
+                    .containsExactly(
+                            "G82.4 Cuadriplejía espástica",
+                            "I69.4 Secuelas de accidente vascular encefálico, no especificado como hemorrágico o "
+                                    + "isquémico",
+                            "S72.0 Fractura del cuello de fémur",
+                            "Z50.1 Otras terapias físicas",
+                            "Z96.6 Presencia de implante ortopédico articular");
+            assertThat(other.queryForObject("SELECT diagnosis_code FROM treatments", String.class))
+                    .isEqualTo("S72.0");
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
+        }
     }
 
     @Test
