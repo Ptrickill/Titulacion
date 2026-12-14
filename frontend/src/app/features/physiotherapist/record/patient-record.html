@@ -19,6 +19,11 @@
         >{{ r.patient.age }} años · {{ r.patient.identification }} · Historia
         {{ r.patient.medicalRecordNumber }}</span
       >
+      @if (r.patient.hasHealthInsurance) {
+        <span class="meta insurer"
+          >Aseguradora: {{ r.patient.healthInsurer ?? 'por registrar en recepción' }}</span
+        >
+      }
     </div>
     <div class="treatment">
       @if (treatments().length > 1) {

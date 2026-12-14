@@ -232,7 +232,8 @@ class PersonValidationIntegrationTests extends AbstractIntegrationTest {
                 Map.entry("address", address("Av. Ilaló", "N12-34", "Frente al parque")),
                 Map.entry("occupation", "ENGINEER_OR_ARCHITECT"),
                 Map.entry("educationLevel", "Superior"),
-                Map.entry("hasHealthInsurance", "true")));
+                Map.entry("hasHealthInsurance", "true"),
+                Map.entry("healthInsurer", "SALUDSA")));
         fields.putAll(overrides);
         return json(fields);
     }
@@ -249,7 +250,8 @@ class PersonValidationIntegrationTests extends AbstractIntegrationTest {
                 Map.entry("address", address("Av. Ilaló", "N12-34", "Frente al parque")),
                 Map.entry("occupation", "ACCOUNTANT_OR_ADMINISTRATOR"),
                 Map.entry("educationLevel", "Superior"),
-                Map.entry("hasHealthInsurance", "true")));
+                Map.entry("hasHealthInsurance", "true"),
+                Map.entry("healthInsurer", "SALUDSA")));
         fields.putAll(overrides);
         return json(fields);
     }

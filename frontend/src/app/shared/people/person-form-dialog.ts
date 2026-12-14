@@ -86,6 +86,14 @@ import {
   UpdatePatientRequest,
 } from './patient-api';
 import { EDUCATION_LEVELS, ETHNIC_IDENTIFICATIONS, SEX_LABELS, SEXES } from './patient-options';
+import { HealthInsurerField, healthInsurerOtherValidator } from './health-insurer-field';
+import {
+  collapseInsurerText,
+  HealthInsurer,
+  healthInsurerLabel,
+  HealthPlanType,
+  needsPlanType,
+} from './health-insurers';
 import { OccupationField, occupationOtherValidator, occupationValidator } from './occupation-field';
 import { Occupation, occupationLabel } from './occupations';
 import {
@@ -159,8 +167,9 @@ export const CONSENT_AGE = 15;
  * 2. Datos personales y contacto: names, birth date with the age, sex, phone, email and the structured address.
  *    The email is checked too: a staff member's email must be unique; a patient may share one with other patients
  *    (only a warning), never with the staff.
- * 3. Datos de admisión (patients only): admission date, occupation, education, insurance, the optional data and,
- *    under 15, the legal representative (MEJ-16; its identification is only checked in format).
+ * 3. Datos de admisión (patients only): admission date, occupation, education, insurance (with its private insurer,
+ *    MEJ-17), the optional data and, under 15, the legal representative (MEJ-16; its identification is only checked
+ *    in format).
  * 4. Revisión: every value with "Editar" per section, and "Registrar". A staff member is registered with its account,
  *    and its owner receives the activation link (MEJ-01). MEJ-16: the reception marks no consent; a patient with
  *    email receives the code to accept it, and one without email signs it on paper from its record.
@@ -191,6 +200,7 @@ export const CONSENT_AGE = 15;
     YesNoToggle,
     PersonKindStep,
     OccupationField,
+    HealthInsurerField,
     AllowedCharsDirective,
   ],
   providers: [{ provide: STEPPER_GLOBAL_OPTIONS, useValue: { showError: true } }],
@@ -341,6 +351,10 @@ export class PersonFormDialog {
     occupationOther: ['', [occupationOtherValidator(() => this.occupation.value)]],
     educationLevel: ['', Validators.required],
     hasHealthInsurance: this.fb.control<boolean | null>(null, Validators.required),
+    /** MEJ-17: enabled only with health insurance; "¿Cuál?" only with OTHER and the plan only with BMI. */
+    healthInsurer: this.fb.control<HealthInsurer | null>(null, Validators.required),
+    healthInsurerOther: ['', [Validators.required, healthInsurerOtherValidator]],
+    healthPlanType: this.fb.control<HealthPlanType | null>(null, Validators.required),
     ethnicSelfIdentification: [''],
     religion: ['', Validators.maxLength(50)],
     /** MEJ-16: enabled only for a patient under 15. */
@@ -496,6 +510,7 @@ export class PersonFormDialog {
       educationLevel: admission.educationLevel,
       hasHealthInsurance:
         admission.hasHealthInsurance === null ? '' : admission.hasHealthInsurance ? 'Sí' : 'No',
+      healthInsurer: this.insurerName(),
       ethnicSelfIdentification: admission.ethnicSelfIdentification || 'No indicada',
       religion: admission.religion.trim() || 'No indicada',
       representative: this.representativeSummary(),
@@ -536,6 +551,9 @@ export class PersonFormDialog {
       }
       this.admission.controls.occupationOther.updateValueAndValidity({ emitEvent: false });
     });
+    // MEJ-17: the insurer only with health insurance, "¿Cuál?" only with "Otra" and the plan only with BMI
+    this.admission.controls.hasHealthInsurance.valueChanges.subscribe(() => this.applyInsurer());
+    this.admission.controls.healthInsurer.valueChanges.subscribe(() => this.applyInsurer());
 
     const person = this.patient ?? this.staff;
     if (person) {
@@ -569,6 +587,10 @@ export class PersonFormDialog {
         occupationOther: patient.occupationOther ?? '',
         educationLevel: patient.educationLevel ?? '',
         hasHealthInsurance: patient.hasHealthInsurance,
+        // MEJ-17: a patient with insurance registered before has no insurer: it must be chosen
+        healthInsurer: patient.healthInsurer,
+        healthInsurerOther: patient.healthInsurerOther ?? '',
+        healthPlanType: patient.healthPlanType,
         ethnicSelfIdentification: patient.ethnicSelfIdentification ?? '',
         religion: patient.religion ?? '',
       });
@@ -590,6 +612,48 @@ export class PersonFormDialog {
     }
     this.applyIdentificationType();
     this.applyRepresentative();
+    this.applyInsurer();
+  }
+
+  /**
+   * MEJ-17: enables the insurer only with health insurance, "¿Cuál?" only with "Otra (especifique)" and the type of
+   * plan only with BMI Igualas Médicas; disabled, they neither validate nor block the step.
+   */
+  private applyInsurer(): void {
+    const controls = this.admission.controls;
+    const insured = controls.hasHealthInsurance.value === true;
+    const insurer = insured ? controls.healthInsurer.value : null;
+    const toggle = (control: AbstractControl, enabled: boolean) => {
+      if (enabled && control.disabled) {
+        control.enable({ emitEvent: false });
+      } else if (!enabled && control.enabled) {
+        control.disable({ emitEvent: false });
+      }
+    };
+    toggle(controls.healthInsurer, insured);
+    toggle(controls.healthInsurerOther, insurer === 'OTHER');
+    toggle(controls.healthPlanType, needsPlanType(insurer));
+    this.admission.updateValueAndValidity({ emitEvent: false });
+  }
+
+  /** MEJ-17: the insurer as the API expects it: all null without insurance, and only the parts that apply. */
+  private insurerRequest(): Pick<
+    UpdatePatientRequest,
+    'healthInsurer' | 'healthInsurerOther' | 'healthPlanType'
+  > {
+    const admission = this.admission.getRawValue();
+    const insurer = admission.hasHealthInsurance === true ? admission.healthInsurer : null;
+    return {
+      healthInsurer: insurer,
+      healthInsurerOther: insurer === 'OTHER' ? collapseInsurerText(admission.healthInsurerOther) : null,
+      healthPlanType: needsPlanType(insurer) ? admission.healthPlanType : null,
+    };
+  }
+
+  /** The insurer as it will be saved, for the review step ('' without insurance). */
+  private insurerName(): string {
+    const request = this.insurerRequest();
+    return healthInsurerLabel(request.healthInsurer, request.healthInsurerOther, request.healthPlanType);
   }
 
   private underConsentAge(): boolean {
@@ -832,6 +896,7 @@ export class PersonFormDialog {
       occupationOther: admission.occupation === 'OTHER' ? collapse(admission.occupationOther) : null,
       educationLevel: admission.educationLevel,
       hasHealthInsurance: admission.hasHealthInsurance === true,
+      ...this.insurerRequest(),
       ethnicSelfIdentification: admission.ethnicSelfIdentification || null,
       religion: admission.religion.trim() || null,
     };

@@ -134,6 +134,9 @@ class DataSubjectRequestIntegrationTests extends AbstractIntegrationTest {
         accept(requestId, " ", "Aceptada").andExpect(status().isBadRequest());
         assertThat(jdbc.queryForObject("SELECT blocked_at IS NULL FROM patients WHERE id = ?", Boolean.class,
                 erasure.patientId())).isTrue();
+        // MEJ-17: an insurer with its plan, cleared by the erasure too
+        jdbc.update("UPDATE patients SET has_health_insurance = true, health_insurer_code = 'BMI_IGUALAS', "
+                + "health_plan_type = 'CORPORATE' WHERE id = ?", erasure.patientId());
 
         accept(requestId, erasure.nationalId(), "Se bloquearon sus datos; la historia clínica se conserva.")
                 .andExpect(status().isOk())
@@ -141,7 +144,8 @@ class DataSubjectRequestIntegrationTests extends AbstractIntegrationTest {
 
         Map<String, Object> patient = jdbc.queryForMap("""
                 SELECT email, phone, province_code, main_street, address_reference, occupation, education_level,
-                       has_health_insurance, ethnic_self_identification, religion, blocked_at, blocked_by,
+                       has_health_insurance, health_insurer_code, health_insurer_other, health_plan_type,
+                       ethnic_self_identification, religion, blocked_at, blocked_by,
                        first_name, national_id, medical_record_number, birth_date, sex, admission_date
                 FROM patients WHERE id = ?""", erasure.patientId());
         assertThat(patient).containsEntry("email", null).containsEntry("phone", null)
@@ -151,6 +155,8 @@ class DataSubjectRequestIntegrationTests extends AbstractIntegrationTest {
                 .containsEntry("occupation", null).containsEntry("education_level", null)
                 .containsEntry("has_health_insurance", null).containsEntry("ethnic_self_identification", null)
                 .containsEntry("religion", null)
+                .containsEntry("health_insurer_code", null).containsEntry("health_insurer_other", null)
+                .containsEntry("health_plan_type", null)
                 .containsEntry("first_name", "Paciente").containsEntry("national_id", erasure.nationalId())
                 .containsEntry("medical_record_number", erasure.nationalId());
         assertThat(patient.get("blocked_at")).isNotNull();
@@ -173,7 +179,8 @@ class DataSubjectRequestIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.blocked").value(true))
                 .andExpect(jsonPath("$.email").doesNotExist())
                 .andExpect(jsonPath("$.occupation").doesNotExist())
-                .andExpect(jsonPath("$.hasHealthInsurance").doesNotExist());
+                .andExpect(jsonPath("$.hasHealthInsurance").doesNotExist())
+                .andExpect(jsonPath("$.healthInsurerName").doesNotExist());
         perform(reception, put("/api/patients/{id}", erasure.patientId()).contentType(MediaType.APPLICATION_JSON)
                         .content(updateBody()))
                 .andExpect(status().isUnprocessableContent())
@@ -280,7 +287,8 @@ class DataSubjectRequestIntegrationTests extends AbstractIntegrationTest {
                  "birthDate":"1985-04-12","sex":"FEMALE","phone":"0991112233","email":"nuevo@rehabelite.test",
                  "address":{"provinceCode":"17","cantonCode":"1701","parishCode":"170156","mainStreet":"Av. Ilaló",
                             "crossStreet":"Río Pita","reference":"Frente al parque"},
-                 "occupation":"ACCOUNTANT_OR_ADMINISTRATOR","educationLevel":"Superior","hasHealthInsurance":true}"""
+                 "occupation":"ACCOUNTANT_OR_ADMINISTRATOR","educationLevel":"Superior","hasHealthInsurance":true,
+                 "healthInsurer":"SALUDSA"}"""
                 .formatted(TestPatients.today());
     }
 

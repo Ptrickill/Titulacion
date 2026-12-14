@@ -74,6 +74,7 @@ final class PatientDataPdf {
                 List.of("Ocupación", blank(p.occupation())),
                 List.of("Nivel de instrucción", blank(p.educationLevel())),
                 List.of("Seguro de salud", p.hasHealthInsurance() == null ? "—" : p.hasHealthInsurance() ? "Sí" : "No"),
+                List.of("Aseguradora", blank(p.healthInsurer())),
                 List.of("Autoidentificación étnica", blank(p.ethnicSelfIdentification())),
                 List.of("Religión", blank(p.religion())),
                 List.of("Fecha de ingreso", p.admissionDate().format(DATE)),

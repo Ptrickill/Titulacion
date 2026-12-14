@@ -79,6 +79,10 @@ describe('PatientRecord (MEJ-10)', () => {
 
     expect(element.querySelector('h1')?.textContent).toContain('Juan Carlos Pérez Gómez');
     expect(element.textContent).toContain('Cédula 1710034065');
+    // MEJ-17: the name of the private insurer, with the plan of BMI
+    expect(element.querySelector('.insurer')?.textContent).toContain(
+      'Aseguradora: BMI Igualas Médicas (Corporativo)',
+    );
     expect(tabs()).toEqual([
       ['dashboard Resumen', '/physio/patients/15/treatments/30/summary', true],
       ['assignment Valoración', '/physio/patients/15/treatments/30/assessment', false],

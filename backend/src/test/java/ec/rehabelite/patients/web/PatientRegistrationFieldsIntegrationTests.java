@@ -63,7 +63,7 @@ class PatientRegistrationFieldsIntegrationTests extends AbstractIntegrationTest 
         String nationalId = TestPatients.uniqueNationalId();
 
         register(body(nationalId, Map.of("firstName", "  juan   CARLOS ", "lastName", "PÉREZ de la torre",
-                "hasHealthInsurance", "false", "phone", "022345678")))
+                "hasHealthInsurance", "false", "healthInsurer", "null", "phone", "022345678")))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.firstName").value("Juan Carlos"))
                 .andExpect(jsonPath("$.lastName").value("Pérez de la Torre"))
@@ -194,7 +194,7 @@ class PatientRegistrationFieldsIntegrationTests extends AbstractIntegrationTest 
         String sameData = updateBody(Map.of("admissionDate", admissionDate, "firstName", "ROSA ELENA",
                 "lastName", "ORTIZ VEGA", "birthDate", "1985-04-12", "phone", "0990000000",
                 "email", "paciente@rehabelite.test", "occupation", "TEACHER",
-                "hasHealthInsurance", "false", "address", """
+                "hasHealthInsurance", "false", "healthInsurer", "null", "address", """
                         {"provinceCode":"17","cantonCode":"1701","parishCode":"170156","mainStreet":"Calle de prueba",\
                         "crossStreet":"Calle secundaria de prueba","reference":"Referencia de prueba"}"""));
 
@@ -228,6 +228,7 @@ class PatientRegistrationFieldsIntegrationTests extends AbstractIntegrationTest 
                 "occupation", "ENGINEER_OR_ARCHITECT",
                 "educationLevel", "Superior"));
         fields.put("hasHealthInsurance", "true");
+        fields.put("healthInsurer", "SALUDSA");
         fields.putAll(overrides);
         return json(fields);
     }
@@ -245,6 +246,7 @@ class PatientRegistrationFieldsIntegrationTests extends AbstractIntegrationTest 
                 "occupation", "ACCOUNTANT_OR_ADMINISTRATOR",
                 "educationLevel", "Superior"));
         fields.put("hasHealthInsurance", "true");
+        fields.put("healthInsurer", "SALUDSA");
         fields.putAll(overrides);
         return json(fields);
     }

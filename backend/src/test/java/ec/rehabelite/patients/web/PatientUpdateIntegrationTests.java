@@ -193,7 +193,8 @@ class PatientUpdateIntegrationTests extends AbstractIntegrationTest {
                         "reference":"Edificio azul"}"""),
                 Map.entry("occupation", "ACCOUNTANT_OR_ADMINISTRATOR"),
                 Map.entry("educationLevel", "Superior"),
-                Map.entry("hasHealthInsurance", "true")));
+                Map.entry("hasHealthInsurance", "true"),
+                Map.entry("healthInsurer", "SALUDSA")));
         fields.putAll(overrides);
         // Objects and booleans go as they are; everything else as a JSON string
         return fields.entrySet().stream()

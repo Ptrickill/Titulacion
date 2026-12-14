@@ -23,6 +23,8 @@ interface PatientWebMapper {
     @Mapping(target = "address", expression = "java(addressFormatter.view(patient.getAddress()))")
     @Mapping(target = "needsCompletion", expression = "java(patient.needsCompletion(today))")
     @Mapping(target = "occupation", expression = "java(patient.occupationText())")
+    @Mapping(target = "healthInsurer", source = "patient.healthInsurerCode")
+    @Mapping(target = "healthInsurerName", expression = "java(patient.healthInsurerText())")
     @Mapping(target = "portalAccount", expression = "java(PortalAccountResponse.of(account))")
     @Mapping(target = "consentPending", expression = "java(consent.pending())")
     @Mapping(target = "consentPendingSince", expression = "java(consent.pendingSince())")

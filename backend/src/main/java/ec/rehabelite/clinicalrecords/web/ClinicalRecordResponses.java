@@ -112,6 +112,9 @@ final class ClinicalRecordResponses {
             String educationLevel,
             @Schema(description = "¿Tiene seguro de salud?; null si se borró por una solicitud de eliminación")
             Boolean hasHealthInsurance,
+            @Schema(description = "Aseguradora (MEJ-17): su nombre, con el plan si es BMI, o el texto de \"Otra\"; null "
+                    + "sin seguro o si aún no se registró", example = "Saludsa")
+            String healthInsurer,
             LocalDate admissionDate) {
 
         @Override

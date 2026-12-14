@@ -2,6 +2,8 @@ package ec.rehabelite.patients.web;
 
 import ec.rehabelite.catalogs.AddressRequest;
 import ec.rehabelite.patients.application.RegisterPatientCommand;
+import ec.rehabelite.patients.domain.HealthInsurer;
+import ec.rehabelite.patients.domain.HealthPlanType;
 import ec.rehabelite.patients.domain.IdentificationType;
 import ec.rehabelite.patients.domain.Occupation;
 import ec.rehabelite.patients.domain.PersonalData;
@@ -25,10 +27,11 @@ import java.time.LocalDate;
 /**
  * Admission and personal data only: no clinical data, and no medical record number (the server assigns it). MEJ-15:
  * the national ID or, for a patient without one, a passport. MEJ-16: no consent (the patient gives it), an optional
- * email and the legal representative of a patient under 15.
+ * email and the legal representative of a patient under 15. MEJ-17: the private insurer, with health insurance.
  */
 @Schema(description = "Datos de admisión y datos personales del nuevo paciente")
 @ValidIdentification
+@ValidHealthInsurer
 record RegisterPatientRequest(
         @Schema(description = "Tipo de identificación (MEJ-15): NATIONAL_ID (cédula, también la de un extranjero "
                 + "residente) o PASSPORT; si se omite, NATIONAL_ID", example = "NATIONAL_ID")
@@ -87,6 +90,15 @@ record RegisterPatientRequest(
         @Schema(description = "¿Tiene seguro de salud?", example = "true")
         @NotNull Boolean hasHealthInsurance,
 
+        @Schema(description = "Aseguradora (MEJ-17), obligatoria con seguro de salud y vacía sin él", example = "SALUDSA")
+        HealthInsurer healthInsurer,
+
+        @Schema(description = "La aseguradora, solo con OTHER (de 2 a 60 caracteres)", example = "null")
+        @Size(max = HealthInsurer.OTHER_MAX_LENGTH) String healthInsurerOther,
+
+        @Schema(description = "Tipo de plan, obligatorio solo con BMI_IGUALAS", example = "null")
+        HealthPlanType healthPlanType,
+
         @Schema(description = "Autoidentificación étnica (opcional)", example = "Mestizo")
         @Size(max = 50) String ethnicSelfIdentification,
 
@@ -94,7 +106,8 @@ record RegisterPatientRequest(
         @Size(max = 50) String religion,
 
         @Schema(description = "Representante legal (MEJ-16), obligatorio si el paciente tiene menos de 15 años")
-        @Valid LegalRepresentativeRequest legalRepresentative) implements IdentificationRequest {
+        @Valid LegalRepresentativeRequest legalRepresentative)
+        implements IdentificationRequest, ValidHealthInsurer.Request {
 
     @Override
     public IdentificationType requestedIdentificationType() {
@@ -104,7 +117,7 @@ record RegisterPatientRequest(
     RegisterPatientCommand toCommand() {
         return new RegisterPatientCommand(sentIdentification(), admissionDate, new PersonalData(firstName, lastName,
                 birthDate, sex, phone, email, address.toAddress(), occupation, occupationOther, educationLevel,
-                hasHealthInsurance, ethnicSelfIdentification, religion),
+                hasHealthInsurance, insurer(), ethnicSelfIdentification, religion),
                 LegalRepresentativeRequest.toRepresentative(legalRepresentative));
     }
 

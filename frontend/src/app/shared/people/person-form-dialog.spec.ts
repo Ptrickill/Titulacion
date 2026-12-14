@@ -366,6 +366,95 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
       expect(stepContent().textContent).toContain('Indique si tiene seguro de salud.');
     });
 
+    it('asks the insurer with Sí, "¿Cuál?" for "Otra" and the plan for BMI, and sends them (MEJ-17)', async () => {
+      await passIdentification();
+      await fillPersonal();
+      await next();
+      fillAdmission();
+      const admission = component()['admission'];
+      expect(element.querySelector('#health-insurer-field')).toBeNull();
+
+      admission.controls.hasHealthInsurance.setValue(true);
+      await fixture.whenStable();
+      expect(element.querySelector('#health-insurer-field')).not.toBeNull();
+      await next();
+      expect(selectedStep()).toBe(2);
+      expect(errors()).toContain('Elija la aseguradora o la compañía de medicina prepagada.');
+
+      admission.controls.healthInsurer.setValue('BMI_IGUALAS');
+      await fixture.whenStable();
+      expect(element.querySelector('#health-plan-type-field')).not.toBeNull();
+      expect(element.querySelector('#health-insurer-other-field')).toBeNull();
+      await next();
+      expect(selectedStep()).toBe(2);
+      expect(errors()).toContain(
+        'Elija el tipo de plan de BMI Igualas Médicas: Individual o Corporativo.',
+      );
+
+      admission.controls.healthInsurer.setValue('OTHER');
+      await fixture.whenStable();
+      expect(element.querySelector('#health-plan-type-field')).toBeNull();
+      await type('#health-insurer-other-field', 'X');
+      await next();
+      expect(selectedStep()).toBe(2);
+      expect(errors()).toContain('Escriba la aseguradora (de 2 a 60 caracteres).');
+
+      await type('#health-insurer-other-field', '  Seguros   del Sur ');
+      await next();
+      expect(selectedStep()).toBe(3);
+      expect(stepContent().textContent).toMatch(/Aseguradora\s*Seguros del Sur/);
+
+      button('button.submit').click();
+      await fixture.whenStable();
+      const request = backend.expectOne('/api/patients');
+      expect(request.request.body).toEqual(
+        expect.objectContaining({
+          hasHealthInsurance: true,
+          healthInsurer: 'OTHER',
+          healthInsurerOther: 'Seguros del Sur',
+          healthPlanType: null,
+        }),
+      );
+      request.flush(fakePatient(7));
+    });
+
+    it('sends BMI Igualas Médicas with its plan and nothing of the insurer when the answer turns to No (MEJ-17)', async () => {
+      await passIdentification();
+      await fillPersonal();
+      await next();
+      fillAdmission();
+      const admission = component()['admission'];
+      admission.patchValue({
+        hasHealthInsurance: true,
+        healthInsurer: 'BMI_IGUALAS',
+        healthPlanType: 'CORPORATE',
+      });
+      await next();
+      expect(stepContent().textContent).toMatch(
+        /Aseguradora\s*BMI Igualas Médicas \(Corporativo\)/,
+      );
+
+      component()['goTo']('admission');
+      await fixture.whenStable();
+      admission.controls.hasHealthInsurance.setValue(false);
+      await next();
+      expect(selectedStep()).toBe(3);
+      expect(stepContent().textContent).not.toContain('Aseguradora');
+
+      button('button.submit').click();
+      await fixture.whenStable();
+      const request = backend.expectOne('/api/patients');
+      expect(request.request.body).toEqual(
+        expect.objectContaining({
+          hasHealthInsurance: false,
+          healthInsurer: null,
+          healthInsurerOther: null,
+          healthPlanType: null,
+        }),
+      );
+      request.flush(fakePatient(7));
+    });
+
     it('reviews every value with "Editar" per section and registers the patient', async () => {
       await passIdentification();
       await fillPersonal();
@@ -817,6 +906,55 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
       backend.expectNone('/api/patients/15');
       expect(selectedStep()).toBe(2);
       expect(errors()).toContain('Elija una ocupación de la lista.');
+    });
+
+    it('asks a patient with insurance registered before MEJ-17 to choose its insurer (MEJ-17)', async () => {
+      await create({
+        patient: fakePatient(15, {
+          healthInsurer: null,
+          healthInsurerName: null,
+          needsCompletion: true,
+        }),
+      });
+
+      expect(component()['admission'].controls.healthInsurer.enabled).toBe(true);
+      component()['goTo']('review');
+      await fixture.whenStable();
+      button('button.submit').click();
+      await fixture.whenStable();
+
+      backend.expectNone('/api/patients/15');
+      expect(selectedStep()).toBe(2);
+      expect(errors()).toContain('Elija la aseguradora o la compañía de medicina prepagada.');
+    });
+
+    it('keeps the insurer and the plan of BMI of the patient when saving (MEJ-17)', async () => {
+      await create({
+        patient: fakePatient(15, {
+          healthInsurer: 'BMI_IGUALAS',
+          healthPlanType: 'INDIVIDUAL',
+          healthInsurerName: 'BMI Igualas Médicas (Individual)',
+        }),
+      });
+
+      component()['goTo']('review');
+      await fixture.whenStable();
+      expect(stepContent().textContent).toMatch(
+        /Aseguradora\s*BMI Igualas Médicas \(Individual\)/,
+      );
+      button('button.submit').click();
+      await fixture.whenStable();
+
+      const request = backend.expectOne('/api/patients/15');
+      expect(request.request.body).toEqual(
+        expect.objectContaining({
+          hasHealthInsurance: true,
+          healthInsurer: 'BMI_IGUALAS',
+          healthInsurerOther: null,
+          healthPlanType: 'INDIVIDUAL',
+        }),
+      );
+      request.flush(fakePatient(15));
     });
 
     it('saves a patient with PUT', async () => {

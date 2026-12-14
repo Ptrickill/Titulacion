@@ -80,6 +80,7 @@ export function fakeClinicalRecord(
       occupation: 'Ingeniero civil',
       educationLevel: 'Superior',
       hasHealthInsurance: true,
+      healthInsurer: 'BMI Igualas Médicas (Corporativo)',
       admissionDate: '2026-07-08',
     },
     clinicalRecord: {

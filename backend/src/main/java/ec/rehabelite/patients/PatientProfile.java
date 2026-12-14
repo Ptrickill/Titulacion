@@ -14,6 +14,9 @@ import java.time.Period;
  *                before MEJ-03, its former free text
  * @param addressComplete whether the address has its place and streets (false until an old patient is edited)
  * @param hasHealthInsurance "¿Tiene seguro de salud?" (MEJ-03); null after an accepted erasure (MEJ-06)
+ * @param healthInsurer the private insurer as shown (MEJ-17): its name, with the plan for BMI, or the text of "Otra";
+ *                      null without insurance or while it is still to be recorded. The physiotherapist sees it in the
+ *                      record; no other module reads it (the portal, the reports and the AI summaries never do)
  */
 public record PatientProfile(
         Long id,
@@ -31,6 +34,7 @@ public record PatientProfile(
         String occupation,
         String educationLevel,
         Boolean hasHealthInsurance,
+        String healthInsurer,
         LocalDate admissionDate) {
 
     /** Completed years on the given date; the age is never stored. */

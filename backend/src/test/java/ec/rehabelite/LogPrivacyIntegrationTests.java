@@ -53,6 +53,8 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
     private static final String HABITS = "Hábito privado Zeta Omega";
     private static final String OBSERVATION = "Observación clínica privada Kappa";
     private static final String ASSESSMENT_TEXT = "Valoración privada Ypsilon";
+    /** MEJ-17: the text of "Otra (especifique)" never goes to the logs. */
+    private static final String INSURER_TEXT = "Aseguradora privada Sigma";
 
     @Autowired
     private MockMvc mockMvc;
@@ -261,8 +263,8 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
         assertThat(logs).as("the flows did log something").contains("patientId=" + patientId);
         for (String value : List.of(FIRST_NAME, LAST_NAME, "Zoraida", "Quintanilla", nationalId, email, newEmail,
                 "zoraida.", PHONE, NEW_PHONE, HABITS, OBSERVATION, ASSESSMENT_TEXT, "Dolor lumbar al levantar peso",
-                "Clave.Privada2026", TestExamFiles.SECRET, passport, renewedPassport, foreignEmail, consentToken,
-                "código: " + consentCode, "code=" + consentCode)) {
+                "Clave.Privada2026", TestExamFiles.SECRET, INSURER_TEXT, passport, renewedPassport, foreignEmail,
+                consentToken, "código: " + consentCode, "code=" + consentCode)) {
             assertThat(logs).as("logs must not contain %s", value).doesNotContain(value);
         }
     }
@@ -299,8 +301,9 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
                  "sex":"FEMALE","phone":"%s","email":"%s",
                  "address":{"provinceCode":"17","cantonCode":"1701","parishCode":"170156","mainStreet":"Av. Ilaló",
                             "crossStreet":"Río Pita","reference":"Frente al parque"},
-                 "occupation":"ACCOUNTANT_OR_ADMINISTRATOR","educationLevel":"Superior","hasHealthInsurance":true}"""
-                .formatted(identification, TestPatients.today(), FIRST_NAME, LAST_NAME, phone, email);
+                 "occupation":"ACCOUNTANT_OR_ADMINISTRATOR","educationLevel":"Superior","hasHealthInsurance":true,
+                 "healthInsurer":"OTHER","healthInsurerOther":"%s"}"""
+                .formatted(identification, TestPatients.today(), FIRST_NAME, LAST_NAME, phone, email, INSURER_TEXT);
     }
 
 }

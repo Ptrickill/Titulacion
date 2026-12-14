@@ -87,11 +87,11 @@ describe('ClinicalRecordView', () => {
     expect(card).toContain('HC: 1710034065');
     expect(card).toContain('Fecha de ingreso: 08/07/2026');
     expect(card).toContain('juan.perez@correo.ec');
-    // MEJ-03: the composed address with the INEC place names, and the insurance as yes/no
+    // MEJ-03: the composed address with the INEC place names; MEJ-17: the name of the insurer, not only Sí/No
     expect(card).toContain(
       'Av. Amazonas N32-12 y Av. Naciones Unidas, Iñaquito, Distrito Metropolitano de Quito, Pichincha.',
     );
-    expect(card).toContain('Seguro de salud: Sí');
+    expect(card).toContain('Seguro de salud: BMI Igualas Médicas (Corporativo)');
 
     const diagnosis = section('Información diagnóstica')!.textContent!.replace(/\s+/g, ' ');
     expect(diagnosis).toContain('Moderada');

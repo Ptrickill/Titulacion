@@ -80,6 +80,27 @@ class ClinicalRecordViewIntegrationTests extends AbstractIntegrationTest {
     }
 
     @Test
+    void showsThePhysiotherapistTheNameOfThePatientsInsurerWithThePlanOfBmi() throws Exception {
+        jdbc.update("""
+                UPDATE patients SET has_health_insurance = true, health_insurer_code = 'BMI_IGUALAS',
+                                    health_plan_type = 'CORPORATE'
+                WHERE id = ?""", patientId);
+
+        view(physioToken, patientId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.patient.hasHealthInsurance").value(true))
+                .andExpect(jsonPath("$.patient.healthInsurer").value("BMI Igualas Médicas (Corporativo)"));
+
+        // "Otra (especifique)" shows its text
+        jdbc.update("""
+                UPDATE patients SET health_insurer_code = 'OTHER', health_plan_type = NULL,
+                                    health_insurer_other = 'Aseguradora de Prueba'
+                WHERE id = ?""", patientId);
+        view(physioToken, patientId)
+                .andExpect(jsonPath("$.patient.healthInsurer").value("Aseguradora de Prueba"));
+    }
+
+    @Test
     void returnsThePatientTheHistoryTheActiveTreatmentWithItsResponsibleAndThePreviousOnes() throws Exception {
         // The first treatment is completed by its responsible, who later leaves the clinic; a second one is opened
         // and handed over to another physiotherapist

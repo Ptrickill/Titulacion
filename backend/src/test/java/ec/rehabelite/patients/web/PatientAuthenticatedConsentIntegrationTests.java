@@ -319,7 +319,8 @@ class PatientAuthenticatedConsentIntegrationTests extends AbstractIntegrationTes
                  "sex":"FEMALE","phone":"0991112233","email":"%s",
                  "address":{"provinceCode":"17","cantonCode":"1701","parishCode":"170156","mainStreet":"Av. Ilaló",
                             "crossStreet":"Río Pita","reference":"Frente al parque"},
-                 "occupation":"STUDENT","educationLevel":"Primaria","hasHealthInsurance":true%s}"""
+                 "occupation":"STUDENT","educationLevel":"Primaria","hasHealthInsurance":true,
+                 "healthInsurer":"SALUDSA"%s}"""
                 .formatted(identification, TestPatients.today(), birthDate, email, representative);
     }
 

@@ -152,6 +152,28 @@ FROM (VALUES ('1750000018', 'ACCOUNTANT_OR_ADMINISTRATOR', NULL),
 WHERE p.national_id = coded.national_id
   AND p.occupation_code IS NULL;
 
+-- MEJ-17: the private insurer of the patients with health insurance (BMI with its plan, "Otra" with a fictitious
+-- name). Only a patient with insurance and without an insurer gets one, so a value set in the application is kept.
+UPDATE patients p
+SET health_insurer_code  = insured.code,
+    health_insurer_other = insured.other,
+    health_plan_type     = insured.plan
+FROM (VALUES ('1750000018', 'SALUDSA', NULL, NULL),
+             ('1750000026', 'CONFIAMED', NULL, NULL),
+             ('1750000034', 'BMI_IGUALAS', NULL, 'INDIVIDUAL'),
+             ('1750000042', 'ECUASANITAS', NULL, NULL),
+             ('0950000067', 'INMEDICAL', NULL, NULL),
+             ('0950000075', 'SALUDSA', NULL, NULL),
+             ('0150000081', 'BMI_IGUALAS', NULL, 'CORPORATE'),
+             ('1350000095', 'CONFIAMED', NULL, NULL),
+             ('1050000114', 'OTHER', 'Aseguradora Ficticia de Prueba', NULL),
+             ('0650000128', 'ECUASANITAS', NULL, NULL),
+             ('1150000139', 'SALUDSA', NULL, NULL),
+             ('3050000151', 'INMEDICAL', NULL, NULL)) AS insured (national_id, code, other, plan)
+WHERE p.national_id = insured.national_id
+  AND p.has_health_insurance IS TRUE
+  AND p.health_insurer_code IS NULL;
+
 -- MEJ-15: a foreign patient identified by a fictitious passport (COL ZZ0000001). Its medical record number is EXT and
 -- the next value of the sequence, taken only when the patient does not exist yet, so a rerun never consumes it
 INSERT INTO patients (identification_type, passport_country, passport_number, medical_record_number, first_name,

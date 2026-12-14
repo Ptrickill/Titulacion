@@ -1,6 +1,8 @@
 package ec.rehabelite.patients.web;
 
 import ec.rehabelite.catalogs.AddressRequest;
+import ec.rehabelite.patients.domain.HealthInsurer;
+import ec.rehabelite.patients.domain.HealthPlanType;
 import ec.rehabelite.patients.domain.IdentificationType;
 import ec.rehabelite.patients.domain.LegalRepresentative;
 import ec.rehabelite.patients.domain.Occupation;
@@ -29,6 +31,7 @@ import java.time.LocalDate;
  */
 @Schema(description = "Datos de admisión y personales actualizados (el número de historia no cambia)")
 @ValidIdentification
+@ValidHealthInsurer
 record UpdatePatientRequest(
         @Schema(description = "Tipo de identificación (MEJ-15); si se omite, se conserva la registrada",
                 example = "PASSPORT")
@@ -82,6 +85,15 @@ record UpdatePatientRequest(
         @Schema(description = "¿Tiene seguro de salud?", example = "true")
         @NotNull Boolean hasHealthInsurance,
 
+        @Schema(description = "Aseguradora (MEJ-17), obligatoria con seguro de salud y vacía sin él", example = "SALUDSA")
+        HealthInsurer healthInsurer,
+
+        @Schema(description = "La aseguradora, solo con OTHER (de 2 a 60 caracteres)", example = "null")
+        @Size(max = HealthInsurer.OTHER_MAX_LENGTH) String healthInsurerOther,
+
+        @Schema(description = "Tipo de plan, obligatorio solo con BMI_IGUALAS", example = "null")
+        HealthPlanType healthPlanType,
+
         @Schema(description = "Autoidentificación étnica (opcional)", example = "Mestizo")
         @Size(max = 50) String ethnicSelfIdentification,
 
@@ -90,7 +102,8 @@ record UpdatePatientRequest(
 
         @Schema(description = "Representante legal (MEJ-16), obligatorio si el paciente tiene menos de 15 años; null "
                 + "lo quita")
-        @Valid LegalRepresentativeRequest legalRepresentative) implements IdentificationRequest {
+        @Valid LegalRepresentativeRequest legalRepresentative)
+        implements IdentificationRequest, ValidHealthInsurer.Request {
 
     @Override
     public IdentificationType requestedIdentificationType() {
@@ -103,7 +116,7 @@ record UpdatePatientRequest(
 
     PersonalData toPersonalData() {
         return new PersonalData(firstName, lastName, birthDate, sex, phone, email, address.toAddress(), occupation,
-                occupationOther, educationLevel, hasHealthInsurance, ethnicSelfIdentification, religion);
+                occupationOther, educationLevel, hasHealthInsurance, insurer(), ethnicSelfIdentification, religion);
     }
 
     /** "Otra" needs its text (2 to 60 characters); any other code goes without it (MEJ-14). */

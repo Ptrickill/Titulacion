@@ -385,6 +385,15 @@
                 requiredMessage="Indique si tiene seguro de salud."
                 [control]="admission.controls.hasHealthInsurance"
               />
+
+              @if (admission.controls.hasHealthInsurance.value === true) {
+                <app-health-insurer-field
+                  class="full"
+                  [insurer]="admission.controls.healthInsurer"
+                  [other]="admission.controls.healthInsurerOther"
+                  [planType]="admission.controls.healthPlanType"
+                />
+              }
             </div>
 
             <mat-expansion-panel class="optional">
@@ -618,6 +627,10 @@
               <dd>{{ data.educationLevel }}</dd>
               <dt>Seguro de salud</dt>
               <dd>{{ data.hasHealthInsurance }}</dd>
+              @if (data.healthInsurer) {
+                <dt>Aseguradora</dt>
+                <dd>{{ data.healthInsurer }}</dd>
+              }
               <dt>Autoidentificación étnica</dt>
               <dd>{{ data.ethnicSelfIdentification }}</dd>
               <dt>Religión</dt>
