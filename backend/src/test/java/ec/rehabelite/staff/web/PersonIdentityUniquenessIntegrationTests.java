@@ -180,7 +180,10 @@ class PersonIdentityUniquenessIntegrationTests extends AbstractIntegrationTest {
         String body = patientRequest(post("/api/patients"), patientJson(nationalId, email))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        return ((Number) JsonPath.read(body, "$.id")).longValue();
+        Long id = ((Number) JsonPath.read(body, "$.id")).longValue();
+        // MEJ-16: as if the patient had accepted the code, so it can get the portal access
+        TestPatients.grantConsent(jdbc, id, "DATA_PROCESSING");
+        return id;
     }
 
     private ResultActions portalAccount(Long patientId) throws Exception {
@@ -203,9 +206,8 @@ class PersonIdentityUniquenessIntegrationTests extends AbstractIntegrationTest {
                  "birthDate":"1968-04-12","sex":"FEMALE","phone":"0990000101","email":"%s",
                  "address":{"provinceCode":"17","cantonCode":"1701","parishCode":"170156","mainStreet":"Av. Ilaló",
                             "crossStreet":"Río Pita","reference":"Frente al parque"},
-                 "occupation":"ACCOUNTANT_OR_ADMINISTRATOR","educationLevel":"Superior","hasHealthInsurance":true,
-                 "dataProcessingConsentVersion":"%s"}"""
-                .formatted(identification, TestPatients.today(), email, TestPatients.DATA_PROCESSING_VERSION);
+                 "occupation":"ACCOUNTANT_OR_ADMINISTRATOR","educationLevel":"Superior","hasHealthInsurance":true}"""
+                .formatted(identification, TestPatients.today(), email);
     }
 
     private static String uniqueEmail(String prefix) {

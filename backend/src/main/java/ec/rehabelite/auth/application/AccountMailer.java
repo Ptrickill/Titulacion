@@ -1,5 +1,6 @@
 package ec.rehabelite.auth.application;
 
+import ec.rehabelite.auth.ConsentCodeMail;
 import ec.rehabelite.auth.domain.User;
 import ec.rehabelite.auth.mail.MailCategory;
 import ec.rehabelite.auth.mail.MailGateway;
@@ -29,6 +30,9 @@ class AccountMailer {
     static final String EMAIL_CHANGE_NOTICE_SUBJECT = "Se solicitó cambiar el correo de su cuenta de Rehab Elite";
     /** Spanish like the other emailed links: the user sees it in the email and in the address bar (MEJ-02). */
     static final String EMAIL_CHANGE_PATH = "/confirmar-correo";
+    static final String CONSENT_SUBJECT = "Acepte el consentimiento de Rehab Elite";
+    /** MEJ-16: Spanish like the other emailed links. */
+    static final String CONSENT_PATH = "/consentimiento";
 
     private final MailDispatcher dispatcher;
     private final AppProperties properties;
@@ -127,6 +131,44 @@ class AccountMailer {
                 null, null,
                 "Si usted no esperaba este cambio, comuníquese con la administración de la clínica.", fullName);
         send(previousEmail, EMAIL_CHANGE_NOTICE_SUBJECT, text, html);
+    }
+
+    /**
+     * MEJ-16: the request of the patient's consents, with the code to type at the reception desk and the link. For a
+     * patient under 15 it is addressed to its legal representative (LOPDP art. 21).
+     */
+    void sendConsentCode(ConsentCodeMail.ConsentCodeEmail email) {
+        String link = linkTo(CONSENT_PATH, email.linkToken());
+        String codeValidity = describe(properties.consents().codeTtl());
+        String linkValidity = describe(properties.consents().linkTtl());
+        String whose = email.forRepresentative()
+                ? "Como representante legal de " + email.patientFirstName() + ", le pedimos su consentimiento para el "
+                        + "tratamiento de sus datos personales y de salud en Rehab Elite."
+                : "Le pedimos su consentimiento para el tratamiento de sus datos personales y de salud en Rehab Elite.";
+        String text = """
+                Hola, %s:
+
+                %s
+
+                En la recepción de la clínica, escriba este código: %s
+                El código vence en %s y solo se puede usar una vez.
+
+                O lea los textos y acéptelos desde este enlace:
+
+                %s
+
+                El enlace vence en %s. Si no esperaba este correo, ignórelo: no se registrará ningún consentimiento.
+
+                Rehab Elite
+                """.formatted(email.recipientName(), whose, email.code(), codeValidity, link, linkValidity);
+        String html = layout("Acepte el consentimiento",
+                whose + " En la recepción de la clínica, escriba el código " + email.code() + " (vence en "
+                        + codeValidity + " y solo se puede usar una vez), o lea los textos y acéptelos con este botón:",
+                "Leer y aceptar", link,
+                "El enlace vence en " + linkValidity + ". Si no esperaba este correo, ignórelo: no se registrará "
+                        + "ningún consentimiento.",
+                email.recipientName());
+        send(email.to(), CONSENT_SUBJECT, text, html);
     }
 
     private void send(String to, String subject, String text, String html) {

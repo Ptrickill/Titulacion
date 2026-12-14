@@ -175,8 +175,8 @@ class PatientRegistrationIntegrationTests extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nationalId\":\"%s\"}".formatted(nationalId)))
                 .andExpect(status().isBadRequest())
-                // MEJ-06: the consent to process the data is one of the required fields
-                .andExpect(jsonPath("$.errors.length()").value(11));
+                // MEJ-16: neither the email nor a consent is required any more
+                .andExpect(jsonPath("$.errors.length()").value(9));
     }
 
     @Test
@@ -242,8 +242,7 @@ class PatientRegistrationIntegrationTests extends AbstractIntegrationTest {
                 Map.entry("address", ADDRESS),
                 Map.entry("occupation", "ENGINEER_OR_ARCHITECT"),
                 Map.entry("educationLevel", "Superior"),
-                Map.entry("hasHealthInsurance", "true"),
-                Map.entry("dataProcessingConsentVersion", TestPatients.DATA_PROCESSING_VERSION)));
+                Map.entry("hasHealthInsurance", "true")));
         fields.putAll(overrides);
         // Objects and booleans go as they are; everything else as a JSON string
         return fields.entrySet().stream()

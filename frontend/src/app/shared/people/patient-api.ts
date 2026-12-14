@@ -32,7 +32,11 @@ export interface RegisterPatientRequest extends IdentificationRequest {
   sex: Sex;
   /** Mobile 09XXXXXXXX or landline with its province code (MEJ-03). */
   phone: string;
-  email: string;
+  /**
+   * MEJ-16: optional. With it, the patient receives the code and the link to accept its consents; without it, the
+   * reception records the paper signature with its reason.
+   */
+  email: string | null;
   /** Structured address (MEJ-03): codes of INEC's catalog and the streets. */
   address: AddressValue;
   /** MEJ-14: a code of the occupation list, and its short text only for OTHER. */
@@ -43,17 +47,28 @@ export interface RegisterPatientRequest extends IdentificationRequest {
   hasHealthInsurance: boolean;
   ethnicSelfIdentification: string | null;
   religion: string | null;
-  /** MEJ-06: version in force of the consent to process the data, signed by the patient (required). */
-  dataProcessingConsentVersion: string;
-  /** MEJ-06: version of the consent to email communications, or null when the patient did not sign it. */
-  emailCommunicationsConsentVersion: string | null;
+  /** MEJ-16: required under 15 (LOPDP art. 21), null otherwise. */
+  legalRepresentative: LegalRepresentativeRequest | null;
 }
 
-/** The personal data of the form, without the identification and the consents (which only go with the registration). */
-type PersonalDataRequest = Omit<
-  RegisterPatientRequest,
-  keyof IdentificationRequest | 'dataProcessingConsentVersion' | 'emailCommunicationsConsentVersion'
->;
+/** MEJ-16: who gives and revokes the consents of a patient under 15. */
+export type RepresentativeRelationship = 'MOTHER' | 'FATHER' | 'LEGAL_GUARDIAN';
+
+/** The legal representative sent to the API; its identification is only checked in format. */
+export interface LegalRepresentativeRequest extends IdentificationRequest {
+  firstName: string;
+  lastName: string;
+  relationship: RepresentativeRelationship;
+}
+
+/** The legal representative as the API returns it. */
+export interface LegalRepresentative extends LegalRepresentativeRequest {
+  /** "Cédula 1710034065" or "Pasaporte (Colombia) AB123456". */
+  identification: string;
+}
+
+/** The personal data of the form, without the identification (which only goes with the registration). */
+type PersonalDataRequest = Omit<RegisterPatientRequest, keyof IdentificationRequest>;
 
 /** Address of a patient as the API returns it, with the place names and the composed text (MEJ-03). */
 export interface PatientAddress {
@@ -84,6 +99,7 @@ export interface Patient
     | 'occupationOther'
     | 'educationLevel'
     | 'hasHealthInsurance'
+    | 'legalRepresentative'
   > {
   id: number;
   /** MEJ-15: the national ID (null with a passport), or the passport's country and number. */
@@ -117,8 +133,19 @@ export interface Patient
   createdAt: string;
   /** Last update of the data (HU-06), or null if it was never updated. */
   updatedAt: string | null;
-  /** MEJ-06: "Consentimiento pendiente": no valid consent to process the data, so no new care nor portal. */
+  /**
+   * MEJ-06, MEJ-16: "Consentimiento pendiente": the patient never accepted the consent to process its data, so no new
+   * care nor portal (it may be booked).
+   */
   consentPending: boolean;
+  /** MEJ-16: the day it is pending since (its registration) and the days it has been pending; null otherwise. */
+  consentPendingSince: string | null;
+  consentPendingDays: number | null;
+  /** MEJ-16: the patient revoked the consent to process its data: no new care nor appointments. */
+  consentRevoked: boolean;
+  /** MEJ-16: under 15, its legal representative gives and revokes its consents. */
+  needsRepresentative: boolean;
+  legalRepresentative: LegalRepresentative | null;
   /** MEJ-06: blocked by an accepted erasure request: nobody edits it and its contact data was cleared. */
   blocked: boolean;
   blockedAt: string | null;
@@ -143,9 +170,11 @@ export interface PatientSummary {
   lastName: string;
   age: number;
   phone: string;
-  email: string;
+  email: string | null;
   /** "Datos por completar" (MEJ-03). */
   needsCompletion: boolean;
+  /** MEJ-16: never accepted the consent to process its data: it is booked, but receives no care until it does. */
+  consentPending: boolean;
 }
 
 /** Property of the 409 problem response with the id of the patient that has the national ID. */

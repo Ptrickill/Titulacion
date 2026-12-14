@@ -7,6 +7,7 @@ import ec.rehabelite.auth.AccountSummary;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.patients.domain.Patient;
 import ec.rehabelite.patients.domain.PatientRepository;
+import ec.rehabelite.shared.domain.BusinessRuleException;
 import ec.rehabelite.shared.domain.ConflictException;
 import ec.rehabelite.shared.domain.ResourceNotFoundException;
 import java.util.Map;
@@ -28,6 +29,8 @@ public class PortalAccountService {
     static final String EMAIL_IN_USE = "Ya existe una cuenta con el correo de este paciente. Corrija el correo del "
             + "paciente antes de crear su acceso al portal.";
     static final String EXISTING_USER_ID = "existingUserId";
+    static final String NO_EMAIL = "El paciente no tiene correo: regístrelo en su ficha antes de crear su acceso al "
+            + "portal.";
 
     private static final Logger log = LoggerFactory.getLogger(PortalAccountService.class);
 
@@ -44,7 +47,7 @@ public class PortalAccountService {
      * @throws ConflictException if the patient already has an account, or another account uses the patient's email
      *         (as its email or as a pending new email)
      * @throws ec.rehabelite.shared.domain.BusinessRuleException if the patient has no valid DATA_PROCESSING consent
-     *         or is blocked (MEJ-06)
+     *         or is blocked (MEJ-06), or has no email (MEJ-16)
      * @throws ec.rehabelite.shared.domain.ExternalServiceException if the email cannot be sent; nothing is created
      */
     @Transactional
@@ -57,6 +60,10 @@ public class PortalAccountService {
         // MEJ-06: the portal needs a valid DATA_PROCESSING consent; EMAIL_COMMUNICATIONS is not needed (the
         // activation link is an account email)
         consentService.checkCareAllowed(patient);
+        // MEJ-16: a patient without email signs on paper and has no portal
+        if (patient.getEmail() == null) {
+            throw new BusinessRuleException(NO_EMAIL);
+        }
         if (!accounts.accountsUsingEmail(patient.getEmail()).isEmpty()) {
             throw new ConflictException(EMAIL_IN_USE, Map.of(PatientIdentityRules.FIELD, "email"));
         }

@@ -228,7 +228,6 @@ class PatientRegistrationFieldsIntegrationTests extends AbstractIntegrationTest 
                 "occupation", "ENGINEER_OR_ARCHITECT",
                 "educationLevel", "Superior"));
         fields.put("hasHealthInsurance", "true");
-        fields.put("dataProcessingConsentVersion", TestPatients.DATA_PROCESSING_VERSION);
         fields.putAll(overrides);
         return json(fields);
     }

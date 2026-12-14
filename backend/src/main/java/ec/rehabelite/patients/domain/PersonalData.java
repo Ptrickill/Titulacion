@@ -31,7 +31,8 @@ public record PersonalData(
         firstName = NameCase.of(firstName);
         lastName = NameCase.of(lastName);
         phone = strip(phone);
-        email = EmailAddress.normalize(email);
+        // MEJ-16: a patient may have no email (blank is none)
+        email = blankToNull(EmailAddress.normalize(email));
         occupationOther = occupation == Occupation.OTHER ? blankToNull(collapse(occupationOther)) : null;
         educationLevel = strip(educationLevel);
         ethnicSelfIdentification = blankToNull(ethnicSelfIdentification);

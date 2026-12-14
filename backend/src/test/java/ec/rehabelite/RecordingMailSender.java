@@ -31,6 +31,8 @@ public class RecordingMailSender extends JavaMailSenderImpl {
 
     /** Token of the emailed links: 43 URL-safe Base64 characters. */
     private static final Pattern LINK_TOKEN = Pattern.compile("token=([A-Za-z0-9_-]{43})");
+    /** MEJ-16: the consent code in the plain text of its email. */
+    private static final Pattern CONSENT_CODE = Pattern.compile("este código: (\\d{6})");
 
     private final List<MimeMessage> sent = new CopyOnWriteArrayList<>();
     private final Set<String> failing = ConcurrentHashMap.newKeySet();
@@ -86,6 +88,15 @@ public class RecordingMailSender extends JavaMailSenderImpl {
         Matcher matcher = LINK_TOKEN.matcher(plainText(message));
         if (!matcher.find()) {
             throw new AssertionError("The message has no account link");
+        }
+        return matcher.group(1);
+    }
+
+    /** MEJ-16: the 6-digit consent code in the plain text part of the message. */
+    public static String consentCodeOf(MimeMessage message) {
+        Matcher matcher = CONSENT_CODE.matcher(plainText(message));
+        if (!matcher.find()) {
+            throw new AssertionError("The message has no consent code");
         }
         return matcher.group(1);
     }

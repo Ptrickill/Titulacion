@@ -29,8 +29,17 @@
             />
             @if (person.blocked) {
               <app-status-badge class="blocked" label="Datos bloqueados" tone="danger" />
-            } @else if (person.needsCompletion) {
-              <app-status-badge class="pending" label="Datos por completar" tone="warning" />
+            } @else {
+              @if (person.needsCompletion) {
+                <app-status-badge class="pending" label="Datos por completar" tone="warning" />
+              }
+              @if (person.consentPendingSince) {
+                <app-status-badge
+                  class="consent-pending"
+                  [label]="pendingLabel(person.consentPendingDays)"
+                  tone="warning"
+                />
+              }
             }
           </div>
         </div>

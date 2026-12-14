@@ -59,6 +59,14 @@ class SecurityConfig {
     /** MEJ-06: the privacy notice is public, linked from the login page. */
     static final String PUBLIC_PRIVACY_NOTICE = "/api/legal/privacy-notice";
 
+    /** MEJ-16: the texts of the consents are public, shown by the page of the emailed consent link. */
+    static final String PUBLIC_CONSENT_TEXTS = "/api/legal/consents";
+
+    /** MEJ-16 (D21): the page of the emailed consent link reads it and accepts with it, without a session. */
+    private static final String[] PUBLIC_CONSENT_LINK = {
+        "/api/consent-requests/lookup", "/api/consent-requests/acceptance"
+    };
+
     /**
      * MEJ-06: the API only answers JSON and files, so its content may load nothing and be framed by nobody. Swagger UI
      * is a page with its own scripts and styles.
@@ -91,7 +99,8 @@ class SecurityConfig {
                                 contentSecurityPolicy(request.getRequestURI()))))
                 .authorizeHttpRequests(a -> {
                     a.requestMatchers(HttpMethod.POST, PUBLIC_AUTH_ENDPOINTS).permitAll()
-                            .requestMatchers(HttpMethod.GET, PUBLIC_PRIVACY_NOTICE).permitAll()
+                            .requestMatchers(HttpMethod.GET, PUBLIC_PRIVACY_NOTICE, PUBLIC_CONSENT_TEXTS).permitAll()
+                            .requestMatchers(HttpMethod.POST, PUBLIC_CONSENT_LINK).permitAll()
                             .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                             .requestMatchers(PUBLIC_DOCUMENTATION).permitAll()
                             .requestMatchers("/error").permitAll();

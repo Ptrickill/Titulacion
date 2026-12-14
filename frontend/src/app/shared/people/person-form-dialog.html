@@ -285,6 +285,8 @@
               />
               @if (isStaff() && !editing) {
                 <mat-hint>Recibirá aquí el enlace para activar su cuenta.</mat-hint>
+              } @else if (!isStaff() && !editing) {
+                <mat-hint>Opcional: recibirá aquí el código para aceptar el consentimiento.</mat-hint>
               }
               @if (personal.controls.email.hasError('required')) {
                 <mat-error>Ingrese el correo electrónico.</mat-error>
@@ -411,6 +413,131 @@
                 </mat-form-field>
               </div>
             </mat-expansion-panel>
+
+            <!-- MEJ-16 (LOPDP, art. 21): under 15, the legal representative gives the consents -->
+            @if (needsRepresentative()) {
+              <section
+                class="representative"
+                aria-labelledby="representative-title"
+                [formGroup]="representative"
+              >
+                <h3 class="block-title" id="representative-title">Representante legal</h3>
+                <p class="optional-note">
+                  El paciente tiene menos de 15 años: su madre, su padre o su tutor legal da y revoca
+                  sus consentimientos.
+                </p>
+                <div class="step-grid">
+                  <mat-form-field appearance="fill" subscriptSizing="dynamic">
+                    <mat-label>Nombres del representante</mat-label>
+                    <input
+                      matInput
+                      id="representative-first-name"
+                      formControlName="firstName"
+                      appAllowedChars="letters"
+                      maxlength="50"
+                      autocomplete="off"
+                    />
+                    @if (representative.controls.firstName.hasError('required')) {
+                      <mat-error>Ingrese los nombres del representante.</mat-error>
+                    } @else {
+                      <mat-error>{{ nameMessage(representative.controls.firstName) }}</mat-error>
+                    }
+                  </mat-form-field>
+                  <mat-form-field appearance="fill" subscriptSizing="dynamic">
+                    <mat-label>Apellidos del representante</mat-label>
+                    <input
+                      matInput
+                      id="representative-last-name"
+                      formControlName="lastName"
+                      appAllowedChars="letters"
+                      maxlength="50"
+                      autocomplete="off"
+                    />
+                    @if (representative.controls.lastName.hasError('required')) {
+                      <mat-error>Ingrese los apellidos del representante.</mat-error>
+                    } @else {
+                      <mat-error>{{ nameMessage(representative.controls.lastName) }}</mat-error>
+                    }
+                  </mat-form-field>
+                  <div class="full identification-type">
+                    <div class="question" id="representative-identification-type">
+                      Identificación del representante
+                    </div>
+                    <mat-button-toggle-group
+                      formControlName="identificationType"
+                      aria-labelledby="representative-identification-type"
+                      hideSingleSelectionIndicator
+                    >
+                      <mat-button-toggle value="NATIONAL_ID">Cédula</mat-button-toggle>
+                      <mat-button-toggle value="PASSPORT">Pasaporte</mat-button-toggle>
+                    </mat-button-toggle-group>
+                  </div>
+                  @if (representative.controls.identificationType.value === 'PASSPORT') {
+                    <mat-form-field
+                      appearance="fill"
+                      subscriptSizing="dynamic"
+                      class="country re-wrap-select"
+                    >
+                      <mat-label>País que emitió el pasaporte</mat-label>
+                      <mat-select
+                        id="representative-passport-country"
+                        formControlName="passportCountry"
+                      >
+                        @for (country of countries; track country.code) {
+                          <mat-option [value]="country.code">{{ country.name }}</mat-option>
+                        }
+                      </mat-select>
+                      <mat-error>{{ passportMessages.country }}</mat-error>
+                    </mat-form-field>
+                    <mat-form-field appearance="fill" subscriptSizing="dynamic" class="short">
+                      <mat-label>N.º de pasaporte</mat-label>
+                      <input
+                        matInput
+                        id="representative-passport-number"
+                        formControlName="passportNumber"
+                        appAllowedChars="alphanumeric"
+                        [maxlength]="passportMaxLength"
+                        autocomplete="off"
+                      />
+                      <mat-error>{{
+                        representative.controls.passportNumber.hasError('required')
+                          ? passportMessages.required
+                          : passportMessages.number
+                      }}</mat-error>
+                    </mat-form-field>
+                  } @else {
+                    <mat-form-field appearance="fill" subscriptSizing="dynamic" class="short">
+                      <mat-label>Cédula del representante</mat-label>
+                      <input
+                        matInput
+                        id="representative-national-id"
+                        formControlName="nationalId"
+                        appAllowedChars="digits"
+                        inputmode="numeric"
+                        maxlength="10"
+                        autocomplete="off"
+                      />
+                      @if (representative.controls.nationalId.hasError('required')) {
+                        <mat-error>Ingrese la cédula.</mat-error>
+                      } @else {
+                        <mat-error>{{ representativeNationalIdMessage() }}</mat-error>
+                      }
+                    </mat-form-field>
+                  }
+                  <mat-form-field appearance="fill" subscriptSizing="dynamic" class="short">
+                    <mat-label>Parentesco</mat-label>
+                    <mat-select id="representative-relationship" formControlName="relationship">
+                      @for (relationship of relationships; track relationship) {
+                        <mat-option [value]="relationship">{{
+                          relationshipLabels[relationship]
+                        }}</mat-option>
+                      }
+                    </mat-select>
+                    <mat-error>Elija el parentesco del representante.</mat-error>
+                  </mat-form-field>
+                </div>
+              </section>
+            }
           </div>
         </mat-step>
       }
@@ -467,7 +594,7 @@
             <dt>Teléfono</dt>
             <dd>{{ data.phone }}</dd>
             <dt>Correo electrónico</dt>
-            <dd>{{ data.email }}</dd>
+            <dd>{{ data.email || 'Sin correo' }}</dd>
             <dt>Dirección</dt>
             <dd class="address">{{ data.address }}</dd>
           </dl>
@@ -495,65 +622,34 @@
               <dd>{{ data.ethnicSelfIdentification }}</dd>
               <dt>Religión</dt>
               <dd>{{ data.religion }}</dd>
+              @if (data.representative; as representative) {
+                <dt>Representante legal</dt>
+                <dd>
+                  {{ representative.name }} · {{ representative.identification }} ·
+                  {{ representative.relationship }}
+                </dd>
+              }
             </dl>
           </section>
         }
-        @if (asksForConsents()) {
-          @let texts = consentTexts();
-          <section
-            class="summary consents"
-            aria-labelledby="summary-consents"
-            [formGroup]="consents"
-          >
-            <header>
-              <h3 id="summary-consents">Consentimientos</h3>
-            </header>
-            @if (texts === undefined) {
-              <p class="consent-note">Cargando los textos de los consentimientos…</p>
-            } @else if (!texts.dataProcessing) {
-              <p class="consent-error" role="alert">
-                No se pudo cargar el texto del consentimiento. Cierre el formulario e intente
-                nuevamente.
-              </p>
-            } @else {
-              <p class="consent-note">
-                Lea al paciente el texto vigente y registre solo lo que firmó en papel.
-              </p>
-              <mat-accordion class="consent-texts">
-                <mat-expansion-panel>
-                  <mat-expansion-panel-header>
-                    <mat-panel-title>{{ texts.dataProcessing.title }}</mat-panel-title>
-                  </mat-expansion-panel-header>
-                  <app-legal-text-view [text]="texts.dataProcessing" />
-                </mat-expansion-panel>
-                @if (texts.emailCommunications; as emailText) {
-                  <mat-expansion-panel>
-                    <mat-expansion-panel-header>
-                      <mat-panel-title>{{ emailText.title }}</mat-panel-title>
-                    </mat-expansion-panel-header>
-                    <app-legal-text-view [text]="emailText" />
-                  </mat-expansion-panel>
-                }
-              </mat-accordion>
-              <mat-checkbox formControlName="dataProcessing" class="consent-check">
-                El paciente firmó el consentimiento para el tratamiento de sus datos personales y de
-                salud (obligatorio, versión {{ texts.dataProcessing.version }}).
-              </mat-checkbox>
-              @if (
-                consents.controls.dataProcessing.touched && consents.controls.dataProcessing.invalid
-              ) {
-                <p class="consent-error" role="alert">
-                  Sin este consentimiento no se puede registrar al paciente.
-                </p>
+        @if (announcesConsent()) {
+          <!-- MEJ-16: only the patient (or its representative) accepts its consents -->
+          <div class="account-note" role="note">
+            <mat-icon aria-hidden="true">{{ data.email ? 'pin' : 'draw' }}</mat-icon>
+            <span>
+              @if (data.email) {
+                Al registrar se enviará a {{ data.email }} un código de un solo uso para que
+                {{ data.representative ? 'su representante acepte' : 'el paciente acepte' }} el
+                consentimiento para el tratamiento de sus datos, aquí en el mostrador o desde el
+                enlace del correo.
+              } @else {
+                El paciente no tiene correo: después de registrarlo, registre en su ficha la firma
+                física del consentimiento, con su motivo.
               }
-              @if (texts.emailCommunications; as emailText) {
-                <mat-checkbox formControlName="emailCommunications" class="consent-check">
-                  El paciente acepta comunicaciones por correo (opcional, versión
-                  {{ emailText.version }}). Los correos de su cuenta del portal se envían igual.
-                </mat-checkbox>
-              }
-            }
-          </section>
+              Hasta aceptarlo queda con "Consentimiento pendiente": puede agendar citas, pero no
+              recibe atenciones nuevas.
+            </span>
+          </div>
         }
         @if (isStaff() && !editing) {
           <div class="account-note" role="note">

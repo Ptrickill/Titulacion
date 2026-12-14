@@ -148,10 +148,10 @@ class AppointmentIntegrationTests extends AbstractIntegrationTest {
         book(patient, otherStaff, monday, "09:00", "FOLLOW_UP").andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value("El paciente ya tiene otra cita que se cruza con ese horario."));
 
+        // MEJ-16: a pending consent does not stop a booking; only a revoked one or a blocked patient do
         Long withoutConsent = TestPatients.insertWithoutConsent(jdbc, "Elena", "Sin Consentimiento");
-        book(withoutConsent, staff, monday, "10:15", "FOLLOW_UP").andExpect(status().isUnprocessableContent())
-                .andExpect(jsonPath("$.detail").value("El paciente no tiene un consentimiento vigente para el "
-                        + "tratamiento de sus datos. Regístrelo en su ficha."));
+        book(withoutConsent, otherStaff, monday, "10:15", "FOLLOW_UP").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.consentPending").value(true));
         Long blocked = TestPatients.insert(jdbc, "Pedro", "Bloqueado");
         jdbc.update("UPDATE patients SET blocked_at = now() WHERE id = ?", blocked);
         book(blocked, staff, monday, "10:15", "FOLLOW_UP").andExpect(status().isUnprocessableContent())
@@ -170,7 +170,7 @@ class AppointmentIntegrationTests extends AbstractIntegrationTest {
         perform(reception, agenda(monday.plusDays(1), null)).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("La semana debe empezar un lunes."));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM appointments WHERE staff_record_id IN (?, ?)",
-                Integer.class, staff, otherStaff)).isEqualTo(2);
+                Integer.class, staff, otherStaff)).isEqualTo(3);
     }
 
     @Test

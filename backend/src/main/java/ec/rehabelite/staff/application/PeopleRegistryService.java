@@ -73,7 +73,7 @@ public class PeopleRegistryService {
      */
     public record PersonEntry(PersonType type, Long id, String nationalId, String identification, String firstName,
             String lastName, Role role, String email, String phone, boolean needsCompletion, AccountSummary account,
-            boolean blocked, String specialistName) {
+            boolean blocked, String specialistName, LocalDate consentPendingSince, Long consentPendingDays) {
     }
 
     /** "Cédula 1710034065", as the identification of a patient (MEJ-15); null without a national ID. */
@@ -142,14 +142,14 @@ public class PeopleRegistryService {
             content.add(new PersonEntry(PersonType.STAFF, record.getId(), record.getNationalId(),
                     nationalIdLabel(record.getNationalId()), record.getFirstName(), record.getLastName(),
                     account == null ? null : account.role(), record.getEmail(), record.getPhone(),
-                    record.needsCompletion(today), account, false, null));
+                    record.needsCompletion(today), account, false, null, null, null));
         });
         patientSlice.content().forEach(patient -> content.add(new PersonEntry(PersonType.PATIENT, patient.id(),
                 patient.nationalId(), patient.identification(), patient.firstName(), patient.lastName(), Role.PATIENT,
                 patient.email(),
                 patient.phone(), patient.needsCompletion(),
                 patient.portalUserId() == null ? null : accountsById.get(patient.portalUserId()), patient.blocked(),
-                specialists.get(patient.id()))));
+                specialists.get(patient.id()), patient.consentPendingSince(), patient.consentPendingDays())));
         return new PeoplePage(content, staffTotal + patientSlice.total());
     }
 

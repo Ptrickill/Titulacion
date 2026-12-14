@@ -5,6 +5,7 @@ import ec.rehabelite.patients.ConsentType;
 import ec.rehabelite.patients.application.PatientDataExportService.ConsentExport;
 import ec.rehabelite.patients.application.PatientDataExportService.PatientDataExport;
 import ec.rehabelite.patients.application.PatientDataExportService.PersonalDataExport;
+import ec.rehabelite.patients.application.PatientDataExportService.RepresentativeExport;
 import ec.rehabelite.patients.application.PatientDataExportService.RequestExport;
 import ec.rehabelite.patients.domain.DataRequestStatus;
 import ec.rehabelite.patients.domain.DataRequestType;
@@ -37,7 +38,8 @@ final class PatientDataPdf {
             ConsentType.EMAIL_COMMUNICATIONS, "Comunicaciones por correo");
     private static final Map<ConsentChannel, String> CHANNEL = Map.of(
             ConsentChannel.PHYSICAL_SIGNATURE, "Firma física", ConsentChannel.PORTAL, "Portal del paciente",
-            ConsentChannel.ERASURE, "Solicitud de eliminación");
+            ConsentChannel.ERASURE, "Solicitud de eliminación",
+            ConsentChannel.EMAIL_CODE, "Código enviado al correo", ConsentChannel.EMAIL_LINK, "Enlace enviado al correo");
     private static final Map<DataRequestType, String> REQUEST_TYPE = Map.of(
             DataRequestType.ACCESS, "Acceso", DataRequestType.RECTIFICATION, "Rectificación",
             DataRequestType.UPDATE, "Actualización", DataRequestType.OBJECTION, "Oposición",
@@ -76,6 +78,11 @@ final class PatientDataPdf {
                 List.of("Religión", blank(p.religion())),
                 List.of("Fecha de ingreso", p.admissionDate().format(DATE)),
                 List.of("Registrado el", dateTime(p.registeredAt()))));
+        if (p.legalRepresentative() != null) {
+            RepresentativeExport r = p.legalRepresentative();
+            personal.add(List.of("Representante legal", r.firstName() + " " + r.lastName() + ", " + r.identification()
+                    + ", " + r.relationship().label()));
+        }
         if (p.blockedAt() != null) {
             personal.add(List.of("Bloqueado el", dateTime(p.blockedAt()) + " (solicitud de eliminación aceptada)"));
         }
@@ -95,8 +102,7 @@ final class PatientDataPdf {
         } else {
             List<List<String>> rows = new ArrayList<>();
             for (ConsentExport c : export.consents()) {
-                rows.add(List.of(CONSENT_TYPE.get(c.type()), c.textVersion(), CHANNEL.get(c.channel()) + ", "
-                        + dateTime(c.grantedAt()), closing(c)));
+                rows.add(List.of(CONSENT_TYPE.get(c.type()), c.textVersion(), granted(c), closing(c)));
             }
             pdf.table(List.of(new Column("Consentimiento", 2, false), new Column("Versión", 1, false),
                     new Column("Otorgado", 1.6f, false), new Column("Estado", 1.6f, false)), rows, true);
@@ -118,9 +124,22 @@ final class PatientDataPdf {
         return pdf.finish("Rehab Elite · Datos personales · N.º " + p.medicalRecordNumber());
     }
 
+    /** MEJ-16: how it was given, by the representative of a patient under 15, and the reason of a paper signature. */
+    private static String granted(ConsentExport c) {
+        StringBuilder text = new StringBuilder(CHANNEL.get(c.channel())).append(", ").append(dateTime(c.grantedAt()));
+        if (c.representativeLabel() != null) {
+            text.append(". Dado por su representante legal: ").append(c.representativeLabel());
+        }
+        if (c.exceptionReason() != null) {
+            text.append(". Motivo: ").append(c.exceptionReason());
+        }
+        return text.toString();
+    }
+
     private static String closing(ConsentExport c) {
         if (c.revokedAt() != null) {
-            return "Revocado el " + dateTime(c.revokedAt()) + " (" + CHANNEL.get(c.revocationChannel()) + ")";
+            return "Revocado el " + dateTime(c.revokedAt()) + " (" + CHANNEL.get(c.revocationChannel()) + ")"
+                    + (c.revocationReason() == null ? "" : ". Motivo: " + c.revocationReason());
         }
         if (c.replacedAt() != null) {
             return "Reemplazado por una versión nueva el " + dateTime(c.replacedAt());

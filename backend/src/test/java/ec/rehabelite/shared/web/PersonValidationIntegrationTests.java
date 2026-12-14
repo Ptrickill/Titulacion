@@ -99,7 +99,11 @@ class PersonValidationIntegrationTests extends AbstractIntegrationTest {
         LocalDate today = TestPatients.today();
         String body = register(patientBody(nationalId, Map.of("email", "  Rosa.Ortiz@Correo.EC ",
                 "firstName", "o’brien", "birthDate", today.minusDays(10).toString(), "admissionDate", today.minusDays(5).toString(),
-                "occupation", "OTHER", "occupationOther", "  Diseñadora   gráfica ")))
+                "occupation", "OTHER", "occupationOther", "  Diseñadora   gráfica ",
+                // MEJ-16: a newborn needs its legal representative
+                "legalRepresentative", """
+                        {"firstName":"Rosa","lastName":"Vega","identificationType":"NATIONAL_ID",\
+                        "nationalId":"%s","relationship":"MOTHER"}""".formatted(TestPatients.uniqueNationalId()))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.email").value("rosa.ortiz@correo.ec"))
                 .andExpect(jsonPath("$.firstName").value("O'Brien"))
@@ -228,8 +232,7 @@ class PersonValidationIntegrationTests extends AbstractIntegrationTest {
                 Map.entry("address", address("Av. Ilaló", "N12-34", "Frente al parque")),
                 Map.entry("occupation", "ENGINEER_OR_ARCHITECT"),
                 Map.entry("educationLevel", "Superior"),
-                Map.entry("hasHealthInsurance", "true"),
-                Map.entry("dataProcessingConsentVersion", TestPatients.DATA_PROCESSING_VERSION)));
+                Map.entry("hasHealthInsurance", "true")));
         fields.putAll(overrides);
         return json(fields);
     }

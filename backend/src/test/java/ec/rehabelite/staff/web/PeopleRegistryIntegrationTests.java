@@ -42,11 +42,11 @@ import org.springframework.test.web.servlet.ResultActions;
 class PeopleRegistryIntegrationTests extends AbstractIntegrationTest {
 
     /**
-     * Token validation, patient count and slice, the accounts of the page and, MEJ-13, the open treatments and the
+     * Token validation, patient count and slice, the accounts of the page, MEJ-13, the open treatments and the
      * assigned specialists of the patients of the page (the names of the specialists are one more statement when a
-     * patient of the page has one; none here).
+     * patient of the page has one; none here) and, MEJ-16, the patients of the page that ever gave the consent.
      */
-    private static final long PATIENT_LIST_STATEMENTS = 6;
+    private static final long PATIENT_LIST_STATEMENTS = 7;
     /** Token validation, staff count and slice, and the accounts of the page. */
     private static final long STAFF_LIST_STATEMENTS = 4;
 

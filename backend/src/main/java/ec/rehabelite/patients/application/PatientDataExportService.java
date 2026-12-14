@@ -13,8 +13,10 @@ import ec.rehabelite.patients.domain.DataRequestType;
 import ec.rehabelite.patients.domain.DataSubjectRequestRepository;
 import ec.rehabelite.patients.domain.IdentificationType;
 import ec.rehabelite.patients.domain.Patient;
+import ec.rehabelite.patients.domain.LegalRepresentative;
 import ec.rehabelite.patients.domain.PatientConsentRepository;
 import ec.rehabelite.patients.domain.PatientRepository;
+import ec.rehabelite.patients.domain.RepresentativeRelationship;
 import ec.rehabelite.shared.domain.ResourceNotFoundException;
 import java.time.Clock;
 import java.time.Instant;
@@ -67,15 +69,26 @@ public class PatientDataExportService {
             String passportCountry, String passportNumber, String identification, String medicalRecordNumber,
             String firstName, String lastName, LocalDate birthDate, String sex, String phone, String email, String address,
             String occupation, String educationLevel, Boolean hasHealthInsurance, String ethnicSelfIdentification,
-            String religion, LocalDate admissionDate, Instant registeredAt, Instant blockedAt) {
+            String religion, LocalDate admissionDate, Instant registeredAt, Instant blockedAt,
+            RepresentativeExport legalRepresentative) {
+    }
+
+    /** MEJ-16: the legal representative of a patient under 15, kept after an erasure; null when there is none. */
+    public record RepresentativeExport(String firstName, String lastName, String identification,
+            RepresentativeRelationship relationship) {
     }
 
     /** The portal account: its status and last access, never its credentials. Null when the patient has none. */
     public record PortalAccountExport(String status, Instant lastLoginAt) {
     }
 
+    /**
+     * A consent of the history. MEJ-16: why a patient without email signed on paper or had its revocation recorded at
+     * the desk, and who its legal representative was when it gave it, or null.
+     */
     public record ConsentExport(ConsentType type, String textVersion, ConsentChannel channel, Instant grantedAt,
-            Instant replacedAt, Instant revokedAt, ConsentChannel revocationChannel) {
+            Instant replacedAt, Instant revokedAt, ConsentChannel revocationChannel, String exceptionReason,
+            String revocationReason, String representativeLabel) {
     }
 
     public record RequestExport(DataRequestType type, LocalDate receivedOn, DataRequestStatus status, String response,
@@ -99,13 +112,14 @@ public class PatientDataExportService {
                 patient.getSex().name(), patient.getPhone(), patient.getEmail(), address.isEmpty() ? null : address,
                 patient.occupationText(), patient.getEducationLevel(), patient.getHasHealthInsurance(),
                 patient.getEthnicSelfIdentification(), patient.getReligion(), patient.getAdmissionDate(),
-                patient.getCreatedAt(), patient.getBlockedAt());
+                patient.getCreatedAt(), patient.getBlockedAt(), representative(patient.getRepresentative()));
         PortalAccountExport account = accounts.summary(patient.getPortalUserId())
                 .map(summary -> new PortalAccountExport(summary.status().name(), summary.lastLoginAt()))
                 .orElse(null);
         List<ConsentExport> consents = consentRepository.findByPatientIdOrderByGrantedAtDescIdDesc(patientId).stream()
                 .map(c -> new ConsentExport(c.getType(), c.getTextVersion(), c.getChannel(), c.getGrantedAt(),
-                        c.getReplacedAt(), c.getRevokedAt(), c.getRevocationChannel()))
+                        c.getReplacedAt(), c.getRevokedAt(), c.getRevocationChannel(), c.getExceptionReason(),
+                        c.getRevocationReason(), c.getRepresentativeLabel()))
                 .toList();
         List<RequestExport> requests = requestRepository.findByPatientIdOrderByReceivedOnDescIdDesc(patientId).stream()
                 .map(r -> new RequestExport(r.getType(), r.getReceivedOn(), r.getStatus(), r.getResponse(),
@@ -117,6 +131,11 @@ public class PatientDataExportService {
         return new PatientDataExport(clock.instant(),
                 currentUserProvider.currentUser().map(CurrentUser::fullName).orElse(null), personal, account, consents,
                 requests);
+    }
+
+    private static RepresentativeExport representative(LegalRepresentative representative) {
+        return representative == null ? null : new RepresentativeExport(representative.firstName(),
+                representative.lastName(), representative.identification().label(), representative.relationship());
     }
 
     /**

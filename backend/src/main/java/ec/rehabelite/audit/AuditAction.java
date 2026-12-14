@@ -33,5 +33,10 @@ public enum AuditAction {
      * MEJ-06: an accepted erasure request cleared the contact data of a patient (Patient) or of its portal account
      * (User). Added by V10.
      */
-    ANONYMIZATION
+    ANONYMIZATION,
+    /**
+     * MEJ-16: a one-time consent code and link were emailed to a patient (entity ConsentRequest). Neither the code nor
+     * the link is recorded. Added by V24.
+     */
+    CONSENT_CODE_SENT
 }

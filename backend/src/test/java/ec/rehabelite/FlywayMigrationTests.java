@@ -52,10 +52,10 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void appliesV1ToV23() {
+    void appliesV1ToV24() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
                 .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17", "18", "19", "20", "21", "22", "23");
+                        "17", "18", "19", "20", "21", "22", "23", "24");
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -1231,6 +1231,82 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
             assertThat(other.queryForObject("""
                     SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'ck_patients_identification_type'
                     """, String.class)).contains("NATIONAL_ID", "PASSPORT");
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
+        }
+    }
+
+    /**
+     * MEJ-16: V24 on a database at V23 with consents. The consents already recorded are kept as they were (D28); a
+     * consent of the new channels names its request, only a paper signature has a reason, a patient has at most one
+     * open request and its legal representative has every part with exactly one identification.
+     */
+    @Test
+    void v24KeepsTheRecordedConsentsAndAddsTheRequestsAndTheRepresentative() {
+        String database = "mej16_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE DATABASE " + database);
+        try {
+            String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+            DriverManagerDataSource dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                    POSTGRES.getPassword());
+            JdbcTemplate other = new JdbcTemplate(dataSource);
+            configure(dataSource).target("23").load().migrate();
+            Long patient = other.queryForObject("""
+                    INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex)
+                    VALUES ('1710034065', '1710034065', 'Rosa', 'Ortiz', DATE '1968-04-12', 'FEMALE')
+                    RETURNING id""", Long.class);
+            other.update("""
+                    INSERT INTO patient_consents (patient_id, consent_type, text_version, channel, revoked_at,
+                                                  revocation_channel)
+                    VALUES (?, 'EMAIL_COMMUNICATIONS', '0.1-borrador', 'PORTAL', now(), 'PHYSICAL_SIGNATURE')""",
+                    patient);
+            other.update("""
+                    INSERT INTO patient_consents (patient_id, consent_type, text_version, channel)
+                    VALUES (?, 'DATA_PROCESSING', '0.1-borrador', 'PHYSICAL_SIGNATURE')""", patient);
+
+            configure(dataSource).load().migrate();
+
+            assertThat(other.queryForList("""
+                    SELECT channel || ':' || given_by_representative || ':' || coalesce(exception_reason, '-')
+                    FROM patient_consents ORDER BY id""", String.class))
+                    .containsExactly("PORTAL:false:-", "PHYSICAL_SIGNATURE:false:-");
+
+            String request = """
+                    INSERT INTO consent_requests (patient_id, code_hash, code_salt, link_token_hash, code_expires_at,
+                                                  link_expires_at)
+                    VALUES (?, repeat('a', 64), repeat('b', 32), ?, now() + interval '10 minutes',
+                            now() + interval '2 days') RETURNING id""";
+            Long requestId = other.queryForObject(request, Long.class, patient, "c".repeat(64));
+            assertThatThrownBy(() -> other.queryForObject(request, Long.class, patient, "d".repeat(64)))
+                    .rootCause().hasMessageContaining("uq_consent_requests_open");
+            other.update("UPDATE consent_requests SET closed_at = now() WHERE id = ?", requestId);
+            other.queryForObject(request, Long.class, patient, "d".repeat(64));
+
+            String consent = """
+                    INSERT INTO patient_consents (patient_id, consent_type, text_version, channel, consent_request_id,
+                                                  exception_reason)
+                    VALUES (?, 'EMAIL_COMMUNICATIONS', '0.2', ?, ?, ?)""";
+            assertThatThrownBy(() -> other.update(consent, patient, "EMAIL_CODE", null, null))
+                    .rootCause().hasMessageContaining("ck_patient_consents_request");
+            assertThatThrownBy(() -> other.update(consent, patient, "EMAIL_LINK", requestId, "Sin correo"))
+                    .rootCause().hasMessageContaining("ck_patient_consents_exception_reason");
+            assertThatThrownBy(() -> other.update(consent, patient, "SMS", requestId, null))
+                    .rootCause().hasMessageContaining("ck_patient_consents_channel");
+
+            assertThatThrownBy(() -> other.update("""
+                    UPDATE patients SET representative_first_name = 'María', representative_last_name = 'Ortiz',
+                    representative_relationship = 'MOTHER' WHERE id = ?""", patient))
+                    .rootCause().hasMessageContaining("ck_patients_representative");
+            other.update("""
+                    UPDATE patients SET representative_first_name = 'María', representative_last_name = 'Ortiz',
+                    representative_identification_type = 'NATIONAL_ID', representative_national_id = '0926687856',
+                    representative_relationship = 'MOTHER' WHERE id = ?""", patient);
+            assertThatThrownBy(() -> other.update(
+                    "UPDATE patients SET representative_relationship = 'AUNT' WHERE id = ?", patient))
+                    .rootCause().hasMessageContaining("ck_patients_representative_relationship");
+            assertThat(other.queryForObject("""
+                    SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'ck_audit_logs_action'""",
+                    String.class)).contains("CONSENT_CODE_SENT");
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
         }

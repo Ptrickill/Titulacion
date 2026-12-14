@@ -63,6 +63,13 @@
         </div>
       }
 
+      @if (consentRevoked()) {
+        <div class="info" role="status">
+          <mat-icon aria-hidden="true">block</mat-icon>
+          <span>Revocó el consentimiento. Su acceso al portal se desactivó.</span>
+        </div>
+      }
+
       @if (errorMessage(); as message) {
         <div class="error" role="alert">
           <mat-icon aria-hidden="true">error</mat-icon>

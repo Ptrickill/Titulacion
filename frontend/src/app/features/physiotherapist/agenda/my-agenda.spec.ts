@@ -92,6 +92,14 @@ describe('MyAgenda (MEJ-07)', () => {
     expect(element.textContent).toContain('Seguimiento');
   });
 
+  it('marks the appointment of a patient whose consent is pending (MEJ-16)', async () => {
+    await open(
+      fakePhysioAgenda({ appointments: [fakePhysioAppointment(1, { consentPending: true })] }),
+    );
+
+    expect(element.querySelector('.today')?.textContent).toContain('Consentimiento pendiente');
+  });
+
   it('records the attendance of a started appointment', async () => {
     await open(
       fakePhysioAgenda({ appointments: [fakePhysioAppointment(1, { canRecordAttendance: true })] }),

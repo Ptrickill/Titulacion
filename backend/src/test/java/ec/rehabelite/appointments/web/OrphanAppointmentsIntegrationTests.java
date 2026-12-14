@@ -146,7 +146,10 @@ class OrphanAppointmentsIntegrationTests extends AbstractIntegrationTest {
 
     @Test
     void revokingTheDataProcessingConsentCancelsThePatientsAppointmentsWithAnyPhysiotherapist() throws Exception {
+        // MEJ-16: the patient revokes it in its portal
         Long patient = TestPatients.insert(jdbc, "Marta", "Revocada");
+        User account = createUser(Role.PATIENT, "Marta Revocada");
+        jdbc.update("UPDATE patients SET portal_user_id = ? WHERE id = ?", account.getId(), patient);
         Long first = book(patient, staff, monday, "08:00");
         Long second = book(patient, otherStaff, monday, "10:15");
         Long started = insertAppointment(patient, staff, pastMonday, "10:00", "SCHEDULED");
@@ -155,21 +158,50 @@ class OrphanAppointmentsIntegrationTests extends AbstractIntegrationTest {
         perform(reception, preview("patientId", patient)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.count").value(2));
 
-        perform(reception, post("/api/patients/{id}/consents/DATA_PROCESSING/revocation", patient))
-                .andExpect(status().isOk());
+        perform(account, post("/api/portal/consents/DATA_PROCESSING/revocation")).andExpect(status().isOk());
 
         assertCancelled(first, "CONSENT_REVOKED");
         assertCancelled(second, "CONSENT_REVOKED");
         assertThat(statusOf(started)).isEqualTo("SCHEDULED");
         assertThat(statusOf(ofAnother)).isEqualTo("SCHEDULED");
-        assertThat(statusChangesBy(reception, first, second)).isEqualTo(2);
+        assertThat(statusChangesBy(account, first, second)).isEqualTo(2);
+        // A revoked consent blocks new bookings (adjustment B)
+        perform(reception, bookRequest(patient, staff, monday, "11:15"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("El paciente revocó el consentimiento para el tratamiento de "
+                        + "sus datos: no se le pueden agendar citas."));
         // Revoking EMAIL_COMMUNICATIONS cancels nothing
         Long other = TestPatients.insert(jdbc, "Correo", "Revocado");
         TestPatients.grantConsent(jdbc, other, "EMAIL_COMMUNICATIONS");
+        TestPatients.clearEmail(jdbc, other);
         Long kept = book(other, otherStaff, monday, "08:00");
-        perform(reception, post("/api/patients/{id}/consents/EMAIL_COMMUNICATIONS/revocation", other))
-                .andExpect(status().isOk());
+        perform(reception, revocation(other, "EMAIL_COMMUNICATIONS")).andExpect(status().isOk());
         assertThat(statusOf(kept)).isEqualTo("SCHEDULED");
+    }
+
+    @Test
+    void aPatientWithAPendingConsentIsBookedButABlockedOneIsNot() throws Exception {
+        // Adjustment B: a pending consent blocks care, not the agenda
+        Long pending = TestPatients.insertWithoutConsent(jdbc, "Pendiente", "Agendable");
+        Long appointment = book(pending, staff, monday, "08:00");
+        perform(reception, put("/api/appointments/{id}", appointment).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"staffId\":%d,\"date\":\"%s\",\"start\":\"09:30\",\"type\":\"FOLLOW_UP\"}"
+                        .formatted(staff, monday)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.consentPending").value(true));
+        perform(reception, agenda(monday))
+                .andExpect(jsonPath("$.appointments[?(@.id == %d)].consentPending".formatted(appointment))
+                        .value(true));
+        perform(physio, get("/api/physio/appointments").param("weekStart", monday.toString()))
+                .andExpect(jsonPath("$.appointments[?(@.id == %d)].consentPending".formatted(appointment))
+                        .value(true));
+
+        Long blocked = TestPatients.insert(jdbc, "Bloqueada", "Sin Agenda");
+        jdbc.update("UPDATE patients SET blocked_at = now() WHERE id = ?", blocked);
+        perform(reception, bookRequest(blocked, staff, monday, "10:15"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("Los datos del paciente están bloqueados por una solicitud de "
+                        + "eliminación."));
     }
 
     @Test
@@ -264,12 +296,14 @@ class OrphanAppointmentsIntegrationTests extends AbstractIntegrationTest {
     void aBookingAtTheSameTimeAsTheRevocationNeverLeavesAnOrphanAppointment() throws Exception {
         for (int round = 0; round < 4; round++) {
             Long patient = TestPatients.insert(jdbc, "Carrera", "Revocación " + round);
+            // MEJ-16: the reception records the revocation of a patient without email
+            TestPatients.clearEmail(jdbc, patient);
             String start = List.of("08:00", "08:45", "09:30", "10:15").get(round);
 
             List<Integer> statuses = runTogether(List.of(
                     () -> perform(reception, bookRequest(patient, staff, monday.plusDays(2), start))
                             .andReturn().getResponse().getStatus(),
-                    () -> perform(reception, post("/api/patients/{id}/consents/DATA_PROCESSING/revocation", patient))
+                    () -> perform(reception, revocation(patient, "DATA_PROCESSING"))
                             .andReturn().getResponse().getStatus()));
 
             assertThat(statuses.get(0)).isIn(201, 422);
@@ -310,6 +344,13 @@ class OrphanAppointmentsIntegrationTests extends AbstractIntegrationTest {
         return post("/api/appointments").contentType(MediaType.APPLICATION_JSON).content("""
                 {"patientId":%d,"staffId":%d,"date":"%s","start":"%s","type":"FOLLOW_UP"}"""
                 .formatted(patientId, staffId, date, start));
+    }
+
+    /** MEJ-16: the revocation the reception records for a patient without email, with its reason. */
+    private static MockHttpServletRequestBuilder revocation(Long patientId, String type) {
+        return post("/api/patients/{id}/consents/{type}/revocation", patientId, type)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"El paciente lo pidió por escrito en recepción.\"}");
     }
 
     private static MockHttpServletRequestBuilder preview(String parameter, Long id) {

@@ -33,6 +33,7 @@ import { openPersonFormDialog } from '../../../shared/people/person-form-dialog'
 import { formatAge, todayIsoDate } from '../../../shared/people/patient-age';
 import { Patient, PatientApi } from '../../../shared/people/patient-api';
 import { SEX_LABELS } from '../../../shared/people/patient-options';
+import { consentPendingLabel, RELATIONSHIP_LABELS } from '../../../shared/legal/privacy-labels';
 import { DataRequestsPanel } from './data-requests-panel';
 import { PatientConsentsPanel } from './patient-consents-panel';
 import { ExportFormat, PatientPrivacyApi } from './patient-privacy-api';
@@ -82,6 +83,8 @@ export class PatientDetail {
 
   protected readonly sexLabels = SEX_LABELS;
   protected readonly formatAge = formatAge;
+  protected readonly pendingLabel = consentPendingLabel;
+  protected readonly relationshipLabels = RELATIONSHIP_LABELS;
   /** The portal account is being created or its link resent. */
   protected readonly accountBusy = signal(false);
   /** The export of the personal data is being downloaded. */
@@ -137,6 +140,15 @@ export class PatientDetail {
   /** "Crear acceso al portal": after confirming, the account takes the record's email and names. */
   protected createPortalAccount(patient: Patient): void {
     if (this.accountBusy()) {
+      return;
+    }
+    if (!patient.email) {
+      // D32: the account's links go to the patient's email
+      this.snackBar.open(
+        'El paciente no tiene correo: regístrelo en su ficha antes de crear su acceso al portal.',
+        'Cerrar',
+        { duration: 6000 },
+      );
       return;
     }
     openConfirmDialog(this.dialog, {

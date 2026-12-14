@@ -214,6 +214,9 @@
                         }
                       </div>
                       <span class="patient">{{ item.appointment.patientName }}</span>
+                      @if (item.appointment.consentPending) {
+                        <app-status-badge label="Consentimiento pendiente" tone="warning" />
+                      }
                       @if (showsAll() && item.appointment.physiotherapistName) {
                         <span class="physio">{{ item.appointment.physiotherapistName }}</span>
                       }

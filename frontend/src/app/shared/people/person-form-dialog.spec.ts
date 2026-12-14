@@ -8,7 +8,6 @@ import { FAKE_LOCATIONS, fakePatient, legacyAddress } from './patient-testing';
 import { PersonMatch } from './people-api';
 import { fakeAccount, fakeMatch, fakeStaff, legacyStaff } from './people-testing';
 import { PersonFormDialog } from './person-form-dialog';
-import { FAKE_VERSION, flushConsentTexts } from '../legal/legal-testing';
 
 describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
   let fixture: ComponentFixture<PersonFormDialog>;
@@ -48,18 +47,6 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
     element = fixture.nativeElement as HTMLElement;
     await fixture.whenStable();
     backend.expectOne('/api/catalogs/locations').flush(FAKE_LOCATIONS);
-    // MEJ-06: the consent texts of the review step
-    flushConsentTexts(backend);
-    await fixture.whenStable();
-  }
-
-  /** MEJ-06: checks the consent to process the data (and the email communications when asked). */
-  async function signConsents(email = false): Promise<void> {
-    const checks = element.querySelectorAll<HTMLInputElement>('.consent-check input');
-    checks[0].click();
-    if (email) {
-      checks[1].click();
-    }
     await fixture.whenStable();
   }
 
@@ -305,7 +292,6 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
       expect(selectedStep()).toBe(3);
       expect(stepContent().textContent).toContain('Diseñadora gráfica');
 
-      await signConsents();
       button('button.submit').click();
       await fixture.whenStable();
       const request = backend.expectOne('/api/patients');
@@ -397,7 +383,6 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
       expect(review).toMatch(/Seguro de salud\s*No/);
       expect(stepContent().querySelectorAll('button.edit')).toHaveLength(3);
 
-      await signConsents();
       button('button.submit').click();
       await fixture.whenStable();
       const request = backend.expectOne('/api/patients');
@@ -414,8 +399,7 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
           occupation: 'ENGINEER_OR_ARCHITECT',
           occupationOther: null,
           hasHealthInsurance: false,
-          dataProcessingConsentVersion: FAKE_VERSION,
-          emailCommunicationsConsentVersion: null,
+          legalRepresentative: null,
         }),
       );
       const created = fakePatient(7);
@@ -430,7 +414,6 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
       fillAdmission();
       await next();
 
-      await signConsents();
       button('button.submit').click();
       await fixture.whenStable();
       backend.expectOne('/api/patients').flush(
@@ -451,7 +434,7 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
       expect(element.querySelector('.duplicate a')).toBeNull();
     });
 
-    it('shows the consent texts in force and does not register without the consent to process the data (MEJ-06)', async () => {
+    it('announces the consent code instead of asking for signatures (MEJ-16)', async () => {
       await passIdentification();
       await fillPersonal();
       await next();
@@ -459,28 +442,88 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
       await next();
 
       const review = stepContent().textContent ?? '';
-      expect(review).toContain('Consentimientos');
-      expect(review).toContain('Consentimiento para el tratamiento de datos personales y de salud');
-      expect(review).toContain(`versión ${FAKE_VERSION}`);
+      expect(review).toContain(
+        'Al registrar se enviará a juan.perez@correo.ec un código de un solo uso para que el paciente acepte',
+      );
+      expect(review).toContain('Consentimiento pendiente');
+      expect(element.querySelector('.consent-check')).toBeNull();
 
       button('button.submit').click();
       await fixture.whenStable();
-      backend.expectNone('/api/patients');
-      expect(stepContent().textContent).toContain(
-        'Sin este consentimiento no se puede registrar al paciente.',
+      const request = backend.expectOne('/api/patients');
+      expect(request.request.body).not.toHaveProperty('dataProcessingConsentVersion');
+      expect(request.request.body).not.toHaveProperty('emailCommunicationsConsentVersion');
+      request.flush(fakePatient(8));
+    });
+
+    it('registers a patient without email, who signs its consent on paper (MEJ-16, D22)', async () => {
+      await passIdentification();
+      await fillPersonal();
+      component()['personal'].controls.email.setValue('');
+      await fixture.whenStable();
+      await next();
+      expect(selectedStep()).toBe(2);
+      fillAdmission();
+      await next();
+
+      const review = stepContent().textContent ?? '';
+      expect(review).toContain('Sin correo');
+      expect(review).toContain('El paciente no tiene correo: después de registrarlo, registre en su ficha');
+
+      button('button.submit').click();
+      await fixture.whenStable();
+      const request = backend.expectOne('/api/patients');
+      expect(request.request.body).toEqual(expect.objectContaining({ email: null }));
+      request.flush(fakePatient(9));
+    });
+
+    it('asks for the legal representative of a patient under 15 and sends it (MEJ-16, LOPDP art. 21)', async () => {
+      await passIdentification();
+      await fillPersonal();
+      expect(element.querySelector('#representative-title')).toBeNull();
+      component()['personal'].controls.birthDate.setValue('2018-06-01');
+      await fixture.whenStable();
+      await next();
+      expect(selectedStep()).toBe(2);
+      fillAdmission();
+      await fixture.whenStable();
+      expect(element.querySelector('#representative-title')?.textContent).toContain(
+        'Representante legal',
       );
 
-      await signConsents(true);
+      await next();
+      expect(selectedStep()).toBe(2);
+
+      component()['representative'].patchValue({
+        firstName: ' rosa ',
+        lastName: 'VEGA',
+        nationalId: '1710034065',
+        relationship: 'MOTHER',
+      });
+      await fixture.whenStable();
+      await next();
+      expect(selectedStep()).toBe(3);
+      const review = stepContent().textContent ?? '';
+      expect(review).toMatch(/Representante legal\s*Rosa Vega · Cédula 1710034065 · Madre/);
+      expect(review).toContain('para que su representante acepte');
+
       button('button.submit').click();
       await fixture.whenStable();
       const request = backend.expectOne('/api/patients');
       expect(request.request.body).toEqual(
         expect.objectContaining({
-          dataProcessingConsentVersion: FAKE_VERSION,
-          emailCommunicationsConsentVersion: FAKE_VERSION,
+          legalRepresentative: {
+            firstName: 'Rosa',
+            lastName: 'Vega',
+            identificationType: 'NATIONAL_ID',
+            nationalId: '1710034065',
+            passportCountry: null,
+            passportNumber: null,
+            relationship: 'MOTHER',
+          },
         }),
       );
-      request.flush(fakePatient(8));
+      request.flush(fakePatient(10));
     });
   });
 
@@ -541,7 +584,6 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
       expect(review).toMatch(/Pasaporte\s*Colombia AB123456/);
       expect(review).toContain('EXT y un número correlativo, al registrar');
 
-      await signConsents();
       button('button.submit').click();
       await fixture.whenStable();
       const request = backend.expectOne('/api/patients');
@@ -591,7 +633,6 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
       fillAdmission();
       await next();
 
-      await signConsents();
       button('button.submit').click();
       await fixture.whenStable();
       backend.expectOne('/api/patients').flush(

@@ -34,3 +34,15 @@
     border-color: var(--re-danger-border);
   }
 }
+
+// MEJ-16: a pending-consent notice and a missing representative can show together
+.banner + .banner {
+  margin-top: var(--re-space-2);
+}
+
+// MEJ-16: why the representative gives the consents
+.note {
+  margin: 0;
+  color: var(--re-text-muted);
+  font-size: 0.9rem;
+}

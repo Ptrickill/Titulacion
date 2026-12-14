@@ -1,0 +1,28 @@
+@use '../auth-card';
+
+// MEJ-16: the consent texts are long, so this card is wider than the account links' and its texts align left
+.auth-card.consent {
+  max-width: 640px;
+}
+
+.texts {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+  text-align: left;
+}
+
+.choice {
+  display: block;
+  margin-top: 4px;
+}
+
+.optional {
+  margin: 0;
+  color: var(--re-gray-600);
+  font-size: 13px;
+}
+
+.loading {
+  margin: 16px auto;
+}

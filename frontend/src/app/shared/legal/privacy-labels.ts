@@ -1,4 +1,5 @@
 import { BadgeTone } from '../ui/status-badge';
+import type { RepresentativeRelationship } from '../people/patient-api';
 import { ConsentChannel, ConsentStatus, ConsentType } from './legal-api';
 
 /** Spanish labels of the consents and the requests of the data subject (MEJ-06). */
@@ -25,7 +26,29 @@ export const CONSENT_CHANNEL_LABELS: Record<ConsentChannel, string> = {
   PHYSICAL_SIGNATURE: 'firma física',
   PORTAL: 'portal del paciente',
   ERASURE: 'solicitud de eliminación',
+  EMAIL_CODE: 'código enviado al correo',
+  EMAIL_LINK: 'enlace enviado al correo',
 };
+
+/** MEJ-16: who gives the consents of a patient under 15. */
+export const RELATIONSHIP_LABELS: Record<RepresentativeRelationship, string> = {
+  MOTHER: 'Madre',
+  FATHER: 'Padre',
+  LEGAL_GUARDIAN: 'Tutor legal',
+};
+
+export const RELATIONSHIPS: readonly RepresentativeRelationship[] = ['MOTHER', 'FATHER', 'LEGAL_GUARDIAN'];
+
+/** MEJ-16: "Consentimiento pendiente · 3 días" (or "· desde hoy"). */
+export function consentPendingLabel(days: number | null | undefined): string {
+  if (days === null || days === undefined) {
+    return 'Consentimiento pendiente';
+  }
+  if (days === 0) {
+    return 'Consentimiento pendiente · desde hoy';
+  }
+  return `Consentimiento pendiente · ${days} ${days === 1 ? 'día' : 'días'}`;
+}
 
 export type DataRequestType =
   'ACCESS' | 'RECTIFICATION' | 'UPDATE' | 'OBJECTION' | 'ERASURE' | 'PORTABILITY';

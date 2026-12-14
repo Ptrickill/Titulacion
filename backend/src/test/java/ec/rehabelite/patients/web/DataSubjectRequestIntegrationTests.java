@@ -185,11 +185,16 @@ class DataSubjectRequestIntegrationTests extends AbstractIntegrationTest {
         perform(physio, get("/api/patients/{id}/clinical-record", erasure.patientId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.clinicalRecord.habits").value("No fuma"));
-        perform(reception, post("/api/patients/{id}/consents", erasure.patientId())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"type\":\"DATA_PROCESSING\",\"version\":\"%s\"}"
-                                .formatted(TestPatients.DATA_PROCESSING_VERSION)))
+        // MEJ-16: neither a code nor a paper signature for a blocked patient
+        perform(reception, post("/api/patients/{id}/consents/code", erasure.patientId()))
                 .andExpect(status().isUnprocessableContent());
+        perform(reception, post("/api/patients/{id}/consents/physical-signature", erasure.patientId())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":\"%s\",\"reason\":\"Paciente sin correo electrónico.\"}"
+                                .formatted(TestPatients.DATA_PROCESSING_VERSION)))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail")
+                        .value("Los datos del paciente están bloqueados por una solicitud de eliminación."));
         accept(requestId, erasure.nationalId(), "Otra vez").andExpect(status().isUnprocessableContent());
     }
 

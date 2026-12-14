@@ -13,6 +13,7 @@ import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
 import ec.rehabelite.auth.domain.UserRepository;
+import jakarta.mail.internet.MimeMessage;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -77,17 +78,34 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
         String email = "zoraida.privacidad-" + UUID.randomUUID() + "@correo.ec";
         String newEmail = "zoraida.nueva-" + UUID.randomUUID() + "@correo.ec";
 
-        // Registration with consents, edition and portal access
+        // Registration, its consent code (MEJ-16: a wrong one, then the right one), edition and portal access
         String patient = perform(reception, post("/api/patients").contentType(MediaType.APPLICATION_JSON)
-                .content(patientBody(nationalId, email, PHONE, true)))
+                .content(patientBody(nationalId, email, PHONE)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         Long patientId = ((Number) JsonPath.read(patient, "$.id")).longValue();
+        MimeMessage consentMail = mailSender.messagesTo(email).getFirst();
+        String consentCode = RecordingMailSender.consentCodeOf(consentMail);
+        String consentToken = RecordingMailSender.tokenOf(consentMail);
+        mockMvc.perform(post("/api/consent-requests/lookup").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"%s\"}".formatted(consentToken))).andExpect(status().isOk());
+        perform(reception, post("/api/patients/{id}/consents/code-acceptance", patientId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"%s\",\"dataProcessingVersion\":\"%s\"}".formatted(
+                        "000000".equals(consentCode) ? "111111" : "000000", TestPatients.DATA_PROCESSING_VERSION)))
+                .andExpect(status().isUnprocessableContent());
+        perform(reception, post("/api/patients/{id}/consents/code-acceptance", patientId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"%s\",\"dataProcessingVersion\":\"%s\",\"emailCommunicationsVersion\":\"%s\"}"
+                        .formatted(consentCode, TestPatients.DATA_PROCESSING_VERSION,
+                                TestPatients.EMAIL_COMMUNICATIONS_VERSION)))
+                .andExpect(status().isOk());
         perform(reception, put("/api/patients/{id}", patientId).contentType(MediaType.APPLICATION_JSON)
-                .content(patientBody(null, email, NEW_PHONE, false))).andExpect(status().isOk());
+                .content(patientBody(null, email, NEW_PHONE))).andExpect(status().isOk());
         String account = perform(reception, post("/api/patients/{id}/portal-account", patientId))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         Long userId = ((Number) JsonPath.read(account, "$.userId")).longValue();
-        String activation = RecordingMailSender.tokenOf(mailSender.messagesTo(email).getFirst());
+        // The consent code went first: the activation link is the latest message
+        String activation = RecordingMailSender.tokenOf(mailSender.messagesTo(email).getLast());
         mockMvc.perform(post("/api/auth/activate").contentType(MediaType.APPLICATION_JSON).content("""
                 {"token":"%s","password":"Clave.Privada2026","passwordConfirmation":"Clave.Privada2026"}"""
                 .formatted(activation))).andExpect(status().isNoContent());
@@ -101,7 +119,7 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
                 .content("{\"email\":\"%s\"}".formatted(email))).andExpect(status().isAccepted());
         // Change of email of the activated account: confirmation link and notice to the previous address
         perform(reception, put("/api/patients/{id}", patientId).contentType(MediaType.APPLICATION_JSON)
-                .content(patientBody(null, newEmail, NEW_PHONE, false))).andExpect(status().isOk());
+                .content(patientBody(null, newEmail, NEW_PHONE))).andExpect(status().isOk());
 
         // Clinical record, session, correction and status change
         perform(physio, post("/api/patients/{id}/clinical-record", patientId).contentType(MediaType.APPLICATION_JSON)
@@ -204,8 +222,9 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
         perform(physio, get("/api/treatments/{id}/assessment", treatmentId)).andExpect(status().isOk());
 
         // Consents, requests, export and erasure
-        perform(reception, post("/api/patients/{id}/consents/EMAIL_COMMUNICATIONS/revocation", patientId))
-                .andExpect(status().isOk());
+        // MEJ-16: the patient revokes in its portal
+        perform(userRepository.findById(userId).orElseThrow(),
+                post("/api/portal/consents/EMAIL_COMMUNICATIONS/revocation")).andExpect(status().isOk());
         perform(reception, get("/api/patients/{id}/data-export.json", patientId)).andExpect(status().isOk());
         String request = perform(reception, post("/api/patients/{id}/data-requests", patientId)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -222,16 +241,16 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
         String renewedPassport = TestUnique.letters(6).toUpperCase(Locale.ROOT) + "94";
         String foreignEmail = "zoraida.pasaporte-" + UUID.randomUUID() + "@correo.ec";
         String foreign = perform(reception, post("/api/patients").contentType(MediaType.APPLICATION_JSON)
-                .content(passportBody(passport, foreignEmail, true)))
+                .content(passportBody(passport, foreignEmail)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         Long foreignId = ((Number) JsonPath.read(foreign, "$.id")).longValue();
         perform(reception, post("/api/patients").contentType(MediaType.APPLICATION_JSON)
-                .content(passportBody(passport, foreignEmail, true))).andExpect(status().isConflict());
+                .content(passportBody(passport, foreignEmail))).andExpect(status().isConflict());
         perform(reception, get("/api/patients").param("q", passport)).andExpect(status().isOk());
         perform(reception, get("/api/people/matches").param("passportCountry", "COL").param("passportNumber", passport))
                 .andExpect(status().isOk());
         perform(reception, put("/api/patients/{id}", foreignId).contentType(MediaType.APPLICATION_JSON)
-                .content(passportBody(renewedPassport, foreignEmail, false))).andExpect(status().isOk());
+                .content(passportBody(renewedPassport, foreignEmail))).andExpect(status().isOk());
         perform(reception, get("/api/patients/{id}/data-export.pdf", foreignId)).andExpect(status().isOk());
 
         assertThat(userRepository.findById(userId).orElseThrow().isActive()).isFalse();
@@ -242,7 +261,8 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
         assertThat(logs).as("the flows did log something").contains("patientId=" + patientId);
         for (String value : List.of(FIRST_NAME, LAST_NAME, "Zoraida", "Quintanilla", nationalId, email, newEmail,
                 "zoraida.", PHONE, NEW_PHONE, HABITS, OBSERVATION, ASSESSMENT_TEXT, "Dolor lumbar al levantar peso",
-                "Clave.Privada2026", TestExamFiles.SECRET, passport, renewedPassport, foreignEmail)) {
+                "Clave.Privada2026", TestExamFiles.SECRET, passport, renewedPassport, foreignEmail, consentToken,
+                "código: " + consentCode, "code=" + consentCode)) {
             assertThat(logs).as("logs must not contain %s", value).doesNotContain(value);
         }
     }
@@ -265,24 +285,22 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
                 "Usuario de logs", role, null, Instant.now()));
     }
 
-    /** POST (with the national ID and the consents) or PUT body of the patient. */
-    private static String passportBody(String passport, String email, boolean registration) {
+    /** POST or PUT body of a patient with a passport. */
+    private static String passportBody(String passport, String email) {
         return "{\"identificationType\":\"PASSPORT\",\"passportCountry\":\"COL\",\"passportNumber\":\"" + passport
-                + "\"," + patientBody(null, email, PHONE, registration).substring(1);
+                + "\"," + patientBody(null, email, PHONE).substring(1);
     }
 
-    private static String patientBody(String nationalId, String email, String phone, boolean registration) {
+    /** POST (with the national ID) or PUT (without it) body of the patient. */
+    private static String patientBody(String nationalId, String email, String phone) {
         String identification = nationalId == null ? "" : "\"nationalId\":\"" + nationalId + "\",";
-        String consents = registration ? ",\"dataProcessingConsentVersion\":\"" + TestPatients.DATA_PROCESSING_VERSION
-                + "\",\"emailCommunicationsConsentVersion\":\"" + TestPatients.EMAIL_COMMUNICATIONS_VERSION + "\""
-                : "";
         return """
                 {%s"admissionDate":"%s","firstName":"%s","lastName":"%s","birthDate":"1985-04-12",
                  "sex":"FEMALE","phone":"%s","email":"%s",
                  "address":{"provinceCode":"17","cantonCode":"1701","parishCode":"170156","mainStreet":"Av. Ilaló",
                             "crossStreet":"Río Pita","reference":"Frente al parque"},
-                 "occupation":"ACCOUNTANT_OR_ADMINISTRATOR","educationLevel":"Superior","hasHealthInsurance":true%s}"""
-                .formatted(identification, TestPatients.today(), FIRST_NAME, LAST_NAME, phone, email, consents);
+                 "occupation":"ACCOUNTANT_OR_ADMINISTRATOR","educationLevel":"Superior","hasHealthInsurance":true}"""
+                .formatted(identification, TestPatients.today(), FIRST_NAME, LAST_NAME, phone, email);
     }
 
 }

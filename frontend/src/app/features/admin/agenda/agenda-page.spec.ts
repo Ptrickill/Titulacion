@@ -89,6 +89,12 @@ describe('AgendaPage (MEJ-07)', () => {
     expect(element.textContent).toContain('Cada cita dura 45 minutos.');
   });
 
+  it('marks the appointment of a patient whose consent is pending (MEJ-16)', async () => {
+    await open(fakeAgenda({ appointments: [fakeAppointment(1, { consentPending: true })] }));
+
+    expect(clean(days()[0].querySelector('.items > li'))).toContain('Consentimiento pendiente');
+  });
+
   it('filters by physiotherapist and moves between weeks', async () => {
     await open();
 

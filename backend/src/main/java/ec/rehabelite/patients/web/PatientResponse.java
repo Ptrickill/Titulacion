@@ -52,10 +52,23 @@ record PatientResponse(
                 example = "false") boolean needsCompletion,
         @Schema(description = "Cuenta de acceso al portal (MEJ-02); null si aún no tiene")
         PortalAccountResponse portalAccount,
-        @Schema(description = "Consentimiento pendiente (MEJ-06): sin consentimiento vigente para el tratamiento de "
-                + "sus datos; no recibe historias clínicas, tratamientos, sesiones ni acceso al portal nuevos",
-                example = "false")
+        @Schema(description = "Consentimiento pendiente (MEJ-06, MEJ-16): nunca aceptó el tratamiento de sus datos; no "
+                + "recibe historias clínicas, tratamientos, sesiones ni acceso al portal nuevos, pero puede agendar "
+                + "citas", example = "false")
         boolean consentPending,
+        @Schema(description = "El día desde el que está pendiente (su registro); null si no está pendiente (MEJ-16)",
+                example = "2026-12-10")
+        LocalDate consentPendingSince,
+        @Schema(description = "Días que lleva pendiente; null si no está pendiente (MEJ-16)", example = "3")
+        Long consentPendingDays,
+        @Schema(description = "Revocó el consentimiento para el tratamiento de sus datos (MEJ-16): no recibe atención "
+                + "ni citas nuevas", example = "false")
+        boolean consentRevoked,
+        @Schema(description = "Representante legal (MEJ-16); null si no tiene")
+        LegalRepresentativeResponse legalRepresentative,
+        @Schema(description = "Menor de 15 años (MEJ-16): su representante legal da y revoca sus consentimientos",
+                example = "false")
+        boolean needsRepresentative,
         @Schema(description = "Bloqueado por una solicitud de eliminación aceptada (MEJ-06): nadie lo edita y sus "
                 + "datos de contacto se borraron", example = "false")
         boolean blocked,

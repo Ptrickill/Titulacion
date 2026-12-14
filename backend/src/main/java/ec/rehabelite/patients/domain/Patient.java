@@ -19,6 +19,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Period;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -88,7 +89,10 @@ public class Patient {
     @Column(length = 20)
     private String phone;
 
-    /** Null only after an accepted erasure request (MEJ-06). */
+    /**
+     * Null after an accepted erasure request (MEJ-06) and, since MEJ-16, for a patient registered without email: the
+     * consent is then the exception signed on paper, and the patient has no portal.
+     */
     @Column(length = 254)
     private String email;
 
@@ -153,6 +157,13 @@ public class Patient {
 
     @Column(name = "blocked_by")
     private Long blockedBy;
+
+    /**
+     * MEJ-16: the legal representative, required for a patient under 15, who gives and revokes its consents (LOPDP art.
+     * 21 and 24); null when the patient has none. Kept when an erasure request is accepted.
+     */
+    @Embedded
+    private LegalRepresentative representative;
 
     /**
      * New patient identified by its national ID; the medical record number is the national ID, assigned here and
@@ -282,9 +293,33 @@ public class Patient {
      */
     public boolean needsCompletion(LocalDate today) {
         return !PostalAddress.followsRules(address) || !PhoneNumber.isValid(phone)
-                || !PersonName.isValid(firstName) || !PersonName.isValid(lastName) || !EmailAddress.isValid(email)
+                || !PersonName.isValid(firstName) || !PersonName.isValid(lastName)
+                || email != null && !EmailAddress.isValid(email)
                 || !PersonAge.isWithin(birthDate, today, PersonAge.PATIENT_MIN_AGE)
-                || occupationCode == null || !occupationCode.acceptsOther(occupationOther);
+                || occupationCode == null || !occupationCode.acceptsOther(occupationOther)
+                || needsRepresentative(today) && representative == null;
+    }
+
+    /** MEJ-16: under 15 on the given day, its legal representative gives and revokes its consents (LOPDP art. 21). */
+    public boolean needsRepresentative(LocalDate today) {
+        return ageOn(today) < LegalRepresentative.CONSENT_AGE;
+    }
+
+    /**
+     * Replaces the legal representative (MEJ-16), or removes it with null. Nothing is touched when it is the same.
+     *
+     * @return whether it changed (and updatedBy/updatedAt were set)
+     */
+    public boolean replaceRepresentative(LegalRepresentative representative, Long updatedBy, Instant now) {
+        if (Objects.equals(representative, this.representative)) {
+            return false;
+        }
+        this.representative = representative;
+        if (id != null) {
+            this.updatedBy = updatedBy;
+            this.updatedAt = now;
+        }
+        return true;
     }
 
     /**

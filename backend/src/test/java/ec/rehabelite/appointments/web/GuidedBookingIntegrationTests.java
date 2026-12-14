@@ -19,6 +19,7 @@ import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
 import ec.rehabelite.auth.domain.UserRepository;
+import ec.rehabelite.patients.PatientConsents;
 import ec.rehabelite.shared.domain.ClinicCalendar;
 import java.time.Clock;
 import java.time.DayOfWeek;
@@ -165,10 +166,14 @@ class GuidedBookingIntegrationTests extends AbstractIntegrationTest {
         series("[1]", "08:00", 31, monday).andExpect(status().isBadRequest());
         series("[1]", "08:00", 2, today.minusDays(1)).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("La serie no puede empezar en una fecha que ya pasó."));
-        Long withoutConsent = TestPatients.insertWithoutConsent(jdbc, "Sin", "Consentimiento");
+        // MEJ-16: a revoked consent stops the series (a pending one does not)
+        Long revoked = TestPatients.insert(jdbc, "Con", "Revocado");
+        jdbc.update("UPDATE patient_consents SET revoked_at = now(), revocation_channel = 'PORTAL' "
+                + "WHERE patient_id = ?", revoked);
         perform(reception, post("/api/appointments/series").contentType(MediaType.APPLICATION_JSON).content("""
                 {"patientId":%d,"staffId":%d,"days":[1],"start":"08:00","count":1,"from":"%s"}"""
-                .formatted(withoutConsent, staff, monday))).andExpect(status().isUnprocessableContent());
+                .formatted(revoked, staff, monday))).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value(PatientConsents.CONSENT_REVOKED));
         perform(physio, post("/api/appointments/series").contentType(MediaType.APPLICATION_JSON).content("""
                 {"patientId":%d,"staffId":%d,"days":[1],"start":"08:00","count":1}"""
                 .formatted(patient, staff))).andExpect(status().isForbidden());

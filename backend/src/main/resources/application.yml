@@ -157,3 +157,13 @@ app:
     jpeg-quality: 0.85
     storage-budget: 800MB
     storage-alert-percent: 80
+  # MEJ-16: consents given by the patient. The emailed code lasts 10 minutes and admits 5 wrong attempts; the link lasts
+  # 48 hours; at most 3 requests per patient and hour. The public link pages stop answering an address after 10 unknown
+  # links in 15 minutes
+  consents:
+    code-ttl: 10m
+    link-ttl: 48h
+    max-attempts: 5
+    max-sends-per-hour: 3
+    max-invalid-links: 10
+    invalid-link-window: 15m
