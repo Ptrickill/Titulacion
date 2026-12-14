@@ -19,6 +19,7 @@ const ROSA: PatientSummary = {
   phone: '0991234567',
   email: 'rosa@rehabelite.test',
   needsCompletion: false,
+  consentPending: false,
 };
 
 const PHYSIOTHERAPISTS: AgendaPhysiotherapist[] = [

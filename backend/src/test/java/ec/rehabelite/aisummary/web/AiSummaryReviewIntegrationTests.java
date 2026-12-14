@@ -252,7 +252,7 @@ class AiSummaryReviewIntegrationTests extends AbstractIntegrationTest {
         perform(author, approve(summaryId, EDITED_PAIN))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value("El paciente no tiene un consentimiento vigente para el "
-                        + "tratamiento de sus datos. Regístrelo en su ficha."));
+                        + "tratamiento de sus datos. Debe aceptarlo con el código o el enlace que recibe en su correo."));
         perform(author, discard(summaryId, "OUTDATED")).andExpect(status().isNoContent());
     }
 

@@ -211,6 +211,8 @@ class PassportPatientIntegrationTests extends AbstractIntegrationTest {
     void theExportsAndTheClinicalScreensShowThePassport() throws Exception {
         Long id = idOf(register(passportBody("COL", passport, Map.of())).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString());
+        // MEJ-16: as if the patient had accepted the code, so it can receive care
+        TestPatients.grantConsent(jdbc, id, "DATA_PROCESSING");
         String label = "Pasaporte (Colombia) " + passport;
 
         perform(reception, get("/api/patients/{id}/data-export.json", id))
@@ -301,8 +303,7 @@ class PassportPatientIntegrationTests extends AbstractIntegrationTest {
                 Map.entry("address", ADDRESS),
                 Map.entry("occupation", "ENGINEER_OR_ARCHITECT"),
                 Map.entry("educationLevel", "Superior"),
-                Map.entry("hasHealthInsurance", "false"),
-                Map.entry("dataProcessingConsentVersion", TestPatients.DATA_PROCESSING_VERSION)));
+                Map.entry("hasHealthInsurance", "false")));
         fields.putAll(overrides);
         // Objects and booleans go as they are; everything else as a JSON string
         return fields.entrySet().stream()

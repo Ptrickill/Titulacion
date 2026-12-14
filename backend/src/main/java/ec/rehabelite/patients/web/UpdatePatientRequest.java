@@ -2,6 +2,7 @@ package ec.rehabelite.patients.web;
 
 import ec.rehabelite.catalogs.AddressRequest;
 import ec.rehabelite.patients.domain.IdentificationType;
+import ec.rehabelite.patients.domain.LegalRepresentative;
 import ec.rehabelite.patients.domain.Occupation;
 import ec.rehabelite.patients.domain.PersonalData;
 import ec.rehabelite.shared.domain.Sex;
@@ -62,8 +63,9 @@ record UpdatePatientRequest(
                 example = "0987654321")
         @NotBlank @ValidPhone String phone,
 
-        @Schema(description = "Correo electrónico", example = "juan.perez@correo.ec")
-        @NotBlank @ValidEmail String email,
+        @Schema(description = "Correo electrónico (opcional desde MEJ-16; no se quita si el paciente tiene portal)",
+                example = "juan.perez@correo.ec")
+        @ValidEmail String email,
 
         @Schema(description = "Dirección estructurada (MEJ-03)")
         @NotNull @Valid AddressRequest address,
@@ -84,11 +86,19 @@ record UpdatePatientRequest(
         @Size(max = 50) String ethnicSelfIdentification,
 
         @Schema(description = "Religión (opcional)", example = "Católica")
-        @Size(max = 50) String religion) implements IdentificationRequest {
+        @Size(max = 50) String religion,
+
+        @Schema(description = "Representante legal (MEJ-16), obligatorio si el paciente tiene menos de 15 años; null "
+                + "lo quita")
+        @Valid LegalRepresentativeRequest legalRepresentative) implements IdentificationRequest {
 
     @Override
     public IdentificationType requestedIdentificationType() {
         return identificationType;
+    }
+
+    LegalRepresentative toRepresentative() {
+        return LegalRepresentativeRequest.toRepresentative(legalRepresentative);
     }
 
     PersonalData toPersonalData() {

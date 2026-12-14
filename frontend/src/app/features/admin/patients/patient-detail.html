@@ -72,8 +72,30 @@
       <div class="banner warning" role="status">
         <mat-icon aria-hidden="true">assignment_late</mat-icon>
         <span>
-          Consentimiento pendiente: registre la firma del consentimiento para el tratamiento de
-          datos antes de crear su acceso al portal o de que reciba atenciones nuevas.
+          {{ pendingLabel(patient.consentPendingDays) }}:
+          @if (patient.email) {
+            el paciente acepta el consentimiento para el tratamiento de sus datos con el código o el
+            enlace que recibe en su correo.
+          } @else {
+            el paciente no tiene correo; registre la firma física del consentimiento con su motivo.
+          }
+          Puede agendar citas, pero no recibe atenciones nuevas ni acceso al portal hasta aceptarlo.
+        </span>
+      </div>
+    } @else if (patient.consentRevoked) {
+      <div class="banner danger" role="status">
+        <mat-icon aria-hidden="true">block</mat-icon>
+        <span>
+          El paciente revocó el consentimiento para el tratamiento de sus datos: no recibe atenciones
+          ni citas nuevas. Lo ya registrado se conserva.
+        </span>
+      </div>
+    }
+    @if (!patient.blocked && patient.needsRepresentative && !patient.legalRepresentative) {
+      <div class="banner warning" role="status">
+        <mat-icon aria-hidden="true">family_restroom</mat-icon>
+        <span>
+          El paciente tiene menos de 15 años: registre a su representante legal con "Editar datos".
         </span>
       </div>
     }
@@ -205,17 +227,44 @@
         </div>
       </app-form-section>
 
-      <app-form-section [step]="3" title="Consentimientos">
+      @if (patient.legalRepresentative; as representative) {
+        <app-form-section [step]="3" title="Representante legal" [columns]="3">
+          <div class="item">
+            <span class="label">Nombres y apellidos</span>
+            <span class="value">{{ representative.firstName }} {{ representative.lastName }}</span>
+          </div>
+          <div class="item">
+            <span class="label">Identificación</span>
+            <span class="value mono">{{ representative.identification }}</span>
+          </div>
+          <div class="item">
+            <span class="label">Parentesco</span>
+            <span class="value">{{ relationshipLabels[representative.relationship] }}</span>
+          </div>
+          @if (patient.needsRepresentative) {
+            <p class="note wide">
+              El paciente tiene menos de 15 años: su representante da y revoca sus consentimientos
+              (LOPDP, art. 21).
+            </p>
+          }
+        </app-form-section>
+      }
+
+      <app-form-section [step]="patient.legalRepresentative ? 4 : 3" title="Consentimientos">
         <app-patient-consents-panel
           class="full"
           [patientId]="patient.id"
           [patientName]="patient.firstName + ' ' + patient.lastName"
           [blocked]="patient.blocked"
+          [hasEmail]="!!patient.email"
           (changed)="refresh(patient)"
         />
       </app-form-section>
 
-      <app-form-section [step]="4" title="Solicitudes del titular">
+      <app-form-section
+        [step]="patient.legalRepresentative ? 5 : 4"
+        title="Solicitudes del titular"
+      >
         <app-data-requests-panel class="full" [patientId]="patient.id" />
       </app-form-section>
     </section>

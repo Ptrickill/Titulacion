@@ -13,7 +13,6 @@ import {
 } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
-import { MatCheckboxModule } from '@angular/material/checkbox';
 import {
   MAT_DIALOG_DATA,
   MatDialog,
@@ -31,8 +30,7 @@ import { STEPPER_GLOBAL_OPTIONS } from '@angular/cdk/stepper';
 import { RouterLink } from '@angular/router';
 import { catchError, map, Observable, of, startWith, switchMap, timer } from 'rxjs';
 import { problemDetailMessage } from '../../core/http/problem-detail';
-import { CONSENT_TEXT_KEYS, LegalApi, LegalText } from '../legal/legal-api';
-import { LegalTextView } from '../legal/legal-text-view';
+import { RELATIONSHIP_LABELS, RELATIONSHIPS } from '../legal/privacy-labels';
 import { AddressFields, addressValueOf, createAddressForm } from '../forms/address-fields';
 import { DateField } from '../forms/date-field';
 import { formatIsoDate } from '../forms/ec-date-adapter';
@@ -79,9 +77,11 @@ import {
   EXISTING_PATIENT_ID,
   IdentificationRequest,
   IdentificationType,
+  LegalRepresentativeRequest,
   Patient,
   PatientAddress,
   PatientApi,
+  RepresentativeRelationship,
   Sex,
   UpdatePatientRequest,
 } from './patient-api';
@@ -140,11 +140,11 @@ interface ExistingRecord {
 
 type StepKey = 'kind' | 'identification' | 'personal' | 'admission' | 'review';
 
-/** MEJ-06: the consent texts in force; null when one could not be loaded. */
-interface ConsentTexts {
-  dataProcessing: LegalText | null;
-  emailCommunications: LegalText | null;
-}
+/**
+ * MEJ-16 (LOPDP, art. 21): from 15 years old a patient gives its own consent; younger, its legal representative
+ * gives it, so the registration asks for the representative.
+ */
+export const CONSENT_AGE = 15;
 
 /**
  * "Registrar paciente" of the reception and "Registrar personal" of the operations director (HU-05, MEJ-03, MEJ-02,
@@ -159,9 +159,11 @@ interface ConsentTexts {
  * 2. Datos personales y contacto: names, birth date with the age, sex, phone, email and the structured address.
  *    The email is checked too: a staff member's email must be unique; a patient may share one with other patients
  *    (only a warning), never with the staff.
- * 3. Datos de admisión (patients only): admission date, occupation, education, insurance and the optional data.
+ * 3. Datos de admisión (patients only): admission date, occupation, education, insurance, the optional data and,
+ *    under 15, the legal representative (MEJ-16; its identification is only checked in format).
  * 4. Revisión: every value with "Editar" per section, and "Registrar". A staff member is registered with its account,
- *    and its owner receives the activation link (MEJ-01).
+ *    and its owner receives the activation link (MEJ-01). MEJ-16: the reception marks no consent; a patient with
+ *    email receives the code to accept it, and one without email signs it on paper from its record.
  *
  * Editing uses the same steps without step 0, not linear. A national ID never changes once registered; a staff
  * record still to be completed receives it here, and a patient with a passport may renew it or register its national
@@ -183,8 +185,6 @@ interface ConsentTexts {
     MatButtonToggleModule,
     MatIconModule,
     MatProgressSpinnerModule,
-    MatCheckboxModule,
-    LegalTextView,
     AddressFields,
     DateField,
     PhoneField,
@@ -312,7 +312,7 @@ export class PersonFormDialog {
     sex: [null as Sex | null, Validators.required],
     phone: ['', [Validators.required, phoneValidator]],
     email: this.fb.control('', {
-      validators: [Validators.required, emailValidator],
+      validators: [this.emailRequirement(), emailValidator],
       asyncValidators: [this.emailAvailable()],
     }),
     address: createAddressForm(addressOf(this.patient?.address ?? this.staff?.address)),
@@ -343,7 +343,23 @@ export class PersonFormDialog {
     hasHealthInsurance: this.fb.control<boolean | null>(null, Validators.required),
     ethnicSelfIdentification: [''],
     religion: ['', Validators.maxLength(50)],
+    /** MEJ-16: enabled only for a patient under 15. */
+    representative: this.fb.group({
+      firstName: ['', [Validators.required, personNameValidator]],
+      lastName: ['', [Validators.required, personNameValidator]],
+      identificationType: this.fb.control<IdentificationType>('NATIONAL_ID'),
+      nationalId: ['', [Validators.required, nationalIdValidator]],
+      passportCountry: this.fb.control<string | null>(null, [
+        Validators.required,
+        passportCountryValidator,
+      ]),
+      passportNumber: ['', [Validators.required, passportNumberValidator]],
+      relationship: this.fb.control<RepresentativeRelationship | null>(null, Validators.required),
+    }),
   });
+  protected readonly representative = this.admission.controls.representative;
+  protected readonly relationships = RELATIONSHIPS;
+  protected readonly relationshipLabels = RELATIONSHIP_LABELS;
 
   /** Root of every step, so the birth date can compare itself with the admission date. */
   protected readonly form = this.fb.group({
@@ -352,29 +368,6 @@ export class PersonFormDialog {
     personal: this.personal,
     admission: this.admission,
   });
-
-  /**
-   * MEJ-06: the consents the patient signed at the reception, only when registering a patient. Processing the data is
-   * required (registering already processes it); the email communications are optional.
-   */
-  protected readonly consents = this.fb.group({
-    dataProcessing: [false, Validators.requiredTrue],
-    emailCommunications: [false],
-  });
-  /** The consent texts in force, shown in the review step (null until they load, or after an error). */
-  protected readonly consentTexts = toSignal<ConsentTexts | undefined, undefined>(
-    inject(LegalApi)
-      .consentTexts()
-      .pipe(
-        map((texts): ConsentTexts => ({
-          dataProcessing: texts.find((t) => t.key === CONSENT_TEXT_KEYS.DATA_PROCESSING) ?? null,
-          emailCommunications:
-            texts.find((t) => t.key === CONSENT_TEXT_KEYS.EMAIL_COMMUNICATIONS) ?? null,
-        })),
-        catchError(() => of<ConsentTexts>({ dataProcessing: null, emailCommunications: null })),
-      ),
-    { initialValue: undefined },
-  );
 
   protected readonly submitting = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
@@ -449,6 +442,12 @@ export class PersonFormDialog {
     return formatAge(ageOn(this.personal.controls.birthDate.value, this.today));
   });
 
+  /** MEJ-16: a patient under 15 needs its legal representative. */
+  protected readonly needsRepresentative = computed(() => {
+    this.value();
+    return this.underConsentAge();
+  });
+
   /** What the account of the person will do with a new email, or null when nothing changes. */
   protected readonly emailChangeNotice = computed(() => {
     this.value();
@@ -499,6 +498,7 @@ export class PersonFormDialog {
         admission.hasHealthInsurance === null ? '' : admission.hasHealthInsurance ? 'Sí' : 'No',
       ethnicSelfIdentification: admission.ethnicSelfIdentification || 'No indicada',
       religion: admission.religion.trim() || 'No indicada',
+      representative: this.representativeSummary(),
     };
   });
 
@@ -506,15 +506,19 @@ export class PersonFormDialog {
     this.admission.controls.admissionDate.valueChanges.subscribe(() =>
       this.personal.controls.birthDate.updateValueAndValidity({ emitEvent: false }),
     );
-    // Another type of person: the email rules change (a patient may share one), so check it again, and so does the
-    // minimum age (18 for the staff)
+    // Another type of person: the email rules change (a patient may share one or have none), so check it again, and
+    // so does the minimum age (18 for the staff)
     this.kind.controls.type.valueChanges.subscribe(() => {
-      if (this.personal.controls.email.value) {
-        this.personal.controls.email.updateValueAndValidity();
-      }
+      this.personal.controls.email.updateValueAndValidity();
       this.personal.controls.birthDate.updateValueAndValidity({ emitEvent: false });
       this.applyIdentificationType();
+      this.applyRepresentative();
     });
+    // MEJ-16: the representative is asked only under 15
+    this.personal.controls.birthDate.valueChanges.subscribe(() => this.applyRepresentative());
+    this.representative.controls.identificationType.valueChanges.subscribe(() =>
+      this.applyRepresentative(),
+    );
     // MEJ-15: the fields of the other identification are disabled, so they neither validate nor block the step
     this.identification.controls.identificationType.valueChanges.subscribe(() =>
       this.applyIdentificationType(),
@@ -568,8 +572,106 @@ export class PersonFormDialog {
         ethnicSelfIdentification: patient.ethnicSelfIdentification ?? '',
         religion: patient.religion ?? '',
       });
+      const representative = patient.legalRepresentative;
+      if (representative) {
+        this.representative.patchValue(
+          {
+            firstName: representative.firstName,
+            lastName: representative.lastName,
+            identificationType: representative.identificationType ?? 'NATIONAL_ID',
+            nationalId: representative.nationalId ?? '',
+            passportCountry: representative.passportCountry,
+            passportNumber: representative.passportNumber ?? '',
+            relationship: representative.relationship,
+          },
+          { emitEvent: false },
+        );
+      }
     }
     this.applyIdentificationType();
+    this.applyRepresentative();
+  }
+
+  private underConsentAge(): boolean {
+    if (this.kind.controls.type.value !== 'PATIENT') {
+      return false;
+    }
+    const age = ageOn(this.personal.controls.birthDate.value, this.today);
+    return age !== null && age < CONSENT_AGE;
+  }
+
+  /**
+   * MEJ-16: the representative is enabled only for a patient under 15, with only the fields of its identification
+   * type; disabled, it neither validates nor blocks the step.
+   */
+  private applyRepresentative(): void {
+    const group = this.representative;
+    if (!this.underConsentAge()) {
+      if (group.enabled) {
+        group.disable({ emitEvent: false });
+        this.admission.updateValueAndValidity({ emitEvent: false });
+      }
+      return;
+    }
+    const controls = group.controls;
+    [controls.firstName, controls.lastName, controls.identificationType, controls.relationship].forEach(
+      (control) => control.enable({ emitEvent: false }),
+    );
+    const passport = controls.identificationType.value === 'PASSPORT';
+    [controls.passportCountry, controls.passportNumber].forEach((control) =>
+      passport ? control.enable({ emitEvent: false }) : control.disable({ emitEvent: false }),
+    );
+    if (passport) {
+      controls.nationalId.disable({ emitEvent: false });
+    } else {
+      controls.nationalId.enable({ emitEvent: false });
+    }
+    group.updateValueAndValidity({ emitEvent: false });
+    this.admission.updateValueAndValidity({ emitEvent: false });
+  }
+
+  /** The representative as the API expects it, or null when the patient does not need one. */
+  private representativeRequest(): LegalRepresentativeRequest | null {
+    if (!this.underConsentAge()) {
+      return null;
+    }
+    const value = this.representative.getRawValue();
+    const passport = value.identificationType === 'PASSPORT';
+    return {
+      firstName: nameCase(value.firstName),
+      lastName: nameCase(value.lastName),
+      identificationType: value.identificationType,
+      nationalId: passport ? null : value.nationalId.trim(),
+      passportCountry: passport ? value.passportCountry : null,
+      passportNumber: passport ? normalizePassportNumber(value.passportNumber) : null,
+      relationship: value.relationship as RepresentativeRelationship,
+    };
+  }
+
+  private representativeSummary(): { name: string; identification: string; relationship: string } | null {
+    const request = this.representativeRequest();
+    if (!request) {
+      return null;
+    }
+    return {
+      name: `${request.firstName} ${request.lastName}`.trim(),
+      identification:
+        request.identificationType === 'PASSPORT'
+          ? `Pasaporte (${countryName(request.passportCountry)}) ${request.passportNumber ?? ''}`
+          : `Cédula ${request.nationalId ?? ''}`,
+      relationship: this.relationshipLabels[request.relationship] ?? '',
+    };
+  }
+
+  /**
+   * MEJ-16: the email is required for the staff (its account) and for a patient with portal access (D32); any other
+   * patient may have none, and then signs its consent on paper.
+   */
+  private emailRequirement(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null =>
+      this.kind.controls.type.value === 'STAFF' || this.patient?.portalAccount
+        ? Validators.required(control)
+        : null;
   }
 
   /**
@@ -628,6 +730,13 @@ export class PersonFormDialog {
   /** Message for the national ID rule the value breaks, if any. */
   protected nationalIdMessage(): string | null {
     const rule = this.identification.controls.nationalId.getError('nationalId') as
+      NationalIdError | undefined;
+    return rule ? NATIONAL_ID_MESSAGES[rule] : null;
+  }
+
+  /** MEJ-16: message of the national ID rule the representative's value breaks, if any. */
+  protected representativeNationalIdMessage(): string | null {
+    const rule = this.representative.controls.nationalId.getError('nationalId') as
       NationalIdError | undefined;
     return rule ? NATIONAL_ID_MESSAGES[rule] : null;
   }
@@ -691,18 +800,6 @@ export class PersonFormDialog {
       this.goTo(firstInvalid);
       return;
     }
-    if (this.asksForConsents()) {
-      if (!this.consentTexts()?.dataProcessing) {
-        this.errorMessage.set(
-          'No se pudo cargar el texto del consentimiento. Cierre el formulario e intente nuevamente.',
-        );
-        return;
-      }
-      if (this.consents.invalid) {
-        this.consents.markAllAsTouched();
-        return;
-      }
-    }
     this.submitting.set(true);
     this.errorMessage.set(null);
 
@@ -728,8 +825,9 @@ export class PersonFormDialog {
       birthDate: personal.birthDate,
       sex: personal.sex as Sex,
       phone: personal.phone.trim(),
-      email: normalizeEmail(personal.email),
+      email: normalizeEmail(personal.email) || null,
       address: addressValueOf(this.personal.controls.address),
+      legalRepresentative: this.representativeRequest(),
       occupation: admission.occupation as Occupation,
       occupationOther: admission.occupation === 'OTHER' ? collapse(admission.occupationOther) : null,
       educationLevel: admission.educationLevel,
@@ -739,11 +837,7 @@ export class PersonFormDialog {
     };
     return this.patient
       ? this.patientApi.update(this.patient.id, { ...this.identificationRequest(), ...data })
-      : this.patientApi.register({
-          ...this.identificationRequest(),
-          ...data,
-          ...this.consentVersions(),
-        });
+      : this.patientApi.register({ ...this.identificationRequest(), ...data });
   }
 
   /** MEJ-15: the chosen identification, with the fields of the other type null, as the API expects it. */
@@ -764,25 +858,9 @@ export class PersonFormDialog {
         };
   }
 
-  /** MEJ-06: only the registration of a patient records its consents. */
-  protected asksForConsents(): boolean {
+  /** MEJ-16: the registration of a patient announces how it will accept its consent. */
+  protected announcesConsent(): boolean {
     return !this.editing && !this.isStaff();
-  }
-
-  /** The versions of the texts the patient signed, as the API expects them. */
-  private consentVersions(): {
-    dataProcessingConsentVersion: string;
-    emailCommunicationsConsentVersion: string | null;
-  } {
-    const texts = this.consentTexts();
-    const { emailCommunications } = this.consents.getRawValue();
-    return {
-      dataProcessingConsentVersion: texts?.dataProcessing?.version ?? '',
-      emailCommunicationsConsentVersion:
-        emailCommunications && texts?.emailCommunications
-          ? texts.emailCommunications.version
-          : null,
-    };
   }
 
   private saveStaff(): Observable<Staff> {

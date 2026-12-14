@@ -10,6 +10,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth-service';
 import { IDLE_LOGOUT_REASON } from '../../../core/auth/idle-session';
+import { CONSENT_REVOKED_LOGOUT_REASON } from '../../../core/auth/logout-reason';
 import { ROLE_HOME } from '../../../core/auth/role';
 import { normalizeEmail } from '../../../shared/validation/email';
 
@@ -45,10 +46,11 @@ export class Login implements OnInit {
   protected readonly submitting = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly hidePassword = signal(true);
+  private readonly logoutReason = inject(ActivatedRoute).snapshot.queryParamMap.get('reason');
   /** MEJ-06: the session was closed after a while without activity. */
-  protected readonly idleLogout = signal(
-    inject(ActivatedRoute).snapshot.queryParamMap.get('reason') === IDLE_LOGOUT_REASON,
-  );
+  protected readonly idleLogout = signal(this.logoutReason === IDLE_LOGOUT_REASON);
+  /** MEJ-16: the patient revoked its consent from the portal, and its account was deactivated. */
+  protected readonly consentRevoked = signal(this.logoutReason === CONSENT_REVOKED_LOGOUT_REASON);
 
   ngOnInit(): void {
     if (this.auth.hasValidSession()) {
@@ -64,6 +66,7 @@ export class Login implements OnInit {
     this.submitting.set(true);
     this.errorMessage.set(null);
     this.idleLogout.set(false);
+    this.consentRevoked.set(false);
 
     const { email, password, remember } = this.form.getRawValue();
     this.auth.login({ email: normalizeEmail(email), password }, remember).subscribe({

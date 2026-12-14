@@ -24,7 +24,8 @@ import java.time.LocalDate;
 
 /**
  * Admission and personal data only: no clinical data, and no medical record number (the server assigns it). MEJ-15:
- * the national ID or, for a patient without one, a passport.
+ * the national ID or, for a patient without one, a passport. MEJ-16: no consent (the patient gives it), an optional
+ * email and the legal representative of a patient under 15.
  */
 @Schema(description = "Datos de admisión y datos personales del nuevo paciente")
 @ValidIdentification
@@ -66,8 +67,10 @@ record RegisterPatientRequest(
                 example = "0987654321")
         @NotBlank @ValidPhone String phone,
 
-        @Schema(description = "Correo electrónico", example = "juan.perez@correo.ec")
-        @NotBlank @ValidEmail String email,
+        @Schema(description = "Correo electrónico (opcional desde MEJ-16): recibe el código del consentimiento. Sin "
+                + "correo, el consentimiento es la firma física de excepción y el paciente no tiene portal",
+                example = "juan.perez@correo.ec")
+        @ValidEmail String email,
 
         @Schema(description = "Dirección estructurada (MEJ-03)")
         @NotNull @Valid AddressRequest address,
@@ -90,16 +93,8 @@ record RegisterPatientRequest(
         @Schema(description = "Religión (opcional)", example = "Católica")
         @Size(max = 50) String religion,
 
-        @Schema(description = "Versión vigente del texto del consentimiento para el tratamiento de datos personales y "
-                + "de salud que firmó el paciente (MEJ-06, obligatorio: GET /api/legal/consents)",
-                example = "0.1-borrador")
-        @NotBlank(message = "Registre el consentimiento firmado del paciente para el tratamiento de sus datos "
-                + "personales y de salud.")
-        @Size(max = 30) String dataProcessingConsentVersion,
-
-        @Schema(description = "Versión vigente del texto del consentimiento para comunicaciones por correo, si el "
-                + "paciente lo firmó; null si no (MEJ-06, opcional)", example = "0.1-borrador")
-        @Size(max = 30) String emailCommunicationsConsentVersion) implements IdentificationRequest {
+        @Schema(description = "Representante legal (MEJ-16), obligatorio si el paciente tiene menos de 15 años")
+        @Valid LegalRepresentativeRequest legalRepresentative) implements IdentificationRequest {
 
     @Override
     public IdentificationType requestedIdentificationType() {
@@ -107,12 +102,10 @@ record RegisterPatientRequest(
     }
 
     RegisterPatientCommand toCommand() {
-        String emailVersion = emailCommunicationsConsentVersion == null || emailCommunicationsConsentVersion.isBlank()
-                ? null
-                : emailCommunicationsConsentVersion;
         return new RegisterPatientCommand(sentIdentification(), admissionDate, new PersonalData(firstName, lastName,
                 birthDate, sex, phone, email, address.toAddress(), occupation, occupationOther, educationLevel,
-                hasHealthInsurance, ethnicSelfIdentification, religion), dataProcessingConsentVersion, emailVersion);
+                hasHealthInsurance, ethnicSelfIdentification, religion),
+                LegalRepresentativeRequest.toRepresentative(legalRepresentative));
     }
 
     /** "Otra" needs its text (2 to 60 characters); any other code goes without it (MEJ-14). */

@@ -17,7 +17,9 @@ record PatientSummaryResponse(
         @Schema(description = "Teléfono", example = "0987654321") String phone,
         @Schema(description = "Correo electrónico", example = "juan.perez@correo.ec") String email,
         @Schema(description = "Datos por completar: dirección registrada antes de MEJ-03 o teléfono fuera de la regla",
-                example = "false") boolean needsCompletion) {
+                example = "false") boolean needsCompletion,
+        @Schema(description = "Consentimiento pendiente (MEJ-16): nunca aceptó el tratamiento de sus datos; puede "
+                + "agendar citas, pero no recibir atención", example = "false") boolean consentPending) {
 
     /** Never print personal data, e.g. in logs or debugger views. */
     @Override

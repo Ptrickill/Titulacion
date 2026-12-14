@@ -5,6 +5,7 @@ import ec.rehabelite.audit.AuditLogService;
 import ec.rehabelite.auth.AccountProvisioning;
 import ec.rehabelite.auth.CurrentUserProvider;
 import ec.rehabelite.patients.PatientConsents;
+import ec.rehabelite.patients.domain.LegalRepresentative;
 import ec.rehabelite.patients.domain.Patient;
 import ec.rehabelite.patients.domain.PatientIdentification;
 import ec.rehabelite.patients.domain.PatientRepository;
@@ -14,7 +15,10 @@ import ec.rehabelite.shared.domain.ClinicCalendar;
 import ec.rehabelite.shared.domain.InvalidRequestException;
 import ec.rehabelite.shared.domain.ResourceNotFoundException;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.Period;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,15 +38,17 @@ public class PatientManagementService {
 
     private static final Logger log = LoggerFactory.getLogger(PatientManagementService.class);
 
+    static final int ADMISSION_WINDOW_DAYS = 5;
+    static final String PORTAL_NEEDS_EMAIL = "El paciente tiene acceso al portal: su correo no se puede quitar.";
+    static final String ADMISSION_OUTSIDE_REGISTRATION =
+            "La fecha de ingreso puede ser de hasta 5 días antes del registro del paciente.";
+
     private final PatientRepository patientRepository;
     private final PatientIdentityRules identityRules;
     private final AccountProvisioning accounts;
     private final CurrentUserProvider currentUserProvider;
     private final AuditLogService auditLogService;
-    static final int ADMISSION_WINDOW_DAYS = 5;
-    static final String ADMISSION_OUTSIDE_REGISTRATION =
-            "La fecha de ingreso puede ser de hasta 5 días antes del registro del paciente.";
-
+    private final ConsentRequestService consentRequests;
     private final Clock clock;
 
     /** Partial, accent- and case-insensitive search by name, or by the beginning of the national ID. */
@@ -85,6 +91,25 @@ public class PatientManagementService {
     @Transactional
     public Patient update(Long patientId, PatientIdentification identification, LocalDate admissionDate,
             PersonalData data) {
+        return update(patientId, identification, admissionDate, data, null, false);
+    }
+
+    /**
+     * Same as {@link #update(Long, PatientIdentification, LocalDate, PersonalData)}, and MEJ-16: the legal
+     * representative replaces the registered one (null removes it), required for a patient under 15. A patient with a
+     * portal account keeps an email. A new email closes the open consent request: its code went to the previous one.
+     *
+     * @throws InvalidRequestException if a patient under 15 has no representative
+     * @throws BusinessRuleException if the email of a patient with a portal account is removed
+     */
+    @Transactional
+    public Patient update(Long patientId, PatientIdentification identification, LocalDate admissionDate,
+            PersonalData data, LegalRepresentative representative) {
+        return update(patientId, identification, admissionDate, data, representative, true);
+    }
+
+    private Patient update(Long patientId, PatientIdentification identification, LocalDate admissionDate,
+            PersonalData data, LegalRepresentative representative, boolean replaceRepresentative) {
         Patient patient = patientRepository.findById(patientId)
                 .orElseThrow(() -> new ResourceNotFoundException(PatientRegistrationService.PATIENT_NOT_FOUND));
         if (patient.isBlocked()) {
@@ -101,15 +126,31 @@ public class PatientManagementService {
         if (identificationChanged) {
             identityRules.checkIdentification(identification, patient.getId());
         }
-        boolean emailChanged = !data.email().equals(patient.getEmail());
+        boolean emailChanged = !Objects.equals(data.email(), patient.getEmail());
         if (emailChanged) {
+            if (data.email() == null && patient.getPortalUserId() != null) {
+                throw new BusinessRuleException(PORTAL_NEEDS_EMAIL);
+            }
             identityRules.checkEmail(data.email(), patient.getPortalUserId());
+        }
+        LegalRepresentative newRepresentative = replaceRepresentative ? representative : patient.getRepresentative();
+        if (newRepresentative == null && data.birthDate() != null
+                && Period.between(data.birthDate(), ClinicCalendar.today(clock)).getYears()
+                        < LegalRepresentative.CONSENT_AGE) {
+            throw new InvalidRequestException(LegalRepresentative.REQUIRED_MESSAGE);
         }
 
         Long updatedBy = currentUserProvider.currentUserId().orElse(null);
-        if (patient.update(identification, admissionDate, data, updatedBy, clock.instant())) {
+        Instant now = clock.instant();
+        boolean changed = patient.update(identification, admissionDate, data, updatedBy, now);
+        changed |= patient.replaceRepresentative(newRepresentative, updatedBy, now);
+        if (changed) {
             auditLogService.record(AuditAction.UPDATE, PatientRegistrationService.AUDITED_ENTITY, patient.getId());
             log.info("Patient updated patientId={} updatedBy={}", patient.getId(), updatedBy);
+        }
+        if (emailChanged) {
+            // MEJ-16: the code and the link of the open request went to the previous email
+            consentRequests.closeOpen(patient.getId());
         }
         if (patient.getPortalUserId() != null) {
             accounts.rename(patient.getPortalUserId(), patient.fullName());

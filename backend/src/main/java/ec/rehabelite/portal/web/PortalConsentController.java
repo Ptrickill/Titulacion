@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The patient's own consents in the portal (MEJ-06), the only writes of the portal. The patient is the one linked to
+ * The patient's own consents in the portal (MEJ-06, MEJ-16), the only writes of the portal. The patient is the one linked to
  * the authenticated account: no endpoint receives a patient id.
  */
 @RestController
@@ -69,10 +69,12 @@ class PortalConsentController {
 
     @PostMapping("/{type}/revocation")
     @Operation(summary = "Revocar un consentimiento",
-            description = "Solo EMAIL_COMMUNICATIONS: el consentimiento del tratamiento de datos se revoca en recepción, "
-                    + "porque cierra el acceso al portal. Queda auditado como STATUS_CHANGE PatientConsent.")
+            description = "MEJ-16: solo el paciente revoca, también DATA_PROCESSING. Revocar el tratamiento de datos "
+                    + "desactiva esta cuenta del portal (sus sesiones se cierran), cancela las citas que aún no "
+                    + "empiezan y bloquea la atención nueva; lo registrado se conserva. Queda auditado como "
+                    + "STATUS_CHANGE PatientConsent (y STATUS_CHANGE User y Appointment).")
     @ApiResponse(responseCode = "200", description = "Consentimiento revocado")
-    @ApiResponse(responseCode = "422", description = "Es DATA_PROCESSING o no está vigente", content = @Content(
+    @ApiResponse(responseCode = "422", description = "No está vigente", content = @Content(
             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
     List<PatientConsentView> revoke(@PathVariable ConsentType type) {
         return consents.revokeFromPortal(currentUserId(), type);

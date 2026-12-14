@@ -62,6 +62,7 @@ public class DataSubjectRequestService {
     private final DataSubjectRequestRepository requestRepository;
     private final PatientRepository patientRepository;
     private final ConsentService consentService;
+    private final ConsentRequestService consentRequests;
     private final AccountProvisioning accounts;
     private final CurrentUserProvider currentUserProvider;
     private final AuditLogService auditLogService;
@@ -182,6 +183,8 @@ public class DataSubjectRequestService {
         auditLogService.record(AuditAction.ANONYMIZATION, PatientRegistrationService.AUDITED_ENTITY, patient.getId());
         events.publishEvent(new PatientCareRestricted(patient.getId(), CareRestriction.PATIENT_BLOCKED));
         consentService.revokeAllForErasure(patient);
+        // MEJ-16: the code and the link sent before stop working (the email they went to was cleared)
+        consentRequests.closeOpen(patient.getId());
         if (patient.getPortalUserId() != null) {
             accounts.anonymize(patient.getPortalUserId(),
                     "borrado+" + patient.getPortalUserId() + ANONYMIZED_EMAIL_DOMAIN);

@@ -235,10 +235,10 @@ class AiSummaryIntegrationTests extends AbstractIntegrationTest {
         perform(physio, post("/api/treatments/{id}/ai-summaries", treatmentId))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value("El paciente no tiene un consentimiento vigente para el "
-                        + "tratamiento de sus datos. Regístrelo en su ficha."));
+                        + "tratamiento de sus datos. Debe aceptarlo con el código o el enlace que recibe en su correo."));
         perform(physio, get("/api/treatments/{id}/ai-summaries", treatmentId))
                 .andExpect(jsonPath("$.generationBlocked").value("El paciente no tiene un consentimiento vigente "
-                        + "para el tratamiento de sus datos. Regístrelo en su ficha."));
+                        + "para el tratamiento de sus datos. Debe aceptarlo con el código o el enlace que recibe en su correo."));
         assertThat(generator.inputs()).hasSize(sent);
     }
 

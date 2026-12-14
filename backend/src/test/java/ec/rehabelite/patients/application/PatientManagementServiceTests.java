@@ -46,9 +46,10 @@ class PatientManagementServiceTests {
     private final AccountProvisioning accounts = mock(AccountProvisioning.class);
     private final CurrentUserProvider currentUserProvider = mock(CurrentUserProvider.class);
     private final AuditLogService auditLogService = mock(AuditLogService.class);
+    private final ConsentRequestService consentRequests = mock(ConsentRequestService.class);
 
     private final PatientManagementService service = new PatientManagementService(patientRepository, identityRules,
-            accounts, currentUserProvider, auditLogService, Clock.fixed(NOW, ZoneOffset.UTC));
+            accounts, currentUserProvider, auditLogService, consentRequests, Clock.fixed(NOW, ZoneOffset.UTC));
 
     private Patient patient;
 

@@ -39,7 +39,7 @@ describe('PatientDetail', () => {
     // MEJ-06: the consents (with their texts) and the requests of the data subject
     backend
       .expectOne(`/api/patients/${patient.id}/consents`)
-      .flush({ consents, history: [] } satisfies PatientConsents);
+      .flush({ consents, history: [], openRequest: null } satisfies PatientConsents);
     flushConsentTexts(backend);
     backend.expectOne(`/api/patients/${patient.id}/data-requests`).flush(requests);
     await settle();
@@ -113,6 +113,65 @@ describe('PatientDetail', () => {
       expect(element.querySelector('app-patient-consents-panel')).not.toBeNull();
       expect(element.querySelector('app-data-requests-panel')).not.toBeNull();
       expect(button('Editar datos')).toBeTruthy();
+    });
+
+    it('counts the days a consent is pending and says how the patient accepts it (MEJ-16)', async () => {
+      await loaded(
+        fakePatient(25, { consentPending: true, consentPendingDays: 3 }),
+        fakeConsents({ status: 'PENDING', textVersion: null, channel: null, grantedAt: null }),
+      );
+      const banner = element.querySelector('.banner.warning')?.textContent ?? '';
+      expect(banner).toContain('Consentimiento pendiente · 3 días');
+      expect(banner).toContain('con el código o el enlace que recibe en su correo');
+    });
+
+    it('asks for the paper signature of a pending patient without email (MEJ-16, D22)', async () => {
+      await loaded(
+        fakePatient(25, { consentPending: true, consentPendingDays: 0, email: null }),
+        fakeConsents({ status: 'PENDING', textVersion: null, channel: null, grantedAt: null }),
+      );
+      const banner = element.querySelector('.banner.warning')?.textContent ?? '';
+      expect(banner).toContain('Consentimiento pendiente · desde hoy');
+      expect(banner).toContain('registre la firma física del consentimiento con su motivo');
+    });
+
+    it('warns about a revoked consent (MEJ-16)', async () => {
+      await loaded(fakePatient(25, { consentRevoked: true }));
+      expect(element.querySelector('.banner.danger')?.textContent).toContain(
+        'El paciente revocó el consentimiento para el tratamiento de sus datos',
+      );
+    });
+
+    it('shows the legal representative of a patient under 15, or asks for it (MEJ-16)', async () => {
+      await loaded(
+        fakePatient(25, {
+          needsRepresentative: true,
+          legalRepresentative: {
+            firstName: 'Rosa',
+            lastName: 'Vega',
+            identificationType: 'NATIONAL_ID',
+            nationalId: '1710034065',
+            passportCountry: null,
+            passportNumber: null,
+            relationship: 'MOTHER',
+            identification: 'Cédula 1710034065',
+          },
+        }),
+      );
+      const text = element.textContent ?? '';
+      expect(text).toContain('Representante legal');
+      expect(text).toContain('Rosa Vega');
+      expect(text).toContain('Cédula 1710034065');
+      expect(text).toContain('Madre');
+      expect(text).toContain('su representante da y revoca sus consentimientos');
+      expect(element.querySelector('.banner.warning')).toBeNull();
+    });
+
+    it('asks to register the missing legal representative (MEJ-16)', async () => {
+      await loaded(fakePatient(25, { needsRepresentative: true, legalRepresentative: null }));
+      expect(element.querySelector('.banner.warning')?.textContent).toContain(
+        'registre a su representante legal',
+      );
     });
 
     it('shows a blocked patient read-only, without its cleared contact data', async () => {

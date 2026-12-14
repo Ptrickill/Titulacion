@@ -26,6 +26,8 @@ export interface Appointment {
   type: AppointmentType;
   status: AppointmentStatus;
   cancellationReason: CancellationReason | null;
+  /** MEJ-16: the patient has not accepted the consent to process its data: booked, but no care yet. */
+  consentPending: boolean;
   /**
    * MEJ-12, only in the answer of a reschedule: the equipment reservations released because they no longer fit the
    * appointment (the others moved with it).
@@ -109,6 +111,8 @@ export interface PhysioAppointment {
   sessionId: number | null;
   /** MEJ-10: an active treatment, no session yet, and attended or already started: "Registrar sesión". */
   canRegisterSession: boolean;
+  /** MEJ-16: the patient has not accepted the consent to process its data: no clinical record nor sessions yet. */
+  consentPending: boolean;
 }
 
 /** MEJ-13: the physiotherapist the guided booking preselects, and why. */

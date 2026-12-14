@@ -5,9 +5,12 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { RouterLink } from '@angular/router';
-import { filter, finalize, Observable, switchMap } from 'rxjs';
+import { Router, RouterLink } from '@angular/router';
+import { catchError, filter, finalize, map, Observable, of, switchMap } from 'rxjs';
+import { AuthService } from '../../core/auth/auth-service';
+import { CONSENT_REVOKED_LOGOUT_REASON } from '../../core/auth/logout-reason';
 import { problemDetailMessage } from '../../core/http/problem-detail';
+import { appointmentsToCancel } from '../../shared/appointments/appointment-labels';
 import {
   CONSENT_TEXT_KEYS,
   ConsentType,
@@ -22,12 +25,14 @@ import {
 } from '../../shared/legal/privacy-labels';
 import { openConfirmDialog } from '../../shared/ui/confirm-dialog';
 import { StatusBadge } from '../../shared/ui/status-badge';
-import { PortalApi } from './portal-api';
+import { PortalApi, PortalAppointment } from './portal-api';
 
 /**
  * "Mis consentimientos" of the patient portal (MEJ-06): the state of each consent, accepting the text in force (a new
- * version, or the email communications) and revoking the email communications. The consent to process the data is
- * revoked at the reception, because it closes this very access. Links to the privacy notice.
+ * version, or the email communications) and revoking them. MEJ-16: only the patient revokes, also the consent to
+ * process its data: the confirmation says what it does (the portal closes, its appointments that have not started
+ * are cancelled and it gets no new care), and then the session ends and the login says why. Links to the privacy
+ * notice.
  */
 @Component({
   selector: 'app-portal-consents-card',
@@ -69,9 +74,6 @@ import { PortalApi } from './portal-api';
                     Aún no lo has aceptado.
                   }
                 }
-                @if (consent.type === 'DATA_PROCESSING' && consent.status === 'CURRENT') {
-                  Para revocarlo, solicítalo en la recepción de la clínica.
-                }
               </p>
               <div class="actions">
                 @if (canAccept(consent)) {
@@ -88,7 +90,7 @@ import { PortalApi } from './portal-api';
                     }}
                   </button>
                 }
-                @if (consent.type === 'EMAIL_COMMUNICATIONS' && isValid(consent)) {
+                @if (isValid(consent)) {
                   <button mat-button type="button" [disabled]="busy()" (click)="revoke(consent)">
                     Revocar
                   </button>
@@ -186,6 +188,8 @@ export class PortalConsentsCard {
   private readonly legal = inject(LegalApi);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
 
   protected readonly typeLabels = CONSENT_TYPE_LABELS;
   protected readonly statusLabels = CONSENT_STATUS_LABELS;
@@ -236,6 +240,10 @@ export class PortalConsentsCard {
   }
 
   protected revoke(consent: PatientConsentView): void {
+    if (consent.type === 'DATA_PROCESSING') {
+      this.revokeDataProcessing();
+      return;
+    }
     if (this.busy()) {
       return;
     }
@@ -257,6 +265,42 @@ export class PortalConsentsCard {
       });
   }
 
+  /**
+   * MEJ-16 (D31): revoking the consent to process the data deactivates this account, so the confirmation counts the
+   * appointments that will be cancelled, and the session ends afterwards.
+   */
+  private revokeDataProcessing(): void {
+    if (this.busy()) {
+      return;
+    }
+    this.api
+      .appointments()
+      .pipe(
+        map((appointments) => notStarted(appointments).length),
+        catchError(() => of(null)),
+        switchMap((count) =>
+          openConfirmDialog(this.dialog, {
+            title: 'Revocar el tratamiento de tus datos',
+            message: `Tu acceso al portal se desactivará ahora y la clínica no podrá darte atenciones ni citas nuevas hasta que vuelvas a aceptarlo con el código que te envía la recepción. Lo ya registrado se conserva.${cancellationNotice(count)}`,
+            confirmLabel: 'Revocar',
+            tone: 'danger',
+            icon: 'block',
+          }),
+        ),
+        filter(Boolean),
+        switchMap(() => this.run(this.api.revokeConsent('DATA_PROCESSING'))),
+      )
+      .subscribe({
+        next: () => {
+          this.auth.logout();
+          void this.router.navigate(['/login'], {
+            queryParams: { reason: CONSENT_REVOKED_LOGOUT_REASON },
+          });
+        },
+        error: (error: unknown) => this.fail(error),
+      });
+  }
+
   private run(request: Observable<PatientConsentView[]>): Observable<PatientConsentView[]> {
     this.busy.set(true);
     return request.pipe(finalize(() => this.busy.set(false)));
@@ -274,4 +318,33 @@ export class PortalConsentsCard {
       { duration: 6000 },
     );
   }
+}
+
+/** "Now" in the clinic (Quito) as yyyy-MM-ddTHH:mm, to compare with the day and time of an appointment. */
+function clinicNow(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Guayaquil',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}`;
+}
+
+/** TEC-17: the revocation cancels only the appointments that have not started. */
+function notStarted(appointments: PortalAppointment[], now: string = clinicNow()): PortalAppointment[] {
+  return appointments.filter((appointment) => `${appointment.date}T${appointment.start}` > now);
+}
+
+/** What the revocation does to the appointments; null when they could not be read. */
+function cancellationNotice(count: number | null): string {
+  if (count === null) {
+    return ' Tus citas agendadas que aún no empiezan se cancelarán.';
+  }
+  return count > 0 ? ` ${appointmentsToCancel(count)}` : '';
 }

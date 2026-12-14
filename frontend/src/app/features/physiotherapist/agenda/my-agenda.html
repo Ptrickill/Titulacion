@@ -128,6 +128,9 @@
       <span class="meta">
         <span class="type">{{ typeLabel(appointment) }}</span>
         <app-status-badge [label]="statusLabel(appointment)" [tone]="statusTone(appointment)" />
+        @if (appointment.consentPending) {
+          <app-status-badge label="Consentimiento pendiente" tone="warning" />
+        }
       </span>
     </div>
     <div class="actions">

@@ -129,8 +129,11 @@ class PatientUpdateIntegrationTests extends AbstractIntegrationTest {
 
     @Test
     void invalidDataIsRejectedWithoutChanges() throws Exception {
+        // MEJ-16: a newborn comes with its legal representative, so only the dates are wrong
         update(adminToken, patientId, body(Map.of("birthDate", TestPatients.today().minusDays(1).toString(),
-                "admissionDate", TestPatients.today().minusDays(3).toString())))
+                "admissionDate", TestPatients.today().minusDays(3).toString(), "legalRepresentative", """
+                        {"firstName":"Rosa","lastName":"Vega","identificationType":"NATIONAL_ID",\
+                        "nationalId":"%s","relationship":"MOTHER"}""".formatted(TestPatients.uniqueNationalId()))))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value(
                         "La fecha de nacimiento no puede ser posterior a la fecha de ingreso."));
@@ -142,9 +145,10 @@ class PatientUpdateIntegrationTests extends AbstractIntegrationTest {
         update(adminToken, patientId, body(Map.of("email", "no-es-correo")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("email"));
+        // MEJ-16: the email is optional (D32)
         update(adminToken, patientId, "{}")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.length()").value(11));
+                .andExpect(jsonPath("$.errors.length()").value(10));
         update(adminToken, 999_999_999L, body(Map.of()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("El paciente no existe."));

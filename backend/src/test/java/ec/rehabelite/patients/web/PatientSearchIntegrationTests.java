@@ -148,7 +148,9 @@ class PatientSearchIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.content[0].needsCompletion").value(false))
                 // MEJ-15 adds identification ("Cédula …" or "Pasaporte (…) …")
                 .andExpect(jsonPath("$.content[0].identification").value(startsWith("Cédula ")))
-                .andExpect(jsonPath("$.content[0].length()").value(10))
+                // MEJ-16 adds consentPending (the booking wizard shows it)
+                .andExpect(jsonPath("$.content[0].consentPending").value(false))
+                .andExpect(jsonPath("$.content[0].length()").value(11))
                 .andExpect(jsonPath("$.content[0].diagnosis").doesNotExist())
                 .andExpect(jsonPath("$.content[0].treatments").doesNotExist());
     }

@@ -37,6 +37,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /**
  * HU-04: every API area is called with each role and without a token. Allowed roles get past security (an area
@@ -431,14 +432,29 @@ class RoleAccessIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(status().isAccepted());
     }
 
-    /** MEJ-06: the privacy notice is public (linked from the login page); the consent texts need a session. */
+    /** Invalid consent links are limited per IP (MEJ-16): this test uses an address of its own. */
+    private static final RequestPostProcessor OWN_ADDRESS = request -> {
+        request.setRemoteAddr("10.17.0.1");
+        return request;
+    };
+
+    /**
+     * MEJ-06: the privacy notice is public (linked from the login page). MEJ-16: the consent texts too, read by the
+     * public page of the consent link, and the link's lookup and acceptance (an invalid token is the generic 400).
+     */
     @Test
-    void thePrivacyNoticeIsPublicAndTheConsentTextsNeedASession() throws Exception {
+    void thePrivacyNoticeTheConsentTextsAndTheConsentLinkArePublic() throws Exception {
         mockMvc.perform(get("/api/legal/privacy-notice"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("Aviso de privacidad"))
                 .andExpect(jsonPath("$.version").isNotEmpty());
-        mockMvc.perform(get("/api/legal/consents")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/legal/consents")).andExpect(status().isOk());
+        mockMvc.perform(post("/api/consent-requests/lookup").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"no-existe\"}").with(OWN_ADDRESS)).andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/consent-requests/acceptance").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"no-existe\",\"dataProcessingVersion\":\"0.1-borrador\"}")
+                .with(OWN_ADDRESS)).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/consent-requests/lookup")).andExpect(status().isUnauthorized());
         for (Role role : Role.values()) {
             String token = tokenService.issue(createUser(role), Instant.now()).token();
             mockMvc.perform(get("/api/legal/consents").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))

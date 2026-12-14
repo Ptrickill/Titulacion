@@ -2,6 +2,7 @@ package ec.rehabelite.patients.application;
 
 import ec.rehabelite.catalogs.AddressFormatter;
 import ec.rehabelite.catalogs.AddressView;
+import ec.rehabelite.patients.ConsentType;
 import ec.rehabelite.patients.PatientCard;
 import ec.rehabelite.patients.PatientDirectory;
 import ec.rehabelite.patients.PatientProfile;
@@ -11,15 +12,19 @@ import ec.rehabelite.patients.PatientRegistrySlice;
 import ec.rehabelite.patients.PortalAccountFilter;
 import ec.rehabelite.patients.domain.Passport;
 import ec.rehabelite.patients.domain.Patient;
+import ec.rehabelite.patients.domain.PatientConsentRepository;
 import ec.rehabelite.patients.domain.PatientName;
 import ec.rehabelite.patients.domain.PatientRepository;
 import ec.rehabelite.shared.domain.ClinicCalendar;
 import ec.rehabelite.shared.domain.EmailAddress;
 import java.time.Clock;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -33,6 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 class PatientDirectoryService implements PatientDirectory {
 
     private final PatientRepository patientRepository;
+    private final PatientConsentRepository consentRepository;
     private final AddressFormatter addressFormatter;
     private final Clock clock;
 
@@ -103,11 +109,18 @@ class PatientDirectoryService implements PatientDirectory {
     @Transactional(readOnly = true)
     public PatientRegistrySlice registry(String query, PortalAccountFilter accounts, long offset, int limit) {
         long total = patientRepository.countSearch(query, accounts.withoutAccount(), accounts.accountIds());
-        List<PatientRegistryEntry> content = limit <= 0 || offset >= total
-                ? List.of()
-                : patientRepository.searchSlice(query, accounts.withoutAccount(), accounts.accountIds(), offset,
-                        limit).stream().map(this::toRegistryEntry).toList();
-        return new PatientRegistrySlice(content, total);
+        if (limit <= 0 || offset >= total) {
+            return new PatientRegistrySlice(List.of(), total);
+        }
+        List<Patient> patients = patientRepository.searchSlice(query, accounts.withoutAccount(),
+                accounts.accountIds(), offset, limit);
+        // MEJ-16: the patients of the page that ever gave DATA_PROCESSING, in one statement
+        Set<Long> gave = patients.isEmpty() ? Set.of() : consentRepository.patientsThatEverGave(
+                patients.stream().map(Patient::getId).toList(), ConsentType.DATA_PROCESSING);
+        LocalDate today = ClinicCalendar.today(clock);
+        return new PatientRegistrySlice(patients.stream()
+                .map(patient -> toRegistryEntry(patient, today, !gave.contains(patient.getId())))
+                .toList(), total);
     }
 
     @Override
@@ -123,11 +136,13 @@ class PatientDirectoryService implements PatientDirectory {
                 patient.getBirthDate());
     }
 
-    private PatientRegistryEntry toRegistryEntry(Patient patient) {
+    private static PatientRegistryEntry toRegistryEntry(Patient patient, LocalDate today, boolean neverGave) {
+        LocalDate pendingSince = neverGave && !patient.isBlocked() ? ConsentService.registrationDay(patient) : null;
         return new PatientRegistryEntry(patient.getId(), patient.getNationalId(), patient.identification().label(),
                 patient.getFirstName(), patient.getLastName(), patient.getEmail(), patient.getPhone(),
-                !patient.isBlocked() && patient.needsCompletion(ClinicCalendar.today(clock)),
-                patient.getPortalUserId(), patient.isBlocked());
+                !patient.isBlocked() && patient.needsCompletion(today),
+                patient.getPortalUserId(), patient.isBlocked(), pendingSince,
+                pendingSince == null ? null : ChronoUnit.DAYS.between(pendingSince, today));
     }
 
     private PatientProfile toProfile(Patient patient) {

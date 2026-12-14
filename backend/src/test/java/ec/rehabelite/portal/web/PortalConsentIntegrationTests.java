@@ -26,9 +26,9 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /**
- * MEJ-06 (D15): in the portal the patient sees its own consents, accepts the texts in force and revokes the email
- * communications; the consent to process the data is revoked only at the reception. The patient is always the one of
- * the account.
+ * MEJ-06 (D15) and MEJ-16 (D16): in the portal the patient sees its own consents, accepts the texts in force and
+ * revokes them, also the consent to process its data, which deactivates its portal account. The patient is always the
+ * one of the account.
  */
 @AutoConfigureMockMvc
 class PortalConsentIntegrationTests extends AbstractIntegrationTest {
@@ -81,11 +81,22 @@ class PortalConsentIntegrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void theDataConsentIsRevokedOnlyAtTheReceptionAndTheTextMustBeTheOneInForce() throws Exception {
+    void revokingTheDataConsentInThePortalDeactivatesTheAccount() throws Exception {
         perform(post("/api/portal/consents/DATA_PROCESSING/revocation"))
-                .andExpect(status().isUnprocessableContent())
-                .andExpect(jsonPath("$.detail").value("Para revocar el consentimiento del tratamiento de sus datos, "
-                        + "solicítelo en la recepción de la clínica."));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("REVOKED"))
+                .andExpect(jsonPath("$[0].revocationChannel").value("PORTAL"));
+
+        assertThat(userRepository.findById(account.getId()).orElseThrow().isActive()).isFalse();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM audit_logs WHERE action = 'STATUS_CHANGE' AND entity_type = 'User'
+                AND entity_id = ? AND user_id = ?""", Integer.class, account.getId(), account.getId())).isEqualTo(1);
+        // Its sessions end: the token of an inactive account is no longer accepted
+        perform(get("/api/portal/consents")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void theTextMustBeTheOneInForce() throws Exception {
         accept("EMAIL_COMMUNICATIONS", "0.0-anterior")
                 .andExpect(status().isUnprocessableContent());
         accept("DATA_PROCESSING", TestPatients.DATA_PROCESSING_VERSION)

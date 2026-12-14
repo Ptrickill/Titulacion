@@ -21,7 +21,9 @@ import jakarta.validation.constraints.Size;
 import java.net.URI;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -54,7 +56,10 @@ class PatientController {
             description = "Registra los datos de admisión y personales de un paciente nuevo (sin datos clínicos). "
                     + "El número de historia clínica lo asigna el servidor: la cédula o, para un paciente con "
                     + "pasaporte (MEJ-15), EXT y una secuencia (EXT0000001); la edad se calcula desde la fecha de "
-                    + "nacimiento y no se almacena. Queda auditado como CREATE. Solo administrador.")
+                    + "nacimiento y no se almacena. Queda auditado como CREATE. MEJ-16: la recepción no registra "
+                    + "consentimientos; con correo, se envía al paciente el código y el enlace para que los acepte "
+                    + "(CONSENT_CODE_SENT ConsentRequest; si el correo falla, 503 y no se registra nada), y un "
+                    + "paciente menor de 15 años necesita su representante legal. Solo administrador.")
     @ApiResponse(responseCode = "201", description = "Paciente registrado")
     @ApiResponse(responseCode = "400", description = "Datos no válidos (p. ej. cédula con dígito verificador "
             + "incorrecto)", content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
@@ -69,6 +74,9 @@ class PatientController {
                     schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "422", description = "La fecha de nacimiento es posterior a la fecha de ingreso",
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "503", description = "No se pudo enviar el código de consentimiento; no se registró "
+            + "nada", content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemDetail.class)))
     ResponseEntity<PatientResponse> register(@Valid @RequestBody RegisterPatientRequest request) {
         Patient patient = registrationService.register(request.toCommand());
@@ -93,8 +101,11 @@ class PatientController {
             @Parameter(description = "Tamaño de página (1 a 50)", example = "10")
             @RequestParam(defaultValue = "10") @Min(1) @Max(50) int size) {
         LocalDate today = ClinicCalendar.today(clock);
-        return PageResponse.of(managementService.search(q, PageRequest.of(page, size)),
-                patient -> mapper.toSummary(patient, today));
+        Page<Patient> patients = managementService.search(q, PageRequest.of(page, size));
+        // MEJ-16: one statement for the whole page
+        Set<Long> pending = consentService.pendingAmong(patients.map(Patient::getId).getContent());
+        return PageResponse.of(patients, patient -> mapper.toSummary(patient, today,
+                pending.contains(patient.getId())));
     }
 
     @PutMapping(path = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -126,7 +137,7 @@ class PatientController {
                     schema = @Schema(implementation = ProblemDetail.class)))
     PatientResponse update(@PathVariable Long id, @Valid @RequestBody UpdatePatientRequest request) {
         Patient patient = managementService.update(id, request.sentIdentification(), request.admissionDate(),
-                request.toPersonalData());
+                request.toPersonalData(), request.toRepresentative());
         return toResponse(patient);
     }
 
@@ -166,7 +177,7 @@ class PatientController {
     private PatientResponse toResponse(Patient patient) {
         return mapper.toResponse(patient, ClinicCalendar.today(clock), addressFormatter,
                 portalAccountService.accountOf(patient).orElse(null),
-                consentService.isDataProcessingPending(patient.getId()));
+                consentService.dataProcessingStateOf(patient));
     }
 
 }

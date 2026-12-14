@@ -77,10 +77,13 @@ class PatientIdentityRules {
     }
 
     /**
-     * @param email already normalized (trimmed, lower case)
+     * @param email already normalized (trimmed, lower case); null (a patient without email, MEJ-16) checks nothing
      * @param ownAccountId the patient's portal account, or null
      */
     void checkEmail(String email, Long ownAccountId) {
+        if (email == null) {
+            return;
+        }
         registeredIdentities.staffWithEmail(email).ifPresent(staffId -> {
             throw new ConflictException(STAFF_EMAIL, Map.of(EXISTING_STAFF_ID, staffId, FIELD, "email"));
         });

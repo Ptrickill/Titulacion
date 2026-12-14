@@ -399,7 +399,11 @@ class EquipmentIntegrationTests extends AbstractIntegrationTest {
 
         Long bySystem = insertAppointment(patient, staff, monday, "09:00", "SCHEDULED");
         Long other = idOf(perform(physio, reserve(bySystem, tens, "09:00", "09:20", false)));
-        perform(reception, post("/api/patients/{id}/consents/DATA_PROCESSING/revocation", patient))
+        // MEJ-16: the reception records the revocation of a patient without email
+        TestPatients.clearEmail(jdbc, patient);
+        perform(reception, post("/api/patients/{id}/consents/DATA_PROCESSING/revocation", patient)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"El paciente lo pidió por escrito en recepción.\"}"))
                 .andExpect(status().isOk());
         assertThat(releaseReason(other)).isEqualTo("APPOINTMENT_CANCELLED");
         assertThat(audits("EquipmentReservation", other, "STATUS_CHANGE")).isEqualTo(1);

@@ -114,7 +114,8 @@ public class AppointmentService {
     }
 
     /** An appointment with the names the agenda shows. */
-    public record AppointmentView(Appointment appointment, String patientName, String physiotherapistName) {
+    public record AppointmentView(Appointment appointment, String patientName, String physiotherapistName,
+            boolean consentPending) {
     }
 
     /**
@@ -139,12 +140,14 @@ public class AppointmentService {
      * MEJ-13: active or in assessment), or null, and the therapy session registered from it (MEJ-10), or null.
      *
      * @param treatmentInAssessment MEJ-13: the open treatment is still in assessment (no sessions yet)
+     * @param consentPending        MEJ-16: the patient never accepted DATA_PROCESSING: it is booked, but receives no
+     *                              care until it accepts
      * @param canRegisterSession    the patient has an active treatment, the appointment has no session yet and it is
      *                              attended, or scheduled and already started
      */
     public record PhysioAppointment(Appointment appointment, String patientName, boolean hasClinicalRecord,
             Long activeTreatmentId, boolean treatmentInAssessment, boolean canRecordAttendance, Long sessionId,
-            boolean canRegisterSession) {
+            boolean canRegisterSession, boolean consentPending) {
     }
 
     /** MEJ-13 (D94): where the suggested specialist of a booking comes from. */
@@ -215,6 +218,7 @@ public class AppointmentService {
         List<Appointment> named = new ArrayList<>(appointments);
         named.addAll(cancelled);
         Map<Long, String> patientNames = patientNames(named);
+        Set<Long> pending = pendingAmong(named);
         Map<Long, String> staffNames = all.stream()
                 .collect(toMap(PhysiotherapistSchedule::staffId, PhysiotherapistSchedule::fullName));
         Duration duration = duration();
@@ -231,15 +235,15 @@ public class AppointmentService {
                         busy, today, now));
             }
         }
-        return new Agenda(week, today, duration, shown, views(appointments, patientNames, staffNames), free,
-                views(cancelled, patientNames, staffNames));
+        return new Agenda(week, today, duration, shown, views(appointments, patientNames, staffNames, pending), free,
+                views(cancelled, patientNames, staffNames, pending));
     }
 
     private static List<AppointmentView> views(List<Appointment> appointments, Map<Long, String> patientNames,
-            Map<Long, String> staffNames) {
+            Map<Long, String> staffNames, Set<Long> pending) {
         return appointments.stream()
                 .map(appointment -> new AppointmentView(appointment, patientNames.get(appointment.getPatientId()),
-                        staffNames.get(appointment.getStaffRecordId())))
+                        staffNames.get(appointment.getStaffRecordId()), pending.contains(appointment.getPatientId())))
                 .toList();
     }
 
@@ -259,6 +263,7 @@ public class AppointmentService {
         List<Appointment> appointments = repository.findOfStaffBetween(schedule.staffId(), week.start(), week.end(),
                 VISIBLE);
         Map<Long, String> patientNames = patientNames(appointments);
+        Set<Long> pending = pendingAmong(appointments);
         Set<Long> withRecord = appointments.isEmpty() ? Set.of()
                 : clinicalRecordLookup.patientsWithRecord(patientIds(appointments));
         Map<Long, OpenTreatment> openTreatments = withRecord.isEmpty() ? Map.of()
@@ -278,7 +283,8 @@ public class AppointmentService {
                     return new PhysioAppointment(appointment, patientNames.get(appointment.getPatientId()),
                             withRecord.contains(appointment.getPatientId()), treatmentId, inAssessment,
                             appointment.isScheduled() && started, sessionId,
-                            treatmentId != null && !inAssessment && sessionId == null && attendable);
+                            treatmentId != null && !inAssessment && sessionId == null && attendable,
+                            pending.contains(appointment.getPatientId()));
                 })
                 .toList();
         return new PhysioAgenda(week, today, schedule, rows);
@@ -288,14 +294,14 @@ public class AppointmentService {
      * Books a scheduled appointment. Audited as CREATE Appointment.
      *
      * @throws ResourceNotFoundException if the patient or the physiotherapist does not exist
-     * @throws BusinessRuleException if the patient may not receive care, the physiotherapist is not active, the
+     * @throws BusinessRuleException if the patient is blocked or revoked its consent (MEJ-16), the physiotherapist is not active, the
      *         appointment is in the past or outside the schedule, or the patient has another appointment then
      * @throws ConflictException if the physiotherapist already has an appointment then
      */
     @Transactional
     public AppointmentView book(AppointmentCommand command) {
         // TEC-17: the patient row stays locked in share mode, so a revocation or an erasure waits for this booking
-        patientConsents.lockCareAllowed(command.patientId());
+        patientConsents.lockBookingAllowed(command.patientId());
         PhysiotherapistSchedule schedule = lockActivePhysiotherapist(command.staffId());
         AppointmentSlot slot = checkedSlot(schedule, command.date(), command.start(), command.patientId(), NONE);
         Appointment appointment = saveChecked(Appointment.book(command.patientId(), slot, command.type(),
@@ -331,7 +337,7 @@ public class AppointmentService {
             return new RescheduledView(view(appointment,
                     schedules.find(appointment.getStaffRecordId()).orElse(null)), 0);
         }
-        patientConsents.lockCareAllowed(appointment.getPatientId());
+        patientConsents.lockBookingAllowed(appointment.getPatientId());
         PhysiotherapistSchedule schedule = lockActivePhysiotherapist(command.staffId());
         AppointmentSlot slot = checkedSlot(schedule, command.date(), command.start(), appointment.getPatientId(),
                 appointment.getId());
@@ -482,7 +488,7 @@ public class AppointmentService {
         if (from.isBefore(today)) {
             throw new InvalidRequestException(SERIES_IN_THE_PAST);
         }
-        patientConsents.lockCareAllowed(command.patientId());
+        patientConsents.lockBookingAllowed(command.patientId());
         PhysiotherapistSchedule schedule = lockActivePhysiotherapist(command.staffId());
         List<LocalDate> dates = new ArrayList<>();
         for (LocalDate day = from; dates.size() < command.count(); day = day.plusDays(1)) {
@@ -494,6 +500,7 @@ public class AppointmentService {
         Instant now = Instant.now(clock);
         List<AppointmentView> created = new ArrayList<>();
         List<SeriesConflict> conflicts = new ArrayList<>();
+        boolean consentPending = isPending(command.patientId());
         for (LocalDate date : dates) {
             Optional<String> problem = slotProblem(schedule, date, command.start(), command.patientId(), NONE);
             if (problem.isPresent()) {
@@ -504,7 +511,8 @@ public class AppointmentService {
                     command.start().plus(duration()));
             Appointment appointment = saveChecked(Appointment.book(command.patientId(), slot,
                     AppointmentType.FOLLOW_UP, userId, now));
-            created.add(view(appointment, schedule));
+            created.add(new AppointmentView(appointment, patientName(command.patientId()), schedule.fullName(),
+                    consentPending));
         }
         if (!created.isEmpty()) {
             auditLogService.recordAll(AuditAction.CREATE, ENTITY,
@@ -581,13 +589,25 @@ public class AppointmentService {
     }
 
     private AppointmentView view(Appointment appointment, PhysiotherapistSchedule schedule) {
-        return new AppointmentView(appointment,
-                patientDirectory.fullNames(List.of(appointment.getPatientId())).get(appointment.getPatientId()),
-                schedule == null ? null : schedule.fullName());
+        return new AppointmentView(appointment, patientName(appointment.getPatientId()),
+                schedule == null ? null : schedule.fullName(), isPending(appointment.getPatientId()));
+    }
+
+    private String patientName(Long patientId) {
+        return patientDirectory.fullNames(List.of(patientId)).get(patientId);
+    }
+
+    private boolean isPending(Long patientId) {
+        return patientConsents.pendingAmong(List.of(patientId)).contains(patientId);
     }
 
     private Map<Long, String> patientNames(List<Appointment> appointments) {
         return appointments.isEmpty() ? Map.of() : patientDirectory.fullNames(patientIds(appointments));
+    }
+
+    /** MEJ-16: the patients that never accepted DATA_PROCESSING, in one statement. */
+    private Set<Long> pendingAmong(List<Appointment> appointments) {
+        return appointments.isEmpty() ? Set.of() : patientConsents.pendingAmong(patientIds(appointments));
     }
 
     private static Collection<Long> patientIds(List<Appointment> appointments) {

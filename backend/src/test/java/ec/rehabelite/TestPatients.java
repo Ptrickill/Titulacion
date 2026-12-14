@@ -75,6 +75,11 @@ public final class TestPatients {
                 LEGAL_TEXTS.currentVersion(ConsentType.valueOf(type)));
     }
 
+    /** MEJ-16: a patient without email, whose paper signature and revocation the reception records. */
+    public static void clearEmail(JdbcTemplate jdbc, Long patientId) {
+        jdbc.update("UPDATE patients SET email = NULL WHERE id = ?", patientId);
+    }
+
     public static String nationalIdOf(JdbcTemplate jdbc, Long patientId) {
         return jdbc.queryForObject("SELECT national_id FROM patients WHERE id = ?", String.class, patientId);
     }

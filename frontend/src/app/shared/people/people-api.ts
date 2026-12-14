@@ -27,7 +27,7 @@ export interface PersonSummary {
   lastName: string;
   /** PATIENT for the patients; the account's role for the staff. */
   role: Role;
-  /** Null only for a patient blocked by an accepted erasure request (MEJ-06). */
+  /** Null for a patient blocked by an accepted erasure request (MEJ-06) or registered without email (MEJ-16). */
   email: string | null;
   phone: string | null;
   accountStatus: PersonAccountStatus;
@@ -44,6 +44,12 @@ export interface PersonSummary {
    * its initial assessment); only the name. Null without one, and for the staff.
    */
   specialistName?: string | null;
+  /**
+   * MEJ-16: a patient that never accepted the consent to process its data: the day it is pending since (its
+   * registration) and the days it has been pending. Null otherwise, for a blocked patient and for the staff.
+   */
+  consentPendingSince?: string | null;
+  consentPendingDays?: number | null;
 }
 
 /** A registered person that already has the national ID, the email or, a patient, the passport looked up. */

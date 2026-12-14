@@ -12,6 +12,7 @@ import { DataTableCell } from '../ui/data-table/data-table-cell';
 import { StatusBadge } from '../ui/status-badge';
 import { AccountActions } from './account-actions';
 import { AppointmentApi } from '../appointments/appointment-api';
+import { consentPendingLabel } from '../legal/privacy-labels';
 import { formatLastAccess } from './last-access';
 import { PersonAccount, personLink, PersonSummary } from './people-api';
 import { ACCOUNT_STATUS_BADGES, PERSON_ROLE_LABELS, PERSON_ROLE_TONES } from './people-labels';
@@ -70,6 +71,8 @@ export class PeopleTable {
   protected readonly accountBadges = ACCOUNT_STATUS_BADGES;
   protected readonly link = personLink;
   protected readonly formatLastAccess = formatLastAccess;
+  /** MEJ-16: "Consentimiento pendiente · N días". */
+  protected readonly pendingLabel = consentPendingLabel;
   protected readonly columns = computed<DataTableColumn<PersonSummary>[]>(() => [
     // The role goes under the name: the contact column needs the width for long emails
     // TEC-18: each column as wide as its content; the person takes the rest and the actions go last

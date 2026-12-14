@@ -41,7 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
  * The listeners are synchronous and need the publisher's transaction. A deactivation takes the same lock on the staff
  * record as a booking ({@code lockForBooking}), and a booking checks that the physiotherapist is active after taking
  * it, so a booking that runs at the same time either fails or is cancelled here. The patient's side works the same way
- * with the patient row ({@code PatientConsents.lockCareAllowed}).
+ * with the patient row ({@code PatientConsents.lockBookingAllowed}, MEJ-16).
  */
 @Service
 @RequiredArgsConstructor

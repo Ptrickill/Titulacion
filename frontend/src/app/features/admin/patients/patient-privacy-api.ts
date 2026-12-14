@@ -18,12 +18,28 @@ export interface ConsentHistoryEntry {
   replacedAt: string | null;
   revokedAt: string | null;
   revocationChannel: ConsentChannel | null;
+  /** MEJ-16: why a patient without email signed on paper, or null. */
+  exceptionReason: string | null;
+  /** MEJ-16: why the reception recorded the revocation of a patient without email, or null. */
+  revocationReason: string | null;
+  /** MEJ-16: given by the legal representative of a patient under 15, kept as it was then. */
+  givenByRepresentative: boolean;
+  representativeLabel: string | null;
 }
 
-/** GET /api/patients/{id}/consents: the status of each type and the history. */
+/** MEJ-16: the code sent to the patient that still works. */
+export interface SentCode {
+  sentAt: string;
+  codeExpiresAt: string;
+  linkExpiresAt: string;
+  attemptsLeft: number;
+}
+
+/** GET /api/patients/{id}/consents: the status of each type, the history and the open code. */
 export interface PatientConsents {
   consents: PatientConsentView[];
   history: ConsentHistoryEntry[];
+  openRequest: SentCode | null;
 }
 
 export type ExportFormat = 'pdf' | 'json';
@@ -40,18 +56,41 @@ export class PatientPrivacyApi {
     return this.http.get<PatientConsents>(`/api/patients/${patientId}/consents`);
   }
 
-  /** Records a consent signed on paper, for the version of the text that was shown. */
-  grant(patientId: number, type: ConsentType, version: string): Observable<PatientConsents> {
-    return this.http.post<PatientConsents>(`/api/patients/${patientId}/consents`, {
-      type,
-      version,
+  /** MEJ-16: emails the patient (or its representative) a new code and link; the previous ones stop working. */
+  sendCode(patientId: number): Observable<PatientConsents> {
+    return this.http.post<PatientConsents>(`/api/patients/${patientId}/consents/code`, null);
+  }
+
+  /**
+   * MEJ-16: at the desk, the patient types its code and accepts the consents chosen (the version shown, or null to
+   * leave it as it is).
+   */
+  acceptWithCode(
+    patientId: number,
+    code: string,
+    dataProcessingVersion: string | null,
+    emailCommunicationsVersion: string | null,
+  ): Observable<PatientConsents> {
+    return this.http.post<PatientConsents>(`/api/patients/${patientId}/consents/code-acceptance`, {
+      code,
+      dataProcessingVersion,
+      emailCommunicationsVersion,
     });
   }
 
-  revoke(patientId: number, type: ConsentType): Observable<PatientConsents> {
+  /** MEJ-16: only for a patient without email, the paper signature of DATA_PROCESSING with its reason. */
+  signOnPaper(patientId: number, version: string, reason: string): Observable<PatientConsents> {
+    return this.http.post<PatientConsents>(
+      `/api/patients/${patientId}/consents/physical-signature`,
+      { version, reason },
+    );
+  }
+
+  /** MEJ-16: only for a patient without email, the revocation it asked for, with its reason. */
+  revoke(patientId: number, type: ConsentType, reason: string): Observable<PatientConsents> {
     return this.http.post<PatientConsents>(
       `/api/patients/${patientId}/consents/${type}/revocation`,
-      null,
+      { reason },
     );
   }
 

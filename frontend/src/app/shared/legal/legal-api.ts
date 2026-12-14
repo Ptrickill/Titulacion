@@ -12,7 +12,8 @@ export interface LegalText {
 
 export type ConsentType = 'DATA_PROCESSING' | 'EMAIL_COMMUNICATIONS';
 export type ConsentStatus = 'CURRENT' | 'PREVIOUS_VERSION' | 'PENDING' | 'REVOKED';
-export type ConsentChannel = 'PHYSICAL_SIGNATURE' | 'PORTAL' | 'ERASURE';
+/** MEJ-16: EMAIL_CODE (the code at the desk) and EMAIL_LINK (the link of the email). */
+export type ConsentChannel = 'PHYSICAL_SIGNATURE' | 'PORTAL' | 'ERASURE' | 'EMAIL_CODE' | 'EMAIL_LINK';
 
 /** The state of a consent type of a patient (same shape for the reception and the portal). */
 export interface PatientConsentView {
@@ -31,7 +32,7 @@ export const CONSENT_TEXT_KEYS: Record<ConsentType, string> = {
   EMAIL_COMMUNICATIONS: 'consent-email-communications',
 };
 
-/** The privacy notice (public) and the consent texts (authenticated), MEJ-06. */
+/** The privacy notice and, since MEJ-16, the consent texts: both public. */
 @Injectable({ providedIn: 'root' })
 export class LegalApi {
   private readonly http = inject(HttpClient);

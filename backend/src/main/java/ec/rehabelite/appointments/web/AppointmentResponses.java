@@ -46,7 +46,9 @@ final class AppointmentResponses {
                     nullable = true) CancellationReason cancellationReason,
             @Schema(description = "MEJ-12: solo al reprogramar, las reservas de equipos que se liberaron porque no "
                     + "pudieron seguir a la cita", nullable = true)
-            @JsonInclude(JsonInclude.Include.NON_NULL) Integer releasedEquipmentReservations) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) Integer releasedEquipmentReservations,
+            @Schema(description = "MEJ-16: el paciente aún no acepta el tratamiento de sus datos (se agenda, pero no "
+                    + "recibe atención hasta aceptarlo)") boolean consentPending) {
 
         static AppointmentResponse of(AppointmentView view) {
             return of(view, null);
@@ -57,7 +59,8 @@ final class AppointmentResponses {
             return new AppointmentResponse(appointment.getId(), appointment.getPatientId(), view.patientName(),
                     appointment.getStaffRecordId(), view.physiotherapistName(), appointment.getAppointmentDate(),
                     appointment.getStartTime(), appointment.getEndTime(), appointment.getType(),
-                    appointment.getStatus(), appointment.getCancellationReason(), releasedEquipmentReservations);
+                    appointment.getStatus(), appointment.getCancellationReason(), releasedEquipmentReservations,
+                    view.consentPending());
         }
 
     }
@@ -188,7 +191,9 @@ final class AppointmentResponses {
             boolean canRecordAttendance,
             @Schema(description = "MEJ-10: sesión registrada desde la cita", nullable = true) Long sessionId,
             @Schema(description = "MEJ-10: se puede registrar la sesión desde la cita (tratamiento activo, sin sesión, "
-                    + "atendida o agendada y ya empezó)") boolean canRegisterSession) {
+                    + "atendida o agendada y ya empezó)") boolean canRegisterSession,
+            @Schema(description = "MEJ-16: el paciente aún no acepta el tratamiento de sus datos: no se le crea "
+                    + "historial ni se registran sesiones hasta que lo acepte") boolean consentPending) {
 
         static PhysioAppointmentResponse of(PhysioAppointment row) {
             Appointment appointment = row.appointment();
@@ -196,7 +201,7 @@ final class AppointmentResponses {
                     appointment.getAppointmentDate(), appointment.getStartTime(), appointment.getEndTime(),
                     appointment.getType(), appointment.getStatus(), row.hasClinicalRecord(),
                     row.activeTreatmentId(), row.treatmentInAssessment(), row.canRecordAttendance(), row.sessionId(),
-                    row.canRegisterSession());
+                    row.canRegisterSession(), row.consentPending());
         }
 
     }

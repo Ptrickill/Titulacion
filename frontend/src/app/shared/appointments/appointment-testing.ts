@@ -17,6 +17,7 @@ export function fakeAppointment(id: number, overrides: Partial<Appointment> = {}
     type: 'FOLLOW_UP',
     status: 'SCHEDULED',
     cancellationReason: null,
+    consentPending: false,
     ...overrides,
   };
 }
@@ -76,6 +77,7 @@ export function fakePhysioAppointment(
     sessionId: null,
     canRegisterSession: false,
     treatmentInAssessment: false,
+    consentPending: false,
     ...overrides,
   };
 }

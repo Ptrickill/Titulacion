@@ -41,6 +41,14 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/auth/confirm-email/confirm-email-page').then((m) => m.ConfirmEmailPage),
   },
+  // MEJ-16: the emailed consent link, accepted by the patient or its legal representative; Spanish for the same
+  // reason as the MEJ-01 links
+  {
+    path: 'consentimiento',
+    title: 'Consentimiento | Rehab Elite',
+    loadComponent: () =>
+      import('./features/auth/consent-link/consent-link-page').then((m) => m.ConsentLinkPage),
+  },
   // MEJ-06: the privacy notice in force, public (linked from the login page and the portal)
   {
     path: 'privacy-notice',

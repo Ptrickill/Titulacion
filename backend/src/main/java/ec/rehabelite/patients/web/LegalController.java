@@ -32,7 +32,8 @@ class LegalController {
     @GetMapping("/consents")
     @Operation(summary = "Textos de los consentimientos",
             description = "La versión vigente del texto de cada consentimiento (DATA_PROCESSING y "
-                    + "EMAIL_COMMUNICATIONS), en Markdown. Al registrarlo se envía la versión mostrada.")
+                    + "EMAIL_COMMUNICATIONS), en Markdown. Al aceptarlo se envía la versión mostrada. Público desde "
+                    + "MEJ-16: la página del enlace de consentimiento los muestra sin sesión.")
     @ApiResponse(responseCode = "200", description = "Textos vigentes, DATA_PROCESSING primero")
     List<LegalText> consents() {
         return catalog.consents();

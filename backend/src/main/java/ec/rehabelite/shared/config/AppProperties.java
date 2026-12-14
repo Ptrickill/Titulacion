@@ -46,7 +46,8 @@ public record AppProperties(
         @Valid @DefaultValue Compliance compliance,
         @Valid @DefaultValue Appointments appointments,
         @Valid @DefaultValue Assessments assessments,
-        @Valid @DefaultValue Exams exams) {
+        @Valid @DefaultValue Exams exams,
+        @Valid @DefaultValue Consents consents) {
 
     /**
      * Base URL of the Angular application (APP_FRONTEND_URL), without the trailing slash: the emailed links
@@ -249,6 +250,22 @@ public record AppProperties(
                     || (idleWarning.isPositive() && idleWarning.compareTo(idleTimeout) < 0);
         }
 
+    }
+
+    /**
+     * Consents given by the patient (MEJ-16): a request emailed to the patient carries a code of 6 digits, typed at the
+     * reception desk ({@code codeTtl}, 10 minutes, and {@code maxAttempts} wrong codes, 5), and a link
+     * ({@code linkTtl}, 48 hours); at most {@code maxSendsPerHour} requests per patient and hour (3). The public link
+     * pages stop answering an address after {@code maxInvalidLinks} unknown links (10) in {@code invalidLinkWindow}
+     * (15 minutes).
+     */
+    public record Consents(
+            @DefaultValue("10m") @NotNull Duration codeTtl,
+            @DefaultValue("48h") @NotNull Duration linkTtl,
+            @DefaultValue("5") @Positive int maxAttempts,
+            @DefaultValue("3") @Positive int maxSendsPerHour,
+            @DefaultValue("10") @Positive int maxInvalidLinks,
+            @DefaultValue("15m") @NotNull Duration invalidLinkWindow) {
     }
 
     /**

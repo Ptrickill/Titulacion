@@ -17,12 +17,20 @@ record ConsentHistoryResponse(
         @Schema(description = "Reemplazado por la aceptación de una versión nueva; null si no") Instant replacedAt,
         @Schema(description = "Fecha y hora de la revocación; null si no se revocó") Instant revokedAt,
         @Schema(description = "Cómo se revocó; null si no se revocó", example = "PORTAL")
-        ConsentChannel revocationChannel) {
+        ConsentChannel revocationChannel,
+        @Schema(description = "MEJ-16: por qué un paciente sin correo firmó en papel; null si no",
+                example = "Paciente adulto mayor sin correo electrónico.") String exceptionReason,
+        @Schema(description = "MEJ-16: por qué la recepción registró la revocación; null si no") String revocationReason,
+        @Schema(description = "MEJ-16: lo dio el representante legal de un menor de 15 años", example = "false")
+        boolean givenByRepresentative,
+        @Schema(description = "MEJ-16: quién era el representante cuando lo dio; null si no",
+                example = "María Pérez, Cédula 1710034065, Madre") String representativeLabel) {
 
     static ConsentHistoryResponse of(PatientConsent consent) {
         return new ConsentHistoryResponse(consent.getId(), consent.getType(), consent.getTextVersion(),
                 consent.getChannel(), consent.getGrantedAt(), consent.getReplacedAt(), consent.getRevokedAt(),
-                consent.getRevocationChannel());
+                consent.getRevocationChannel(), consent.getExceptionReason(), consent.getRevocationReason(),
+                consent.isGivenByRepresentative(), consent.getRepresentativeLabel());
     }
 
 }
