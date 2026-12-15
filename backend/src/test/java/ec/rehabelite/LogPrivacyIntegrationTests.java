@@ -55,6 +55,10 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
     private static final String ASSESSMENT_TEXT = "Valoración privada Ypsilon";
     /** MEJ-17: the text of "Otra (especifique)" never goes to the logs. */
     private static final String INSURER_TEXT = "Aseguradora privada Sigma";
+    /** MEJ-20: what the patient and the staff member complete by themselves. */
+    private static final String SELF_PHONE = "0987321654";
+    private static final String SELF_OCCUPATION = "Ocupación privada Lambda";
+    private static final String SELF_STREET = "Calle privada Omicron";
 
     @Autowired
     private MockMvc mockMvc;
@@ -223,6 +227,22 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
                         ASSESSMENT_TEXT))).andExpect(status().isUnprocessableContent());
         perform(physio, get("/api/treatments/{id}/assessment", treatmentId)).andExpect(status().isOk());
 
+        // MEJ-20: the patient reviews its own data in the portal (a wrong password, then a new email) and a staff
+        // member its own
+        String selfEmail = "zoraida.propia-" + UUID.randomUUID() + "@correo.ec";
+        User portalUser = userRepository.findById(userId).orElseThrow();
+        perform(portalUser, get("/api/portal/personal-data")).andExpect(status().isOk());
+        perform(portalUser, put("/api/portal/personal-data").contentType(MediaType.APPLICATION_JSON)
+                .content(ownPatientBody(selfEmail, "Clave.Equivocada2026"))).andExpect(status().isUnprocessableContent());
+        perform(portalUser, put("/api/portal/personal-data").contentType(MediaType.APPLICATION_JSON)
+                .content(ownPatientBody(selfEmail, "Clave.Privada2026"))).andExpect(status().isOk());
+        User selfStaff = createUser(Role.ADMINISTRATOR);
+        TestStaff.insertRecord(jdbc, selfStaff.getId(), "Recepción", "Logs " + UUID.randomUUID());
+        perform(selfStaff, put("/api/staff/me/personal-data").contentType(MediaType.APPLICATION_JSON).content("""
+                {"phone":"%s","email":"%s","address":{"provinceCode":"17","cantonCode":"1701","parishCode":"170156",
+                 "mainStreet":"%s","crossStreet":"Río Pita","reference":"Frente al parque"}}"""
+                .formatted(SELF_PHONE, selfStaff.getEmail(), SELF_STREET))).andExpect(status().isOk());
+
         // Consents, requests, export and erasure
         // MEJ-16: the patient revokes in its portal
         perform(userRepository.findById(userId).orElseThrow(),
@@ -264,7 +284,8 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
         for (String value : List.of(FIRST_NAME, LAST_NAME, "Zoraida", "Quintanilla", nationalId, email, newEmail,
                 "zoraida.", PHONE, NEW_PHONE, HABITS, OBSERVATION, ASSESSMENT_TEXT, "Dolor lumbar al levantar peso",
                 "Clave.Privada2026", TestExamFiles.SECRET, INSURER_TEXT, passport, renewedPassport, foreignEmail,
-                consentToken, "código: " + consentCode, "code=" + consentCode)) {
+                consentToken, "código: " + consentCode, "code=" + consentCode, SELF_PHONE, SELF_OCCUPATION,
+                SELF_STREET, selfEmail, "Clave.Equivocada2026")) {
             assertThat(logs).as("logs must not contain %s", value).doesNotContain(value);
         }
     }
@@ -285,6 +306,16 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
     private User createUser(Role role) {
         return userRepository.save(User.create("logs-" + UUID.randomUUID() + "@rehabelite.test", "not-a-real-hash",
                 "Usuario de logs", role, null, Instant.now()));
+    }
+
+    /** MEJ-20: body of PUT /api/portal/personal-data, with a new email and the current password. */
+    private static String ownPatientBody(String email, String currentPassword) {
+        return """
+                {"phone":"%s","email":"%s","currentPassword":"%s",
+                 "address":{"provinceCode":"17","cantonCode":"1701","parishCode":"170156","mainStreet":"%s",
+                            "crossStreet":"Río Pita","reference":"Frente al parque"},
+                 "occupation":"OTHER","occupationOther":"%s","educationLevel":"Superior"}"""
+                .formatted(SELF_PHONE, email, currentPassword, SELF_STREET, SELF_OCCUPATION);
     }
 
     /** POST or PUT body of a patient with a passport. */

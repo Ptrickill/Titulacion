@@ -41,6 +41,10 @@ class AccountProvisioningService implements AccountProvisioning {
     static final String EMAIL_IN_USE = "Ya existe una cuenta con ese correo electrónico.";
     static final String INACTIVE_EMAIL_CHANGE =
             "La cuenta de esta persona está desactivada. Reactívela antes de cambiar el correo.";
+    static final String PASSWORD_REQUIRED = "Escriba su contraseña actual para cambiar el correo.";
+    static final String WRONG_PASSWORD = "La contraseña actual no es correcta.";
+    static final String LOCKED_ACCOUNT =
+            "Demasiados intentos con una contraseña equivocada: la cuenta quedó bloqueada 15 minutos.";
 
     private static final Logger log = LoggerFactory.getLogger(AccountProvisioningService.class);
 
@@ -50,7 +54,20 @@ class AccountProvisioningService implements AccountProvisioning {
     private final CurrentUserProvider currentUserProvider;
     private final AuditLogService auditLogService;
     private final ApplicationEventPublisher events;
+    private final PasswordCheckAttempts passwordChecks;
     private final Clock clock;
+
+    @Override
+    public void verifyPassword(Long userId, String password) {
+        if (password == null || password.isEmpty()) {
+            throw new BusinessRuleException(PASSWORD_REQUIRED);
+        }
+        switch (passwordChecks.check(userId, password)) {
+            case MATCHES -> log.info("Current password confirmed userId={}", userId);
+            case WRONG -> throw new BusinessRuleException(WRONG_PASSWORD);
+            case LOCKED -> throw new BusinessRuleException(LOCKED_ACCOUNT);
+        }
+    }
 
     @Override
     public Long create(String email, String fullName, Role role) {

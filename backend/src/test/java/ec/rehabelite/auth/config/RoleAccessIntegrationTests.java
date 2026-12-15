@@ -73,6 +73,9 @@ class RoleAccessIntegrationTests extends AbstractIntegrationTest {
             new Area("/api/staff", "staff", null, OPERATIONS_DIRECTOR),
             new Area("/api/staff/stats", "staff", null, OPERATIONS_DIRECTOR),
             new Area("/api/staff/4", "staff", 4L, OPERATIONS_DIRECTOR),
+            // MEJ-20: every staff member reviews its own personal data; the patient, in the portal
+            new Area("/api/staff/me/personal-data", "staff", null, ADMINISTRATOR, PHYSIOTHERAPIST,
+                    OPERATIONS_DIRECTOR),
             // MEJ-04, MEJ-05: a physiotherapist's schedule (the reception reads it, the director also edits it),
             // "Mi horario" and the director's assignments
             new Area("/api/staff/4/schedule", "staff", 4L, ADMINISTRATOR, OPERATIONS_DIRECTOR),
@@ -121,6 +124,7 @@ class RoleAccessIntegrationTests extends AbstractIntegrationTest {
             new Area("/api/physio/appointments", "physio", null, PHYSIOTHERAPIST),
             new Area("/api/portal/appointments", "portal", null, PATIENT),
             new Area("/api/portal/consents", "portal", null, PATIENT),
+            new Area("/api/portal/personal-data", "portal", null, PATIENT),
             new Area("/api/icd10-diagnoses", "icd10-diagnoses", null, PHYSIOTHERAPIST),
             // MEJ-08: the structured assessment and its catalogs are only the physiotherapist's
             new Area("/api/clinical-catalogs", "clinical-catalogs", null, PHYSIOTHERAPIST),

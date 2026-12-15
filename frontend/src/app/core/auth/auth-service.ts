@@ -37,6 +37,11 @@ export interface UserSession {
   /** Missing in a session stored before MEJ-06: the defaults apply. */
   idleTimeoutSeconds?: number;
   idleWarningSeconds?: number;
+  /**
+   * MEJ-20: the review of the own personal data was already offered in this session ("Más tarde" or "Revisar mis
+   * datos"). Each login starts a new session, so it is offered again at the next one while it is pending.
+   */
+  personalDataReviewOffered?: boolean;
 }
 
 export const LOGIN_URL = '/api/auth/login';
@@ -70,6 +75,10 @@ export class AuthService {
   );
   readonly idleWarningMs = computed(
     () => (this.state()?.idleWarningSeconds ?? DEFAULT_IDLE_WARNING_SECONDS) * 1000,
+  );
+  /** MEJ-20: whether the review of the own personal data was already offered in this session. */
+  readonly personalDataReviewOffered = computed(
+    () => this.state()?.personalDataReviewOffered === true,
   );
   /** Whether the session lives in localStorage ("Recordarme"), shared by the tabs of the browser. */
   readonly remembered = computed(() => this.state() !== null && readsFrom(localStorage));
@@ -111,6 +120,14 @@ export class AuthService {
       return false;
     }
     return session !== null;
+  }
+
+  /** MEJ-20: the review of the own personal data was offered; it is not offered again until the next login. */
+  markPersonalDataReviewOffered(): void {
+    const session = this.state();
+    if (session && !session.personalDataReviewOffered) {
+      this.store({ ...session, personalDataReviewOffered: true }, this.remembered());
+    }
   }
 
   logout(): void {

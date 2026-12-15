@@ -145,6 +145,14 @@ export const PHYSIO_ROUTES: Routes = [
       ),
   },
   // MEJ-10: the former menu entries open their new place
+  // MEJ-20: "Mis datos", the own personal data, from the user menu
+  {
+    path: 'my-data',
+    title: 'Mis datos | Rehab Elite',
+    data: layout('form'),
+    loadComponent: () =>
+      import('../../shared/people/my-personal-data-page').then((m) => m.MyPersonalDataPage),
+  },
   { path: 'schedule', redirectTo: 'agenda' },
   { path: 'clinical-records', redirectTo: 'patients' },
   { path: 'timeline', redirectTo: 'patients' },

@@ -26,10 +26,18 @@ describe('ADMIN_ROUTES (MEJ-05: the reception)', () => {
     });
   });
 
-  it('serves the patient registry, the agenda (MEJ-07), the equipment occupancy (MEJ-12) and the patient records, and no staff record', () => {
+  it('serves the patient registry, the agenda (MEJ-07), the equipment occupancy (MEJ-12), the patient records and "Mis datos" (MEJ-20), and no staff record', () => {
     const pages = ADMIN_ROUTES.filter((route) => route.loadComponent).map((route) => route.path);
 
-    expect(pages).toEqual(['', 'patients', 'agenda', 'equipment', 'patients/:id', 'audit']);
+    expect(pages).toEqual([
+      '',
+      'patients',
+      'agenda',
+      'equipment',
+      'patients/:id',
+      'my-data',
+      'audit',
+    ]);
   });
 
   it('redirects the former registries to the patient registry', async () => {

@@ -44,6 +44,14 @@ export const ADMIN_ROUTES: Routes = [
   },
   // Former links ("Gestión de Usuarios" until MEJ-02, "Registro de Usuarios" until MEJ-05) keep working; a staff
   // record is no longer the reception's, so its link goes to the patient registry
+  // MEJ-20: "Mis datos", the own personal data, from the user menu
+  {
+    path: 'my-data',
+    title: 'Mis datos | Rehab Elite',
+    data: layout('form'),
+    loadComponent: () =>
+      import('../../shared/people/my-personal-data-page').then((m) => m.MyPersonalDataPage),
+  },
   { path: 'users', pathMatch: 'full', redirectTo: 'patients' },
   { path: 'people', pathMatch: 'full', redirectTo: 'patients' },
   { path: 'people/patients/:id', redirectTo: 'patients/:id' },

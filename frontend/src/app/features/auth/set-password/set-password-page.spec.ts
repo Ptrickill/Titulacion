@@ -150,6 +150,9 @@ describe('SetPasswordPage (MEJ-01)', () => {
       await harness.fixture.whenStable();
 
       expect(element.querySelector('.success')?.textContent).toContain('Su cuenta está activa.');
+      expect(element.querySelector('.success')?.textContent).toContain(
+        'Al ingresar, revise sus datos de contacto.',
+      );
       expect(link('Ir a iniciar sesión')?.getAttribute('href')).toContain('/login');
       expect(element.querySelector('form')).toBeNull();
     });

@@ -44,8 +44,9 @@ class AccountProvisioningServiceTests {
     private final AuditLogService auditLogService = mock(AuditLogService.class);
 
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final PasswordCheckAttempts passwordChecks = mock(PasswordCheckAttempts.class);
     private final AccountProvisioningService service = new AccountProvisioningService(userRepository, tokenService,
-            linkSender, currentUserProvider, auditLogService, events, Clock.fixed(NOW, ZoneOffset.UTC));
+            linkSender, currentUserProvider, auditLogService, events, passwordChecks, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void setUp() {
@@ -190,6 +191,27 @@ class AccountProvisioningServiceTests {
         ReflectionTestUtils.setField(user, "id", id);
         when(userRepository.findById(id)).thenReturn(Optional.of(user));
         return user;
+    }
+
+
+    /** MEJ-20: the current password before a person changes its own email. */
+    @Test
+    void verifyingThePasswordNeedsOneAndTellsAWrongOneFromALockedAccount() {
+        assertThatThrownBy(() -> service.verifyPassword(USER_ID, ""))
+                .isInstanceOf(ec.rehabelite.shared.domain.BusinessRuleException.class)
+                .hasMessage("Escriba su contraseña actual para cambiar el correo.");
+        assertThatThrownBy(() -> service.verifyPassword(USER_ID, null))
+                .hasMessage("Escriba su contraseña actual para cambiar el correo.");
+
+        when(passwordChecks.check(USER_ID, "buena")).thenReturn(PasswordCheckAttempts.Outcome.MATCHES);
+        when(passwordChecks.check(USER_ID, "mala")).thenReturn(PasswordCheckAttempts.Outcome.WRONG);
+        when(passwordChecks.check(USER_ID, "otra")).thenReturn(PasswordCheckAttempts.Outcome.LOCKED);
+
+        service.verifyPassword(USER_ID, "buena");
+        assertThatThrownBy(() -> service.verifyPassword(USER_ID, "mala"))
+                .hasMessage("La contraseña actual no es correcta.");
+        assertThatThrownBy(() -> service.verifyPassword(USER_ID, "otra"))
+                .hasMessage("Demasiados intentos con una contraseña equivocada: la cuenta quedó bloqueada 15 minutos.");
     }
 
 }

@@ -86,6 +86,10 @@ public class StaffRecord {
     @Column(name = "updated_at")
     private Instant updatedAt;
 
+    /** MEJ-20: when the staff member last reviewed its own personal data; null until it does. */
+    @Column(name = "personal_data_reviewed_at")
+    private Instant personalDataReviewedAt;
+
     /** New staff member registered in the people registry, with its new account. */
     public static StaffRecord register(String nationalId, StaffPersonalData data, Long userId, Long createdBy,
             Instant now) {
@@ -154,6 +158,42 @@ public class StaffRecord {
         return nationalId == null || sex == null || !PersonName.isValid(firstName) || !PersonName.isValid(lastName)
                 || !PersonAge.isWithin(birthDate, today, PersonAge.STAFF_MIN_AGE) || !EmailAddress.isValid(email)
                 || !PhoneNumber.isValid(phone) || !PostalAddress.followsRules(address);
+    }
+
+    /**
+     * MEJ-20: replaces only the data the staff member completes by itself (phone, email and structured address);
+     * nothing else of the record changes. Nothing is touched when it is the same.
+     *
+     * @return whether something changed (and updatedBy/updatedAt were set)
+     */
+    public boolean updateOwnData(String phone, String email, PostalAddress address, Long updatedBy, Instant now) {
+        String newPhone = phone == null ? null : phone.strip();
+        String newEmail = EmailAddress.normalize(email);
+        if (Objects.equals(newPhone, this.phone) && Objects.equals(newEmail, this.email)
+                && Objects.equals(address, this.address)) {
+            return false;
+        }
+        this.phone = newPhone;
+        this.email = newEmail;
+        this.address = address;
+        this.updatedBy = updatedBy;
+        this.updatedAt = now;
+        return true;
+    }
+
+    /** MEJ-20: the staff member reviewed its own data now, with or without changes. */
+    public void markPersonalDataReviewed(Instant now) {
+        personalDataReviewedAt = now;
+    }
+
+    /**
+     * MEJ-20: whether the review is offered at login: never reviewed, or the phone, the email or the address, which the
+     * staff member can complete by itself, are missing or outside their rules. The rest of {@link #needsCompletion}
+     * (national ID, birth date, sex, names) is completed by the operations director.
+     */
+    public boolean ownDataReviewPending() {
+        return personalDataReviewedAt == null || !PhoneNumber.isValid(phone) || !EmailAddress.isValid(email)
+                || !PostalAddress.followsRules(address);
     }
 
     /** Completed years on the given date; null without a birth date. */
