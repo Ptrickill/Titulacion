@@ -19,7 +19,7 @@ En la ficha, el expediente y la exportación se muestra el nombre; con BMI, con 
 
 ## Motivo de la lista
 
-- **Confiamed, BMI Igualas Médicas, Ecuasanitas e Inmedical:** tienen un formulario de reembolso oficial verificado, el que usará la hoja de reembolso de MEJ-21 (Jira RHE-108).
+- **Confiamed, BMI Igualas Médicas, Ecuasanitas e Inmedical:** tienen un formulario de reembolso oficial verificado, el que imprime la hoja de reembolso de MEJ-21 (Jira RHE-108; ver "Hojas de reembolso").
 - **Saludsa:** gestiona el reembolso en línea, sin un formulario en papel.
 - **Las demás** aseguradoras privadas se registran como "Otra (especifique)", con su nombre.
 
@@ -39,3 +39,25 @@ En la ficha, el expediente y la exportación se muestra el nombre; con BMI, con 
 ## Cambios
 
 Una aseguradora nueva, o una que se retira, va en una migración nueva (el `CHECK` de `ck_patients_health_insurer`) y en las dos listas, con su motivo en este documento.
+
+## Hojas de reembolso (MEJ-21, Jira RHE-108)
+
+El fisioterapeuta imprime desde el expediente la hoja de reembolso oficial **en blanco** de la aseguradora del paciente, llena a mano la sección del médico tratante y se la entrega. La aplicación no llena ningún campo ni hace el trámite del reembolso.
+
+Cada hoja se guarda **sin modificar** en `backend/src/main/resources/reimbursement-forms/`, tal como la publica la aseguradora; la aplicación la entrega con los mismos bytes. Daniel descargó los PDF desde el sitio oficial de cada aseguradora y verificó que fueran la versión vigente.
+
+| Aseguradora y plan | Archivo | URL oficial | Descarga | Versión que figura en el documento | Comprobación |
+|---|---|---|---|---|---|
+| Confiamed | `confiamed.pdf` | <https://www.confiamed.com/wp-content/uploads/2026/01/Solicitud-de-reembolso-2023-ed.pdf> | 15/12/2026 | "Solicitud pago reembolsos"; no trae un número de versión impreso (archivo "Solicitud de reembolso 2023", creado el 07/07/2023). 2 páginas | Igual byte a byte a la URL el 15/12/2026 |
+| BMI Igualas Médicas, plan Individual | `bmi-igualas-individual.pdf` | <https://www.bmicos.com/ecuador/wp-content/uploads/sites/9/2026/03/Formulario_de_Reembolsos_de_Gastos_Medicos_Individual-IgualasMedicas-EDITABLE-1-1.pdf> | 15/12/2026 | "Formulario de Reembolsos de Gastos Médicos Individual", registro de la Superintendencia de Compañías, Valores y Seguros N.º 53632 del 29/06/2021 (archivo de marzo de 2026). 1 página | Igual byte a byte a la URL el 15/12/2026 |
+| BMI Igualas Médicas, plan Corporativo | `bmi-igualas-corporate.pdf` | <https://www.bmicos.com/ecuador/wp-content/uploads/sites/9/2025/05/Formulario_de_Reclamos_de_Gastos_Medicos_Corporativo-igualas-EDITABLE_15.10.2024-1.pdf> | 15/12/2026 | "Formulario de Reembolsos de Gastos Médicos Corporativo", versión V3_15_10_2024. 2 páginas | Igual byte a byte a la URL el 15/12/2026 |
+| Ecuasanitas | `ecuasanitas.pdf` | <https://www.ecuasanitas.com/assets/files/SolicitudReembolso.pdf> | 15/12/2026 | "Formulario 4. Reclamación para gastos médicos", registro de la Superintendencia de Compañías, Valores y Seguros N.º 60798, oficio SCVS-IRCVSQ-DRS-2026-00038843-O del 26/02/2026. 2 páginas | No comparado con la URL el 15/12/2026; versión según el documento |
+| Inmedical | `inmedical.pdf` | <https://inmedical.com.ec/wp-content/uploads/2025/04/form_reemb2025.pdf> | 15/12/2026 | "Formulario de reembolso"; no trae un número de versión impreso (archivo "form_reemb2025", del 22/04/2025). 1 página | Igual byte a byte a la URL el 15/12/2026 |
+
+- **Saludsa** no tiene hoja: el expediente muestra "Esta aseguradora gestiona el reembolso en línea."
+- **"Otra (especifique)"**: el expediente muestra "Formulario no disponible: el paciente lo solicita a su aseguradora."
+- **Sin seguro**, o con seguro y la aseguradora aún por registrar: el expediente no muestra nada del reembolso.
+- El anexo "Consentimiento Pagos a Terceros" de BMI (opcional, cuando el reembolso se paga a otra persona) no se incluye (ajuste de Daniel del 14/12/2026).
+- Ninguno de los PDF está cifrado ni tiene contraseña, scripts ni archivos adjuntos (revisados con PDFBox el 15/12/2026).
+
+**Actualizar una hoja:** cuando una aseguradora publique una versión nueva, se descarga desde su sitio oficial, se **reemplaza el archivo** con el mismo nombre (sin modificarlo) y se actualiza su fila en esta tabla (URL, fecha de descarga y versión). No hace falta una migración. Si falta un archivo de la lista, o no es un PDF, la aplicación no arranca (`ReimbursementFormCatalog`).

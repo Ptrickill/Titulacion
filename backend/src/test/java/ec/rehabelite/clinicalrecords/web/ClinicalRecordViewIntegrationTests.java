@@ -89,15 +89,30 @@ class ClinicalRecordViewIntegrationTests extends AbstractIntegrationTest {
         view(physioToken, patientId)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.patient.hasHealthInsurance").value(true))
-                .andExpect(jsonPath("$.patient.healthInsurer").value("BMI Igualas Médicas (Corporativo)"));
+                .andExpect(jsonPath("$.patient.healthInsurer").value("BMI Igualas Médicas (Corporativo)"))
+                // MEJ-21: its official form can be printed
+                .andExpect(jsonPath("$.patient.reimbursement").value("PRINTABLE_FORM"));
 
-        // "Otra (especifique)" shows its text
+        // "Otra (especifique)" shows its text; the patient asks the insurer for its form
         jdbc.update("""
                 UPDATE patients SET health_insurer_code = 'OTHER', health_plan_type = NULL,
                                     health_insurer_other = 'Aseguradora de Prueba'
                 WHERE id = ?""", patientId);
         view(physioToken, patientId)
-                .andExpect(jsonPath("$.patient.healthInsurer").value("Aseguradora de Prueba"));
+                .andExpect(jsonPath("$.patient.healthInsurer").value("Aseguradora de Prueba"))
+                .andExpect(jsonPath("$.patient.reimbursement").value("FROM_INSURER"));
+
+        // MEJ-21: Saludsa handles the reimbursement online
+        jdbc.update("""
+                UPDATE patients SET health_insurer_code = 'SALUDSA', health_insurer_other = NULL WHERE id = ?""",
+                patientId);
+        view(physioToken, patientId).andExpect(jsonPath("$.patient.reimbursement").value("ONLINE"));
+
+        // With insurance but no insurer recorded yet, and without insurance: nothing about the reimbursement
+        jdbc.update("UPDATE patients SET health_insurer_code = NULL WHERE id = ?", patientId);
+        view(physioToken, patientId).andExpect(jsonPath("$.patient.reimbursement").isEmpty());
+        jdbc.update("UPDATE patients SET has_health_insurance = false WHERE id = ?", patientId);
+        view(physioToken, patientId).andExpect(jsonPath("$.patient.reimbursement").isEmpty());
     }
 
     @Test

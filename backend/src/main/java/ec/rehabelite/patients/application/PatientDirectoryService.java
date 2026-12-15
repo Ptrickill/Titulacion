@@ -15,6 +15,7 @@ import ec.rehabelite.patients.domain.Patient;
 import ec.rehabelite.patients.domain.PatientConsentRepository;
 import ec.rehabelite.patients.domain.PatientName;
 import ec.rehabelite.patients.domain.PatientRepository;
+import ec.rehabelite.patients.domain.ReimbursementForm;
 import ec.rehabelite.shared.domain.ClinicCalendar;
 import ec.rehabelite.shared.domain.EmailAddress;
 import java.time.Clock;
@@ -152,7 +153,8 @@ class PatientDirectoryService implements PatientDirectory {
                 patient.getFirstName(), patient.getLastName(), patient.getBirthDate(), patient.getSex().name(),
                 patient.getPhone(), patient.getEmail(), address.formatted(), address.complete(),
                 patient.occupationText(), patient.getEducationLevel(), patient.getHasHealthInsurance(),
-                patient.healthInsurerText(), patient.getAdmissionDate());
+                patient.healthInsurerText(), ReimbursementForm.optionOf(patient.insurer()),
+                patient.getAdmissionDate());
     }
 
 }

@@ -90,7 +90,8 @@ interface ClinicalRecordWebMapper {
                 patient.identification(), patient.medicalRecordNumber(), patient.firstName(), patient.lastName(), patient.birthDate(),
                 patient.ageOn(today), patient.sex(), patient.phone(), patient.email(), patient.address(),
                 patient.addressComplete(), patient.occupation(), patient.educationLevel(),
-                patient.hasHealthInsurance(), patient.healthInsurer(), patient.admissionDate());
+                patient.hasHealthInsurance(), patient.healthInsurer(), patient.reimbursement(),
+                patient.admissionDate());
         Treatment active = view.activeTreatment();
         ActiveTreatmentResponse activeResponse = active == null ? null : new ActiveTreatmentResponse(active.getId(),
                 toResponse(active.getDiagnosis()), active.getChiefComplaint(), active.getCurrentIllness(),

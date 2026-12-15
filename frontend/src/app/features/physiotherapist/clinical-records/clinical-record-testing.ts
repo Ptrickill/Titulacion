@@ -81,6 +81,7 @@ export function fakeClinicalRecord(
       educationLevel: 'Superior',
       hasHealthInsurance: true,
       healthInsurer: 'BMI Igualas Médicas (Corporativo)',
+      reimbursement: 'PRINTABLE_FORM',
       admissionDate: '2026-07-08',
     },
     clinicalRecord: {
