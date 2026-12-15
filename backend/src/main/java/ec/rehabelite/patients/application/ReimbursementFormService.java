@@ -6,6 +6,7 @@ import ec.rehabelite.patients.domain.Patient;
 import ec.rehabelite.patients.domain.PatientRepository;
 import ec.rehabelite.patients.domain.ReimbursementForm;
 import ec.rehabelite.shared.domain.ResourceNotFoundException;
+import java.util.Arrays;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,6 +32,17 @@ public class ReimbursementFormService {
 
     /** The form of a patient: the name the user sees and the PDF exactly as stored. */
     public record PrintableForm(String fileName, byte[] content) {
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof PrintableForm form && fileName.equals(form.fileName)
+                    && Arrays.equals(content, form.content);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * fileName.hashCode() + Arrays.hashCode(content);
+        }
 
         /** Never print the content, e.g. in logs or debugger views. */
         @Override

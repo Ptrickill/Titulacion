@@ -21,21 +21,24 @@ public class ReimbursementFormCatalog {
 
     private static final byte[] PDF_SIGNATURE = "%PDF-".getBytes(StandardCharsets.US_ASCII);
 
-    private final Map<ReimbursementForm, byte[]> contents = new EnumMap<>(ReimbursementForm.class);
+    private final Map<ReimbursementForm, byte[]> contents;
 
     public ReimbursementFormCatalog() {
-        this(ReimbursementFormCatalog::readResource);
+        contents = load(ReimbursementFormCatalog::readResource);
     }
 
-    ReimbursementFormCatalog(Function<String, byte[]> reader) {
+    /** Reads every form with the reader and checks that each one is a PDF. */
+    static Map<ReimbursementForm, byte[]> load(Function<String, byte[]> reader) {
+        Map<ReimbursementForm, byte[]> loaded = new EnumMap<>(ReimbursementForm.class);
         for (ReimbursementForm form : ReimbursementForm.values()) {
             byte[] content = reader.apply(form.resource());
             if (content.length < PDF_SIGNATURE.length
                     || !Arrays.equals(content, 0, PDF_SIGNATURE.length, PDF_SIGNATURE, 0, PDF_SIGNATURE.length)) {
                 throw new IllegalStateException("Reimbursement form is not a PDF: " + form.resource());
             }
-            contents.put(form, content);
+            loaded.put(form, content);
         }
+        return loaded;
     }
 
     /** A copy of the form exactly as stored. */

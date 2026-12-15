@@ -29,15 +29,25 @@ class ReimbursementFormCatalogTests {
 
     @Test
     void aMissingFileOrOneThatIsNotAPdfStopsTheApplication() {
-        assertThatThrownBy(() -> new ReimbursementFormCatalog(location -> {
+        assertThatThrownBy(() -> ReimbursementFormCatalog.load(location -> {
             throw new UncheckedIOException("Missing reimbursement form " + location, new java.io.IOException());
         })).isInstanceOf(UncheckedIOException.class).hasMessageContaining("reimbursement-forms/confiamed.pdf");
 
-        assertThatThrownBy(() -> new ReimbursementFormCatalog(
+        assertThatThrownBy(() -> ReimbursementFormCatalog.load(
                 location -> "<html></html>".getBytes(StandardCharsets.US_ASCII)))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("is not a PDF");
-        assertThatThrownBy(() -> new ReimbursementFormCatalog(location -> new byte[0]))
+        assertThatThrownBy(() -> ReimbursementFormCatalog.load(location -> new byte[0]))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void twoPrintableFormsAreEqualWhenTheirNameAndTheirBytesAre() {
+        var form = new ReimbursementFormService.PrintableForm("hoja-reembolso-confiamed.pdf", new byte[] {1, 2});
+        var same = new ReimbursementFormService.PrintableForm("hoja-reembolso-confiamed.pdf", new byte[] {1, 2});
+        var other = new ReimbursementFormService.PrintableForm("hoja-reembolso-confiamed.pdf", new byte[] {1, 3});
+
+        assertThat(form).isEqualTo(same).hasSameHashCodeAs(same).isNotEqualTo(other);
+        assertThat(form.toString()).isEqualTo("PrintableForm[hoja-reembolso-confiamed.pdf]");
     }
 
     @Test
