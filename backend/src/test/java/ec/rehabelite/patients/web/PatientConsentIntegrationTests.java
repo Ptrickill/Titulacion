@@ -250,7 +250,8 @@ class PatientConsentIntegrationTests extends AbstractIntegrationTest {
                  "sex":"FEMALE","phone":"0991112233",
                  "address":{"provinceCode":"17","cantonCode":"1701","parishCode":"170156","mainStreet":"Av. Ilaló",
                             "crossStreet":"Río Pita","reference":"Frente al parque"},
-                 "occupation":"RETIRED","educationLevel":"Primaria","hasHealthInsurance":true}"""
+                 "occupation":"RETIRED","educationLevel":"Primaria","hasHealthInsurance":true,
+                 "healthInsurer":"SALUDSA"}"""
                 .formatted(TestPatients.uniqueNationalId());
         String response = perform(reception, post("/api/patients").contentType(MediaType.APPLICATION_JSON)
                         .content(body))

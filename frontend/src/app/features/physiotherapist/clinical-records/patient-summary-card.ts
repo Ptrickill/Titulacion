@@ -25,13 +25,16 @@ export type SummaryCardPatient = Pick<
     address: string | Pick<PatientAddress, 'formatted'>;
     /** Null after an accepted erasure request (MEJ-06). */
     hasHealthInsurance: boolean | null;
+    /** MEJ-17: the name of the insurer, from the clinical record view; null without one. */
+    healthInsurer: string | null;
     admissionDate: string;
   }>;
 
 /**
  * Patient card at the top of the physiotherapist's clinical pages (prototype 04): identity and key facts. With
  * `showContact` it adds the admission date and a row with email, address and health insurance (HU-09). Since
- * MEJ-03 the address is the composed one, with the place names of INEC's catalog, and the insurance is yes/no.
+ * MEJ-03 the address is the composed one, with the place names of INEC's catalog; since MEJ-17 the insurance shows
+ * the name of the insurer ("Aseguradora por registrar" while the reception has not recorded it).
  */
 @Component({
   selector: 'app-patient-summary-card',
@@ -91,10 +94,7 @@ export type SummaryCardPatient = Pick<
             <mat-icon aria-hidden="true">verified_user</mat-icon
             ><span class="cdk-visually-hidden">Seguro de salud</span>
           </dt>
-          <dd>
-            Seguro de salud:
-            {{ p.hasHealthInsurance === null ? '—' : p.hasHealthInsurance ? 'Sí' : 'No' }}
-          </dd>
+          <dd>Seguro de salud: {{ insuranceText() }}</dd>
         </div>
       </dl>
     }
@@ -221,5 +221,17 @@ export class PatientSummaryCard {
   protected readonly addressText = computed(() => {
     const address = this.patient().address;
     return typeof address === 'string' ? address : (address?.formatted ?? '');
+  });
+
+  /** "No", "—" (erased), the insurer's name or, with insurance and no insurer yet, "Sí · Aseguradora por registrar". */
+  protected readonly insuranceText = computed(() => {
+    const { hasHealthInsurance, healthInsurer } = this.patient();
+    if (hasHealthInsurance === null || hasHealthInsurance === undefined) {
+      return '—';
+    }
+    if (!hasHealthInsurance) {
+      return 'No';
+    }
+    return healthInsurer ? healthInsurer : 'Sí · Aseguradora por registrar';
   });
 }

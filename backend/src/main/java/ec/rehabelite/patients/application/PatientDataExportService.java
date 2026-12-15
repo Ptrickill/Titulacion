@@ -63,12 +63,14 @@ public class PatientDataExportService {
     /**
      * Admission, personal and contact data; email, phone, address, occupation, education level, insurance, ethnic
      * self-identification and religion are null after an accepted erasure. MEJ-15: the type of identification, the
-     * national ID or the passport (the other one null) and the identification as shown.
+     * national ID or the passport (the other one null) and the identification as shown. MEJ-17: the private insurer
+     * as shown, or null.
      */
     public record PersonalDataExport(Long id, IdentificationType identificationType, String nationalId,
             String passportCountry, String passportNumber, String identification, String medicalRecordNumber,
             String firstName, String lastName, LocalDate birthDate, String sex, String phone, String email, String address,
-            String occupation, String educationLevel, Boolean hasHealthInsurance, String ethnicSelfIdentification,
+            String occupation, String educationLevel, Boolean hasHealthInsurance, String healthInsurer,
+            String ethnicSelfIdentification,
             String religion, LocalDate admissionDate, Instant registeredAt, Instant blockedAt,
             RepresentativeExport legalRepresentative) {
     }
@@ -111,8 +113,9 @@ public class PatientDataExportService {
                 patient.getLastName(), patient.getBirthDate(),
                 patient.getSex().name(), patient.getPhone(), patient.getEmail(), address.isEmpty() ? null : address,
                 patient.occupationText(), patient.getEducationLevel(), patient.getHasHealthInsurance(),
-                patient.getEthnicSelfIdentification(), patient.getReligion(), patient.getAdmissionDate(),
-                patient.getCreatedAt(), patient.getBlockedAt(), representative(patient.getRepresentative()));
+                patient.healthInsurerText(), patient.getEthnicSelfIdentification(), patient.getReligion(),
+                patient.getAdmissionDate(), patient.getCreatedAt(), patient.getBlockedAt(),
+                representative(patient.getRepresentative()));
         PortalAccountExport account = accounts.summary(patient.getPortalUserId())
                 .map(summary -> new PortalAccountExport(summary.status().name(), summary.lastLoginAt()))
                 .orElse(null);

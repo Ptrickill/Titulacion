@@ -16,14 +16,6 @@ export const EDUCATION_LEVELS: readonly string[] = [
   'Posgrado',
 ];
 
-export const HEALTH_INSURANCES: readonly string[] = [
-  'IESS',
-  'ISSFA',
-  'ISSPOL',
-  'Seguro privado',
-  'Ninguno',
-];
-
 /** Self-identification categories of the Ecuadorian census. */
 export const ETHNIC_IDENTIFICATIONS: readonly string[] = [
   'Mestizo',

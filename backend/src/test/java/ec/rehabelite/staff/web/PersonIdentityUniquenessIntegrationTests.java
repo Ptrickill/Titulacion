@@ -206,7 +206,8 @@ class PersonIdentityUniquenessIntegrationTests extends AbstractIntegrationTest {
                  "birthDate":"1968-04-12","sex":"FEMALE","phone":"0990000101","email":"%s",
                  "address":{"provinceCode":"17","cantonCode":"1701","parishCode":"170156","mainStreet":"Av. Ilaló",
                             "crossStreet":"Río Pita","reference":"Frente al parque"},
-                 "occupation":"ACCOUNTANT_OR_ADMINISTRATOR","educationLevel":"Superior","hasHealthInsurance":true}"""
+                 "occupation":"ACCOUNTANT_OR_ADMINISTRATOR","educationLevel":"Superior","hasHealthInsurance":true,
+                 "healthInsurer":"SALUDSA"}"""
                 .formatted(identification, TestPatients.today(), email);
     }
 

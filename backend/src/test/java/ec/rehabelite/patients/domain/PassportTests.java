@@ -104,7 +104,7 @@ class PassportTests {
         return new PersonalData("Valentina", "Restrepo Gómez", LocalDate.of(1991, 8, 21), Sex.FEMALE, "0990000116",
                 "valentina.restrepo@correo.ec",
                 new PostalAddress("17", "1701", "170112", "Av. de Prueba", "E5-20", "Calle Ficticia", "Departamento 4B"),
-                Occupation.ENGINEER_OR_ARCHITECT, null, "Superior", false, null, null);
+                Occupation.ENGINEER_OR_ARCHITECT, null, "Superior", false, null, null, null);
     }
 
 }

@@ -52,10 +52,10 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void appliesV1ToV25() {
+    void appliesV1ToV26() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
                 .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17", "18", "19", "20", "21", "22", "23", "24", "25");
+                        "17", "18", "19", "20", "21", "22", "23", "24", "25", "26");
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -151,6 +151,63 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
                             "Z96.6 Presencia de implante ortopédico articular");
             assertThat(other.queryForObject("SELECT diagnosis_code FROM treatments", String.class))
                     .isEqualTo("S72.0");
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
+        }
+    }
+
+    /**
+     * MEJ-17: V26 on a database at V25 with a patient with health insurance, one without it and one blocked by an
+     * erasure (null). No data changes: none of them gets an insurer (the insured one is "Datos por completar"), and the
+     * new checks keep the insurer only with insurance, the text only with OTHER and the plan only with BMI.
+     */
+    @Test
+    void v26AddsTheInsurerWithoutInventingOneForThePatientsRegisteredBefore() {
+        String database = "mej17_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE DATABASE " + database);
+        try {
+            String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+            DriverManagerDataSource dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                    POSTGRES.getPassword());
+            JdbcTemplate other = new JdbcTemplate(dataSource);
+            configure(dataSource).target("25").load().migrate();
+            String insert = """
+                    INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex,
+                                          has_health_insurance)
+                    VALUES (?, ?, 'Rosa', 'Ortiz', DATE '1968-04-12', 'FEMALE', ?) RETURNING id""";
+            String[] ids = {TestPatients.uniqueNationalId(), TestPatients.uniqueNationalId(),
+                    TestPatients.uniqueNationalId()};
+            Long insured = other.queryForObject(insert, Long.class, ids[0], ids[0], true);
+            Long uninsured = other.queryForObject(insert, Long.class, ids[1], ids[1], false);
+            Long blocked = other.queryForObject(insert, Long.class, ids[2], ids[2], null);
+
+            configure(dataSource).load().migrate();
+
+            assertThat(other.queryForList("""
+                    SELECT id || ':' || coalesce(has_health_insurance::text, '-') || ':'
+                           || coalesce(health_insurer_code, '-') || ':' || coalesce(health_insurer_other, '-') || ':'
+                           || coalesce(health_plan_type, '-')
+                    FROM patients ORDER BY id""", String.class))
+                    .containsExactly(insured + ":true:-:-:-", uninsured + ":false:-:-:-", blocked + ":-:-:-:-");
+            // The reception records the insurer of the insured patient later
+            other.update("UPDATE patients SET health_insurer_code = 'BMI_IGUALAS', health_plan_type = 'CORPORATE' "
+                    + "WHERE id = ?", insured);
+            other.update("UPDATE patients SET health_insurer_code = 'OTHER', health_plan_type = NULL, "
+                    + "health_insurer_other = 'Aseguradora de Prueba' WHERE id = ?", insured);
+            // Without insurance (or blocked) no insurer; no plan without BMI, no text without OTHER, no IESS
+            for (String invalid : List.of(
+                    "UPDATE patients SET health_insurer_code = 'SALUDSA' WHERE id = " + uninsured,
+                    "UPDATE patients SET health_insurer_code = 'SALUDSA' WHERE id = " + blocked,
+                    "UPDATE patients SET health_insurer_other = NULL WHERE id = " + insured,
+                    "UPDATE patients SET health_plan_type = 'INDIVIDUAL' WHERE id = " + insured,
+                    "UPDATE patients SET health_insurer_code = 'SALUDSA' WHERE id = " + insured,
+                    "UPDATE patients SET health_insurer_code = 'BMI_IGUALAS', health_insurer_other = NULL WHERE id = "
+                            + insured,
+                    "UPDATE patients SET health_insurer_code = 'IESS', health_insurer_other = NULL WHERE id = "
+                            + insured)) {
+                assertThatThrownBy(() -> other.update(invalid)).as(invalid)
+                        .rootCause().hasMessageContaining("ck_patients_health_");
+            }
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
         }

@@ -79,6 +79,37 @@ describe('PatientDetail', () => {
     expect(element.querySelector('a[href="/admin/patients"]')).toBeTruthy();
   });
 
+  describe('private insurer (MEJ-17)', () => {
+    it('shows the insurer of the patient with the plan of BMI', async () => {
+      await loaded(
+        fakePatient(25, {
+          healthInsurer: 'BMI_IGUALAS',
+          healthPlanType: 'CORPORATE',
+          healthInsurerName: 'BMI Igualas Médicas (Corporativo)',
+        }),
+      );
+      expect(element.textContent).toMatch(/Aseguradora\s*BMI Igualas Médicas \(Corporativo\)/);
+    });
+
+    it('says the insurer is still to be recorded for a patient registered before', async () => {
+      await loaded(
+        fakePatient(26, { healthInsurer: null, healthInsurerName: null, needsCompletion: true }),
+      );
+      expect(element.textContent).toMatch(/Aseguradora\s*Por registrar/);
+    });
+
+    it('shows no insurer without health insurance', async () => {
+      await loaded(
+        fakePatient(27, {
+          hasHealthInsurance: false,
+          healthInsurer: null,
+          healthInsurerName: null,
+        }),
+      );
+      expect(element.textContent).not.toContain('Aseguradora');
+    });
+  });
+
   it('edits the data and shows the saved record with its last update', async () => {
     await loaded();
     expect(element.textContent).toContain('Sin cambios desde el registro');

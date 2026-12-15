@@ -13,10 +13,13 @@ import static org.mockito.Mockito.when;
 import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
 import ec.rehabelite.auth.CurrentUserProvider;
+import ec.rehabelite.patients.domain.HealthInsurer;
+import ec.rehabelite.patients.domain.HealthPlanType;
 import ec.rehabelite.patients.domain.LegalRepresentative;
 import ec.rehabelite.patients.domain.Occupation;
 import ec.rehabelite.patients.domain.Patient;
 import ec.rehabelite.patients.domain.PatientIdentification;
+import ec.rehabelite.patients.domain.PatientInsurer;
 import ec.rehabelite.patients.domain.PatientRepository;
 import ec.rehabelite.patients.domain.PersonalData;
 import ec.rehabelite.shared.domain.BusinessRuleException;
@@ -85,7 +88,7 @@ class PatientRegistrationServiceTests {
         PersonalData data = personalData();
         PersonalData withoutEmail = new PersonalData(data.firstName(), data.lastName(), data.birthDate(), data.sex(),
                 data.phone(), " ", data.address(), data.occupation(), data.occupationOther(), data.educationLevel(),
-                data.hasHealthInsurance(), data.ethnicSelfIdentification(), data.religion());
+                data.hasHealthInsurance(), data.insurer(), data.ethnicSelfIdentification(), data.religion());
 
         Patient patient = service.register(new RegisterPatientCommand(PatientIdentification.nationalId(NATIONAL_ID),
                 null, withoutEmail, null));
@@ -99,7 +102,8 @@ class PatientRegistrationServiceTests {
         PersonalData data = personalData();
         PersonalData child = new PersonalData(data.firstName(), data.lastName(), LocalDate.of(2016, 3, 15),
                 data.sex(), data.phone(), data.email(), data.address(), data.occupation(), data.occupationOther(),
-                data.educationLevel(), data.hasHealthInsurance(), data.ethnicSelfIdentification(), data.religion());
+                data.educationLevel(), data.hasHealthInsurance(), data.insurer(), data.ethnicSelfIdentification(),
+                data.religion());
 
         assertThatThrownBy(() -> service.register(new RegisterPatientCommand(
                 PatientIdentification.nationalId(NATIONAL_ID), null, child, null)))
@@ -170,7 +174,8 @@ class PatientRegistrationServiceTests {
         return new PersonalData("Juan Carlos", "Pérez Gómez", LocalDate.of(1996, 3, 15), Sex.MALE, "0987654321",
                 "juan.perez@correo.ec",
                 new PostalAddress("17", "1701", "170156", "Av. Ilaló", "N12-34", "Río Pita", "Frente al parque"),
-                Occupation.ENGINEER_OR_ARCHITECT, null, "Superior", true, "Mestizo", "");
+                Occupation.ENGINEER_OR_ARCHITECT, null, "Superior", true,
+                new PatientInsurer(HealthInsurer.BMI_IGUALAS, null, HealthPlanType.CORPORATE), "Mestizo", "");
     }
 
 }

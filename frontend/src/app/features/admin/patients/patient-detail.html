@@ -209,6 +209,16 @@
             <span class="value">{{ patient.hasHealthInsurance ? 'Sí' : 'No' }}</span>
           }
         </div>
+        @if (patient.hasHealthInsurance) {
+          <div class="item">
+            <span class="label">Aseguradora</span>
+            @if (patient.healthInsurerName) {
+              <span class="value">{{ patient.healthInsurerName }}</span>
+            } @else {
+              <span class="value empty">Por registrar</span>
+            }
+          </div>
+        }
         <div class="item">
           <span class="label">Autoidentificación étnica</span>
           @if (patient.ethnicSelfIdentification) {

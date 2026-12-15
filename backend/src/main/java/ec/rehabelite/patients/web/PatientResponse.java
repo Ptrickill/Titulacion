@@ -1,6 +1,8 @@
 package ec.rehabelite.patients.web;
 
 import ec.rehabelite.catalogs.AddressView;
+import ec.rehabelite.patients.domain.HealthInsurer;
+import ec.rehabelite.patients.domain.HealthPlanType;
 import ec.rehabelite.patients.domain.IdentificationType;
 import ec.rehabelite.patients.domain.Occupation;
 import ec.rehabelite.shared.domain.Sex;
@@ -45,6 +47,14 @@ record PatientResponse(
         @Schema(description = "Nivel de instrucción", example = "Superior") String educationLevel,
         @Schema(description = "¿Tiene seguro de salud?; null si se borró por una solicitud de eliminación (MEJ-06)",
                 example = "true") Boolean hasHealthInsurance,
+        @Schema(description = "Aseguradora (MEJ-17); null sin seguro o si aún no se registró (\"Datos por completar\")",
+                example = "BMI_IGUALAS") HealthInsurer healthInsurer,
+        @Schema(description = "El texto de \"Otra (especifique)\"; null con otra aseguradora", example = "null")
+        String healthInsurerOther,
+        @Schema(description = "Tipo de plan de BMI Igualas Médicas; null con otra aseguradora", example = "CORPORATE")
+        HealthPlanType healthPlanType,
+        @Schema(description = "La aseguradora como se muestra: su nombre, con el plan si es BMI, o el texto de "
+                + "\"Otra\"", example = "BMI Igualas Médicas (Corporativo)") String healthInsurerName,
         @Schema(description = "Autoidentificación étnica; null si no se indicó", example = "Mestizo")
         String ethnicSelfIdentification,
         @Schema(description = "Religión; null si no se indicó", example = "Católica") String religion,

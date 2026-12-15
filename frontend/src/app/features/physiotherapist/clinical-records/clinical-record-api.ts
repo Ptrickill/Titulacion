@@ -148,6 +148,11 @@ export interface PatientProfile {
   occupation: string | null;
   educationLevel: string | null;
   hasHealthInsurance: boolean | null;
+  /**
+   * MEJ-17: the name of the private insurer ("BMI Igualas Médicas (Corporativo)", the text of "Otra"), or null without
+   * insurance or while the reception has not recorded it.
+   */
+  healthInsurer: string | null;
   admissionDate: string;
 }
 

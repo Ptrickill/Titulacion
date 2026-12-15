@@ -124,6 +124,23 @@ public class Patient {
     @Column(name = "has_health_insurance")
     private Boolean hasHealthInsurance;
 
+    /**
+     * MEJ-17: the private insurer, only with health insurance; null without it, after an accepted erasure, or for a
+     * patient with insurance registered before MEJ-17 ("Datos por completar" until the reception records it).
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "health_insurer_code", length = 20)
+    private HealthInsurer healthInsurerCode;
+
+    /** The short text of {@link HealthInsurer#OTHER} (MEJ-17); null with any other insurer. */
+    @Column(name = "health_insurer_other", length = 60)
+    private String healthInsurerOther;
+
+    /** The plan of {@link HealthInsurer#BMI_IGUALAS} (MEJ-17); null with any other insurer. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "health_plan_type", length = 15)
+    private HealthPlanType healthPlanType;
+
     @Column(name = "ethnic_self_identification", length = 50)
     private String ethnicSelfIdentification;
 
@@ -262,7 +279,21 @@ public class Patient {
 
     public PersonalData personalData() {
         return new PersonalData(firstName, lastName, birthDate, sex, phone, email, address, occupationCode,
-                occupationOther, educationLevel, Boolean.TRUE.equals(hasHealthInsurance), ethnicSelfIdentification, religion);
+                occupationOther, educationLevel, Boolean.TRUE.equals(hasHealthInsurance), insurer(),
+                ethnicSelfIdentification, religion);
+    }
+
+    /** The private insurer (MEJ-17), or null without one. */
+    public PatientInsurer insurer() {
+        return PatientInsurer.of(healthInsurerCode, healthInsurerOther, healthPlanType);
+    }
+
+    /**
+     * The insurer as shown (MEJ-17): its name, with the plan for BMI, or the text of "Otra"; null without one.
+     */
+    public String healthInsurerText() {
+        PatientInsurer insurer = insurer();
+        return insurer == null ? null : insurer.label();
     }
 
     private void apply(LocalDate admissionDate, PersonalData data) {
@@ -281,6 +312,10 @@ public class Patient {
         occupationOther = data.occupationOther();
         educationLevel = data.educationLevel();
         hasHealthInsurance = data.hasHealthInsurance();
+        PatientInsurer insurer = data.insurer();
+        healthInsurerCode = insurer == null ? null : insurer.insurer();
+        healthInsurerOther = insurer == null ? null : insurer.other();
+        healthPlanType = insurer == null ? null : insurer.planType();
         ethnicSelfIdentification = data.ethnicSelfIdentification();
         religion = data.religion();
     }
@@ -289,7 +324,8 @@ public class Patient {
      * Data to complete, required when the patient is edited: an address registered before the structured address or
      * outside the lengths of MEJ-14 ({@link PostalAddress#followsRules}), a phone outside the rule of
      * {@link PhoneNumber} (MEJ-03) and, since MEJ-14, names, email or age (on the given day, today in the clinic)
-     * outside their rules, or an occupation without a code or without the text of "Otra".
+     * outside their rules, or an occupation without a code or without the text of "Otra" and, since MEJ-17, a patient
+     * with health insurance and no insurer.
      */
     public boolean needsCompletion(LocalDate today) {
         return !PostalAddress.followsRules(address) || !PhoneNumber.isValid(phone)
@@ -297,7 +333,14 @@ public class Patient {
                 || email != null && !EmailAddress.isValid(email)
                 || !PersonAge.isWithin(birthDate, today, PersonAge.PATIENT_MIN_AGE)
                 || occupationCode == null || !occupationCode.acceptsOther(occupationOther)
+                || needsInsurer()
                 || needsRepresentative(today) && representative == null;
+    }
+
+    /** MEJ-17: with health insurance, the insurer is required (patients registered before MEJ-17 have none). */
+    private boolean needsInsurer() {
+        PatientInsurer insurer = insurer();
+        return Boolean.TRUE.equals(hasHealthInsurance) && (insurer == null || !insurer.isComplete());
     }
 
     /** MEJ-16: under 15 on the given day, its legal representative gives and revokes its consents (LOPDP art. 21). */
@@ -349,9 +392,10 @@ public class Patient {
 
     /**
      * Accepted erasure request (MEJ-06): blocks the patient and clears its email, phone and address and, since the
-     * adjustment delivered with MEJ-07, its occupation, education level, health insurance, ethnic self-identification
-     * and religion. Names, national ID, medical record number, birth date, sex and admission date stay: they identify
-     * the clinical record the law requires to keep. Irreversible.
+     * adjustment delivered with MEJ-07, its occupation, education level, health insurance (since MEJ-17 with its
+     * insurer, plan and text of "Otra"), ethnic self-identification and religion. Names, national ID, medical record
+     * number, birth date, sex and admission date stay: they identify the clinical record the law requires to keep.
+     * Irreversible.
      */
     public void blockAndClearPersonalData(Long blockedBy, Instant now) {
         email = null;
@@ -362,6 +406,9 @@ public class Patient {
         occupationOther = null;
         educationLevel = null;
         hasHealthInsurance = null;
+        healthInsurerCode = null;
+        healthInsurerOther = null;
+        healthPlanType = null;
         ethnicSelfIdentification = null;
         religion = null;
         this.blockedBy = blockedBy;

@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { Page } from '../../core/http/page';
 import { AddressValue } from '../forms/location-catalog';
+import { HealthInsurer, HealthPlanType } from './health-insurers';
 import { Occupation } from './occupations';
 import { PersonAccount } from './people-api';
 
@@ -45,6 +46,13 @@ export interface RegisterPatientRequest extends IdentificationRequest {
   educationLevel: string;
   /** "¿Tiene seguro de salud?" (MEJ-03). */
   hasHealthInsurance: boolean;
+  /**
+   * MEJ-17: with health insurance, the private insurer (required), the text of "Otra (especifique)" only with OTHER
+   * and the type of plan only with BMI Igualas Médicas; without insurance, all three null.
+   */
+  healthInsurer: HealthInsurer | null;
+  healthInsurerOther: string | null;
+  healthPlanType: HealthPlanType | null;
   ethnicSelfIdentification: string | null;
   religion: string | null;
   /** MEJ-16: required under 15 (LOPDP art. 21), null otherwise. */
@@ -121,8 +129,16 @@ export interface Patient
   occupationOther: string | null;
   educationLevel: string | null;
   hasHealthInsurance: boolean | null;
+  /**
+   * MEJ-17: the insurer as shown ("BMI Igualas Médicas (Corporativo)", the text of "Otra"), or null without one (no
+   * insurance, or a patient registered before MEJ-17 whose insurer is still to be recorded).
+   */
+  healthInsurerName: string | null;
   address: PatientAddress;
-  /** "Datos por completar": incomplete address, phone outside the rule (MEJ-03) or data outside the rules of MEJ-14. */
+  /**
+   * "Datos por completar": incomplete address, phone outside the rule (MEJ-03), data outside the rules of MEJ-14 or,
+   * since MEJ-17, health insurance without its insurer.
+   */
   needsCompletion: boolean;
   /** Equal to the national ID; EXT and 7 digits for a patient registered with a passport (MEJ-15). */
   medicalRecordNumber: string;

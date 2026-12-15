@@ -905,7 +905,8 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
                  "address":{"provinceCode":"17","cantonCode":"1701","parishCode":"170112",
                             "mainStreet":"Av. 6 de Diciembre","streetNumber":"N34-12","crossStreet":"Av. Portugal",
                             "reference":"Edificio azul"},
-                 "occupation":"ACCOUNTANT_OR_ADMINISTRATOR","educationLevel":"Superior","hasHealthInsurance":true}"""
+                 "occupation":"ACCOUNTANT_OR_ADMINISTRATOR","educationLevel":"Superior","hasHealthInsurance":true,
+                 "healthInsurer":"SALUDSA"}"""
                 .formatted(extraFields);
     }
 
