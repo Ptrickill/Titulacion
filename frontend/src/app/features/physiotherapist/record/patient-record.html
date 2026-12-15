@@ -20,9 +20,32 @@
         {{ r.patient.medicalRecordNumber }}</span
       >
       @if (r.patient.hasHealthInsurance) {
-        <span class="meta insurer"
-          >Aseguradora: {{ r.patient.healthInsurer ?? 'por registrar en recepción' }}</span
-        >
+        <div class="insurer-line">
+          <span class="meta insurer"
+            >Aseguradora: {{ r.patient.healthInsurer ?? 'por registrar en recepción' }}</span
+          >
+          <!-- MEJ-21: the official reimbursement form of the insurer, or why there is none -->
+          @switch (r.patient.reimbursement) {
+            @case ('PRINTABLE_FORM') {
+              <button
+                mat-stroked-button
+                type="button"
+                class="reimbursement-form"
+                [disabled]="printing()"
+                (click)="printReimbursementForm()"
+              >
+                <mat-icon aria-hidden="true">print</mat-icon>
+                Imprimir hoja de reembolso
+              </button>
+            }
+            @case ('ONLINE') {
+              <span class="meta reimbursement-note">{{ reimbursementNotes.ONLINE }}</span>
+            }
+            @case ('FROM_INSURER') {
+              <span class="meta reimbursement-note">{{ reimbursementNotes.FROM_INSURER }}</span>
+            }
+          }
+        </div>
       }
     </div>
     <div class="treatment">

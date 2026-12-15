@@ -2,6 +2,7 @@ package ec.rehabelite.clinicalrecords.web;
 
 import ec.rehabelite.clinicalrecords.domain.Severity;
 import ec.rehabelite.clinicalrecords.domain.TreatmentStatus;
+import ec.rehabelite.patients.ReimbursementOption;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -115,6 +116,10 @@ final class ClinicalRecordResponses {
             @Schema(description = "Aseguradora (MEJ-17): su nombre, con el plan si es BMI, o el texto de \"Otra\"; null "
                     + "sin seguro o si aún no se registró", example = "Saludsa")
             String healthInsurer,
+            @Schema(description = "Reembolso de la aseguradora (MEJ-21): PRINTABLE_FORM (se imprime su hoja oficial), "
+                    + "ONLINE (Saludsa: lo gestiona en línea) o FROM_INSURER (\"Otra\": el paciente la solicita a su "
+                    + "aseguradora); null sin aseguradora", example = "PRINTABLE_FORM")
+            ReimbursementOption reimbursement,
             LocalDate admissionDate) {
 
         @Override

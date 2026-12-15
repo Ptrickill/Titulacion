@@ -153,8 +153,16 @@ export interface PatientProfile {
    * insurance or while the reception has not recorded it.
    */
   healthInsurer: string | null;
+  /** MEJ-21: what the record offers for the reimbursement of that insurer, or null without one. */
+  reimbursement: ReimbursementOption | null;
   admissionDate: string;
 }
+
+/**
+ * MEJ-21: the official form of the insurer can be printed (PRINTABLE_FORM), Saludsa handles the reimbursement online
+ * (ONLINE), or the patient asks another insurer for its form (FROM_INSURER).
+ */
+export type ReimbursementOption = 'PRINTABLE_FORM' | 'ONLINE' | 'FROM_INSURER';
 
 /** The open treatment of the record view (active or, since MEJ-13, in assessment), with its current responsible. */
 export interface ActiveTreatment extends TreatmentFields {
@@ -203,6 +211,16 @@ export class ClinicalRecordApi {
    */
   exportRecord(patientId: number, format: 'pdf' | 'json'): Observable<Blob> {
     return this.http.get(`/api/patients/${patientId}/clinical-record/export.${format}`, {
+      responseType: 'blob',
+    });
+  }
+
+  /**
+   * MEJ-21: the official blank reimbursement form of the patient's insurer, exactly as the insurer publishes it; the
+   * API audits it as EXPORT Patient and sends it with no-store.
+   */
+  reimbursementForm(patientId: number): Observable<Blob> {
+    return this.http.get(`/api/patients/${patientId}/clinical-record/reimbursement-form`, {
       responseType: 'blob',
     });
   }

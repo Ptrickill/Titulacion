@@ -80,6 +80,9 @@ class SecurityConfig {
     static final String FILE_CONTENT_SECURITY_POLICY = "sandbox; default-src 'none'; frame-ancestors 'none'";
     static final java.util.regex.Pattern EXAM_FILE =
             java.util.regex.Pattern.compile("^/api/patients/[^/]+/clinical-record/exams/[^/]+/files/[^/]+$");
+    /** MEJ-21: the official reimbursement form is served like an exam file. */
+    static final java.util.regex.Pattern REIMBURSEMENT_FORM =
+            java.util.regex.Pattern.compile("^/api/patients/[^/]+/clinical-record/reimbursement-form$");
     static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=()";
 
     @Bean
@@ -130,7 +133,8 @@ class SecurityConfig {
         if (isDocumentation(path)) {
             return DOCUMENTATION_CONTENT_SECURITY_POLICY;
         }
-        return EXAM_FILE.matcher(path).matches() ? FILE_CONTENT_SECURITY_POLICY : API_CONTENT_SECURITY_POLICY;
+        return EXAM_FILE.matcher(path).matches() || REIMBURSEMENT_FORM.matcher(path).matches()
+                ? FILE_CONTENT_SECURITY_POLICY : API_CONTENT_SECURITY_POLICY;
     }
 
     private static JwtAuthenticationConverter jwtAuthenticationConverter() {

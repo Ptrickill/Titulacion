@@ -263,6 +263,29 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
         assertThat(entriesOf(pdfReader)).hasSize(1);
     }
 
+    /**
+     * MEJ-21: the blank reimbursement form carries no data of the patient, but it reveals the insurer: EXPORT of the
+     * patient, nothing else. Without a form (404) nothing is audited.
+     */
+    @Test
+    void printingTheReimbursementFormIsAuditedAsExportOfThePatient() throws Exception {
+        Long patientId = TestPatients.insert(jdbc, "Marta Lucía", "Reembolso Andrade");
+        jdbc.update("UPDATE patients SET has_health_insurance = true, health_insurer_code = 'CONFIAMED' WHERE id = ?",
+                patientId);
+        User printer = createUser(Role.PHYSIOTHERAPIST);
+
+        perform(printer, get("/api/patients/{id}/clinical-record/reimbursement-form", patientId))
+                .andExpect(status().isOk());
+
+        assertSingleEntry(printer, "EXPORT", "Patient", patientId);
+        assertThat(entriesOf(printer)).hasSize(1);
+
+        jdbc.update("UPDATE patients SET health_insurer_code = 'SALUDSA' WHERE id = ?", patientId);
+        perform(printer, get("/api/patients/{id}/clinical-record/reimbursement-form", patientId))
+                .andExpect(status().isNotFound());
+        assertThat(entriesOf(printer)).hasSize(1);
+    }
+
     @Test
     void editingTheHistoryIsAuditedAsUpdate() throws Exception {
         ClinicalData data = createRecord();

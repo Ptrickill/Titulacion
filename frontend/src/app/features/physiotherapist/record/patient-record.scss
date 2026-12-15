@@ -35,6 +35,19 @@
   font-size: 13px;
 }
 
+/* MEJ-21: the insurer with its reimbursement form, or the note of why there is none */
+.insurer-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.reimbursement-note {
+  font-style: italic;
+}
+
 .treatment {
   display: flex;
   flex: 1 1 260px;

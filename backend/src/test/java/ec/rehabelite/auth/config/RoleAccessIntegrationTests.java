@@ -96,6 +96,8 @@ class RoleAccessIntegrationTests extends AbstractIntegrationTest {
             // MEJ-11: the exams and their files
             new Area("/api/patients/12/clinical-record/exams", "patients", 12L, PHYSIOTHERAPIST),
             new Area("/api/patients/12/clinical-record/exams/4/files/5", "patients", 12L, PHYSIOTHERAPIST),
+            // MEJ-21: the reimbursement form of the patient's insurer
+            new Area("/api/patients/12/clinical-record/reimbursement-form", "patients", 12L, PHYSIOTHERAPIST),
             new Area("/api/data-requests/erasures", "data-requests", null, OPERATIONS_DIRECTOR),
             // HU-16: the AI summaries of a treatment and the data they send
             new Area("/api/treatments/9/ai-summaries", "treatments", 9L, PHYSIOTHERAPIST),

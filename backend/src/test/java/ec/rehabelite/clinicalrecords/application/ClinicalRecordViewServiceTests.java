@@ -25,6 +25,7 @@ import ec.rehabelite.clinicalrecords.domain.Treatment;
 import ec.rehabelite.clinicalrecords.domain.TreatmentStatus;
 import ec.rehabelite.patients.PatientDirectory;
 import ec.rehabelite.patients.PatientProfile;
+import ec.rehabelite.patients.ReimbursementOption;
 import ec.rehabelite.shared.domain.ResourceNotFoundException;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -138,7 +139,7 @@ class ClinicalRecordViewServiceTests {
     private static PatientProfile profile() {
         return new PatientProfile(PATIENT_ID, "1710034065", "Cédula 1710034065", "1710034065", "Juan Carlos", "Pérez Gómez",
                 LocalDate.of(1981, 3, 15), "MALE", "0991234567", "paciente@rehabelite.test", "Av. Amazonas", true,
-                "Ingeniero", "Superior", true, "Saludsa", LocalDate.of(2026, 7, 8));
+                "Ingeniero", "Superior", true, "Saludsa", ReimbursementOption.ONLINE, LocalDate.of(2026, 7, 8));
     }
 
     private static ClinicalHistoryData history() {

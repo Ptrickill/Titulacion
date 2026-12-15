@@ -17,6 +17,7 @@ import java.time.Period;
  * @param healthInsurer the private insurer as shown (MEJ-17): its name, with the plan for BMI, or the text of "Otra";
  *                      null without insurance or while it is still to be recorded. The physiotherapist sees it in the
  *                      record; no other module reads it (the portal, the reports and the AI summaries never do)
+ * @param reimbursement what the record offers for the reimbursement of that insurer (MEJ-21); null without one
  */
 public record PatientProfile(
         Long id,
@@ -35,6 +36,7 @@ public record PatientProfile(
         String educationLevel,
         Boolean hasHealthInsurance,
         String healthInsurer,
+        ReimbursementOption reimbursement,
         LocalDate admissionDate) {
 
     /** Completed years on the given date; the age is never stored. */
