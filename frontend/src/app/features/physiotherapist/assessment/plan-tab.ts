@@ -24,7 +24,7 @@ import { SEVERITIES, SEVERITY_LABELS } from '../clinical-records/clinical-labels
 import { Icd10Diagnosis, Severity } from '../clinical-records/clinical-record-api';
 import { Icd10Picker } from '../clinical-records/icd10-picker';
 import { AssessmentApi, ClinicalCatalog, Goal, Plan, ProcedureConsent } from './assessment-api';
-import { labelOf, todayIso } from './assessment-rules';
+import { groupInterventions, labelOf, todayIso } from './assessment-rules';
 import { openGoalDialog } from './goal-dialog';
 
 /**
@@ -178,6 +178,10 @@ export class PlanTab {
       ...component,
       items: this.catalog().icfItems.filter((item) => item.component === component.code),
     })),
+  );
+  /** MEJ-18: the interventions of the catalog by group, in one listbox. */
+  protected readonly interventionGroups = computed(() =>
+    groupInterventions(this.catalog().interventionGroups, this.catalog().interventions),
   );
   /** The invasive interventions chosen in the plan, each with its consent or a notice. */
   protected readonly invasive = computed(() =>

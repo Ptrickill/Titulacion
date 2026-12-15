@@ -50,6 +50,9 @@ describe('assessment rules (MEJ-08)', () => {
         metalImplants: null,
         activeCancer: null,
         impairedSensation: null,
+        anticoagulation: null,
+        deepVeinThrombosis: null,
+        epilepsy: true,
         note: null,
         conditions: [],
         surgeries: [],
@@ -66,7 +69,10 @@ describe('assessment rules (MEJ-08)', () => {
     expect(alerts.redFlags).toEqual([
       { code: 'SADDLE_ANESTHESIA', label: 'Anestesia en silla de montar' },
     ]);
-    expect(alerts.contraindications).toEqual([{ code: 'PACEMAKER', label: 'Marcapasos' }]);
+    expect(alerts.contraindications).toEqual([
+      { code: 'PACEMAKER', label: 'Marcapasos' },
+      { code: 'EPILEPSY', label: 'Epilepsia o crisis convulsivas' },
+    ]);
     expect(alerts.allergyDetails).toBe('Penicilina');
     expect(alertsOf(null, [], catalog).medicalReferralSuggested).toBe(false);
   });

@@ -4,13 +4,19 @@ import { EquipmentType, EquipmentUnitStatus } from './equipment-api';
 
 /** The same labels as `EquipmentType.label()` of the backend, in the order of the catalog. */
 export const EQUIPMENT_TYPE_LABELS: Record<EquipmentType, string> = {
-  ELECTROTHERAPY: 'Electroterapia (TENS)',
+  ELECTROTHERAPY: 'Electroterapia (corrientes analgésicas y de estimulación)',
   ULTRASOUND: 'Ultrasonido',
   LASER: 'Láser',
   MAGNETOTHERAPY: 'Magnetoterapia',
   THERMOTHERAPY: 'Termoterapia',
   CRYOTHERAPY: 'Crioterapia',
   TRACTION: 'Tracción',
+  PERCUSSION: 'Percutor de alta intensidad',
+  MASSAGER: 'Masajeador',
+  VIRTUAL_REALITY: 'Realidad virtual',
+  ROCHER_CAGE: 'Jaula de Rocher',
+  TREADMILL: 'Caminadora',
+  STATIONARY_BIKE: 'Bicicleta estática',
 };
 
 export const EQUIPMENT_TYPES = Object.keys(EQUIPMENT_TYPE_LABELS) as EquipmentType[];

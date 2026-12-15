@@ -2,6 +2,7 @@ package ec.rehabelite.sessions.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -200,6 +201,55 @@ class SoapSessionIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.detail").value("El equipo elegido no existe."));
     }
 
+    /**
+     * MEJ-18: the new interventions and the material used, not reservable: codes in the order of the catalog, kept
+     * with the intervention and its version, in the export, never in the portal.
+     */
+    @Test
+    void anInterventionRecordsTheMaterialUsedAndThePortalNeverSeesIt() throws Exception {
+        String withMaterial = "\"interventions\":[{\"intervention\":\"STRENGTHENING\",\"durationMinutes\":20,"
+                + "\"materials\":[\"ELASTIC_BAND\",\"WEIGHTS\"]},{\"intervention\":\"BALANCE_EXERCISES\","
+                + "\"durationMinutes\":10,\"materials\":[\"BOSU\"]},{\"intervention\":\"GAIT_TRAINING\","
+                + "\"durationMinutes\":15}],";
+
+        Long sessionId = idOf(register(session("COMPLETED", withMaterial))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.soap.interventions[*].code")
+                        .value(contains("STRENGTHENING", "GAIT_TRAINING", "BALANCE_EXERCISES")))
+                .andExpect(jsonPath("$.soap.interventions[0].materials[*].code").value(contains("WEIGHTS",
+                        "ELASTIC_BAND")))
+                .andExpect(jsonPath("$.soap.interventions[0].materials[*].label").value(contains("Pesas",
+                        "Banda elástica")))
+                .andExpect(jsonPath("$.soap.interventions[1].materials").isEmpty())
+                .andReturn().getResponse().getContentAsString());
+        assertThat(jdbc.queryForList("""
+                SELECT materials FROM therapy_session_interventions WHERE therapy_session_id = ? ORDER BY id""",
+                String.class, sessionId)).contains("WEIGHTS,ELASTIC_BAND", "BOSU").containsNull();
+        perform(physio, get("/api/therapy-sessions/{id}/versions", sessionId))
+                .andExpect(jsonPath("$[0].session.soap.interventions[0].materials[*].code")
+                        .value(contains("WEIGHTS", "ELASTIC_BAND")));
+        perform(physio, get("/api/patients/{id}/clinical-record/export.json", patientId))
+                .andExpect(jsonPath("$.clinicalRecord.treatments[0].sessions[0].soapDetails[0][1]")
+                        .value("Fortalecimiento (20 min, material: Pesas, Banda elástica); Entrenamiento de marcha "
+                                + "(15 min); Ejercicios de equilibrio (10 min, material: Bosu)"));
+
+        String portal = perform(patientAccount, get("/api/portal/treatments/{id}/sessions", treatmentId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].activitiesPerformed").value("Fortalecimiento, Entrenamiento de marcha, "
+                        + "Ejercicios de equilibrio. Movilización lumbar"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(portal).doesNotContain("material", "Pesas", "Banda elástica", "Bosu", "WEIGHTS", "equipment");
+
+        register(session("COMPLETED", "\"interventions\":[{\"intervention\":\"STRETCHING\",\"durationMinutes\":5,"
+                + "\"materials\":[\"TREADMILL\"]}],"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("El material no existe en el catálogo."));
+        register(session("COMPLETED", "\"interventions\":[{\"intervention\":\"STRETCHING\",\"durationMinutes\":5,"
+                + "\"materials\":[\"BOSU\",\"BOSU\"]}],"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Un material se repite en la intervención."));
+    }
+
     @Test
     void dryNeedlingNeedsTheConsentOfTheProcedure() throws Exception {
         String needling = "\"interventions\":[{\"intervention\":\"DRY_NEEDLING\",\"durationMinutes\":10}],";
@@ -331,7 +381,7 @@ class SoapSessionIntegrationTests extends AbstractIntegrationTest {
         String body = perform(patientAccount, get("/api/portal/treatments/{id}/sessions", treatmentId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].activitiesPerformed")
-                        .value("Terapia manual, TENS / electroterapia. Movilización lumbar"))
+                        .value("Terapia manual, Corrientes analgésicas (TENS). Movilización lumbar"))
                 .andExpect(jsonPath("$[0].homeExercises[0].name").value("Puente de glúteos"))
                 .andExpect(jsonPath("$[0].homeExercises[0].dosage")
                         .value("3 series de 10 repeticiones, 2 veces al día"))
@@ -351,7 +401,7 @@ class SoapSessionIntegrationTests extends AbstractIntegrationTest {
                         "Comparado con la sesión anterior", "Mediciones", "Tolerancia", "Intervenciones",
                         "Ejercicios para casa")))
                 .andExpect(jsonPath("$.clinicalRecord.treatments[0].sessions[0].soapDetails[3][1]")
-                        .value("Terapia manual (15 min); TENS / electroterapia (10 min)"));
+                        .value("Terapia manual (15 min); Corrientes analgésicas (TENS) (10 min)"));
         perform(physio, get("/api/patients/{id}/clinical-record/export.pdf", patientId)).andExpect(status().isOk());
     }
 
@@ -361,7 +411,21 @@ class SoapSessionIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.homeExercises[?(@.code == 'GLUTE_BRIDGE')].label")
                         .value(contains("Puente de glúteos")))
                 .andExpect(jsonPath("$.homeExercises[?(@.code == 'GLUTE_BRIDGE')].group")
-                        .value(contains("HIP_PELVIS")));
+                        .value(contains("HIP_PELVIS")))
+                // MEJ-18: the groups of the interventions, the material and the new templates
+                .andExpect(jsonPath("$.interventionGroups[*].code").value(contains("MANUAL_THERAPY",
+                        "THERAPEUTIC_EXERCISE", "NEUROREHABILITATION", "PHYSICAL_AGENTS", "OTHER")))
+                .andExpect(jsonPath("$.interventions[?(@.code == 'ELECTRICAL_STIMULATION')].label")
+                        .value(contains("Corrientes de estimulación (EMS)")))
+                .andExpect(jsonPath("$.interventions[?(@.code == 'STATIONARY_BIKE_EXERCISE')].equipmentType")
+                        .value(contains("STATIONARY_BIKE")))
+                .andExpect(jsonPath("$.interventions[?(@.code == 'VIRTUAL_REALITY_THERAPY')].group")
+                        .value(contains("NEUROREHABILITATION")))
+                .andExpect(jsonPath("$.materials[*].code").value(contains("WEIGHTS", "BOSU", "BOBATH_BALL",
+                        "ELASTIC_BAND")))
+                .andExpect(jsonPath("$.homeExercises[?(@.code == 'BAND_ROW')].label")
+                        .value(contains("Remo con banda elástica")))
+                .andExpect(jsonPath("$.contraindications[*].code").value(hasItem("EPILEPSY")));
     }
 
     /** A completed session of yesterday; {@code extra} goes as is at the start of the object. */

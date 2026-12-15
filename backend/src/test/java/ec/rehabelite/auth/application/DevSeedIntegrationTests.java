@@ -224,9 +224,15 @@ class DevSeedIntegrationTests {
      */
     @Test
     void seedsTheEquipmentAndReservationsInsideTheAppointmentsOfTheWeek() throws Exception {
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM equipment_units", Integer.class)).isEqualTo(8);
+        // MEJ-18: one unit of each new type, fourteen of the thirteen types
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM equipment_units", Integer.class)).isEqualTo(14);
         assertThat(jdbc.queryForObject("SELECT count(DISTINCT equipment_type) FROM equipment_units", Integer.class))
-                .isEqualTo(7);
+                .isEqualTo(13);
+        assertThat(jdbc.queryForList("""
+                SELECT equipment_type FROM equipment_units
+                WHERE code IN ('PERC-01', 'MASJ-01', 'RV-01', 'ROCH-01', 'CAM-01', 'BICI-01') ORDER BY code""",
+                String.class)).containsExactly("STATIONARY_BIKE", "TREADMILL", "MASSAGER", "PERCUSSION",
+                "ROCHER_CAGE", "VIRTUAL_REALITY");
         assertThat(jdbc.queryForObject("SELECT status FROM equipment_units WHERE code = 'MAG-01'", String.class))
                 .isEqualTo("MAINTENANCE");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM equipment_maintenance_blocks", Integer.class))

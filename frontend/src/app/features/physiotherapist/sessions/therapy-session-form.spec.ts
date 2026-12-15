@@ -1,6 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { MatSelect } from '@angular/material/select';
+import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { logInForTest } from '../../../core/auth/auth-testing';
@@ -338,6 +340,36 @@ describe('TherapySessionForm', () => {
     expect(component['exerciseRows']()).toEqual([
       { exercise: 'QUADRICEPS_SET', sets: 3, repetitions: 10, timesPerDay: 2 },
     ]);
+  });
+
+  it('opens the correction with the material used (MEJ-18)', async () => {
+    const soap = fakeSoap({
+      interventions: [
+        {
+          code: 'STRENGTHENING',
+          label: 'Fortalecimiento',
+          durationMinutes: 20,
+          materials: [
+            { code: 'WEIGHTS', label: 'Pesas' },
+            { code: 'ELASTIC_BAND', label: 'Banda elástica' },
+          ],
+        },
+      ],
+    });
+    await openEdit(7, { soap });
+
+    expect(component['interventions']()).toEqual([
+      {
+        intervention: 'STRENGTHENING',
+        durationMinutes: 20,
+        equipmentUnitId: null,
+        materials: ['WEIGHTS', 'ELASTIC_BAND'],
+      },
+    ]);
+    const material = harness.fixture.debugElement.query(
+      By.css('mat-select[aria-label="Material usado en Fortalecimiento"]'),
+    ).componentInstance as MatSelect;
+    expect(material.value).toEqual(['WEIGHTS', 'ELASTIC_BAND']);
   });
 
   it('folds the pain map, the measurements and the home exercises of a correction with their summary', async () => {

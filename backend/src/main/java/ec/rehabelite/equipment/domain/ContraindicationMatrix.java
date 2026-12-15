@@ -10,21 +10,27 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Which contraindications of the patient's history (MEJ-08) affect each type of equipment (MEJ-12, D73). A proposal
- * <b>to be validated by the clinic</b> (docs/clinical/validacion-clinica.md): it only warns, it never blocks a
- * reservation; the physiotherapist confirms the warning and the confirmation is audited.
+ * Which contraindications of the patient's history (MEJ-08) affect each type of equipment (MEJ-12, D73; MEJ-18, D49).
+ * A proposal <b>to be validated by the clinic</b> (docs/clinical/validacion-clinica.md): it only warns, it never blocks
+ * a reservation; the physiotherapist confirms the warning and the confirmation is audited. Every type is listed
+ * explicitly, so a new contraindication never joins a type by itself.
  *
  * <table>
  * <caption>Matrix</caption>
  * <tr><th>Type</th><th>Pacemaker</th><th>Pregnancy</th><th>Metal implants</th><th>Active cancer</th>
- * <th>Impaired sensation</th></tr>
- * <tr><td>Electrotherapy (TENS)</td><td>x</td><td>x</td><td></td><td>x</td><td>x</td></tr>
- * <tr><td>Ultrasound</td><td>x</td><td>x</td><td>x</td><td>x</td><td>x</td></tr>
- * <tr><td>Laser</td><td></td><td>x</td><td></td><td>x</td><td></td></tr>
- * <tr><td>Magnetotherapy</td><td>x</td><td>x</td><td>x</td><td>x</td><td></td></tr>
- * <tr><td>Thermotherapy</td><td></td><td>x</td><td></td><td>x</td><td>x</td></tr>
- * <tr><td>Cryotherapy</td><td></td><td></td><td></td><td></td><td>x</td></tr>
- * <tr><td>Traction</td><td></td><td>x</td><td>x</td><td>x</td><td></td></tr>
+ * <th>Impaired sensation</th><th>Anticoagulation</th><th>Deep vein thrombosis</th><th>Epilepsy</th></tr>
+ * <tr><td>Electrotherapy</td><td>x</td><td>x</td><td></td><td>x</td><td>x</td><td></td><td>x</td><td>x</td></tr>
+ * <tr><td>Ultrasound</td><td>x</td><td>x</td><td>x</td><td>x</td><td>x</td><td></td><td>x</td><td></td></tr>
+ * <tr><td>Laser</td><td></td><td>x</td><td></td><td>x</td><td></td><td></td><td></td><td></td></tr>
+ * <tr><td>Magnetotherapy</td><td>x</td><td>x</td><td>x</td><td>x</td><td></td><td></td><td></td><td></td></tr>
+ * <tr><td>Thermotherapy</td><td></td><td>x</td><td></td><td>x</td><td>x</td><td></td><td>x</td><td></td></tr>
+ * <tr><td>Cryotherapy</td><td></td><td></td><td></td><td></td><td>x</td><td></td><td></td><td></td></tr>
+ * <tr><td>Traction</td><td></td><td>x</td><td>x</td><td>x</td><td></td><td></td><td></td><td></td></tr>
+ * <tr><td>Percussion</td><td></td><td>x</td><td></td><td>x</td><td>x</td><td>x</td><td>x</td><td></td></tr>
+ * <tr><td>Massager</td><td></td><td></td><td></td><td>x</td><td>x</td><td>x</td><td>x</td><td></td></tr>
+ * <tr><td>Virtual reality</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td>x</td></tr>
+ * <tr><td>Rocher cage, treadmill, stationary bike</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+ * <td></td></tr>
  * </table>
  */
 public final class ContraindicationMatrix {
@@ -33,16 +39,30 @@ public final class ContraindicationMatrix {
 
     static {
         MATRIX.put(EquipmentType.ELECTROTHERAPY, EnumSet.of(Contraindication.PACEMAKER, Contraindication.PREGNANCY,
-                Contraindication.ACTIVE_CANCER, Contraindication.IMPAIRED_SENSATION));
-        MATRIX.put(EquipmentType.ULTRASOUND, EnumSet.allOf(Contraindication.class));
+                Contraindication.ACTIVE_CANCER, Contraindication.IMPAIRED_SENSATION,
+                Contraindication.DEEP_VEIN_THROMBOSIS, Contraindication.EPILEPSY));
+        MATRIX.put(EquipmentType.ULTRASOUND, EnumSet.of(Contraindication.PACEMAKER, Contraindication.PREGNANCY,
+                Contraindication.METAL_IMPLANTS, Contraindication.ACTIVE_CANCER, Contraindication.IMPAIRED_SENSATION,
+                Contraindication.DEEP_VEIN_THROMBOSIS));
         MATRIX.put(EquipmentType.LASER, EnumSet.of(Contraindication.PREGNANCY, Contraindication.ACTIVE_CANCER));
         MATRIX.put(EquipmentType.MAGNETOTHERAPY, EnumSet.of(Contraindication.PACEMAKER, Contraindication.PREGNANCY,
                 Contraindication.METAL_IMPLANTS, Contraindication.ACTIVE_CANCER));
         MATRIX.put(EquipmentType.THERMOTHERAPY, EnumSet.of(Contraindication.PREGNANCY,
-                Contraindication.ACTIVE_CANCER, Contraindication.IMPAIRED_SENSATION));
+                Contraindication.ACTIVE_CANCER, Contraindication.IMPAIRED_SENSATION,
+                Contraindication.DEEP_VEIN_THROMBOSIS));
         MATRIX.put(EquipmentType.CRYOTHERAPY, EnumSet.of(Contraindication.IMPAIRED_SENSATION));
         MATRIX.put(EquipmentType.TRACTION, EnumSet.of(Contraindication.PREGNANCY, Contraindication.METAL_IMPLANTS,
                 Contraindication.ACTIVE_CANCER));
+        MATRIX.put(EquipmentType.PERCUSSION, EnumSet.of(Contraindication.PREGNANCY, Contraindication.ACTIVE_CANCER,
+                Contraindication.IMPAIRED_SENSATION, Contraindication.ANTICOAGULATION,
+                Contraindication.DEEP_VEIN_THROMBOSIS));
+        MATRIX.put(EquipmentType.MASSAGER, EnumSet.of(Contraindication.ACTIVE_CANCER,
+                Contraindication.IMPAIRED_SENSATION, Contraindication.ANTICOAGULATION,
+                Contraindication.DEEP_VEIN_THROMBOSIS));
+        MATRIX.put(EquipmentType.VIRTUAL_REALITY, EnumSet.of(Contraindication.EPILEPSY));
+        MATRIX.put(EquipmentType.ROCHER_CAGE, EnumSet.noneOf(Contraindication.class));
+        MATRIX.put(EquipmentType.TREADMILL, EnumSet.noneOf(Contraindication.class));
+        MATRIX.put(EquipmentType.STATIONARY_BIKE, EnumSet.noneOf(Contraindication.class));
     }
 
     private ContraindicationMatrix() {

@@ -122,9 +122,11 @@ public record SoapDetails(SessionComparison comparedToPrevious, Tolerance tolera
 
     /**
      * An intervention of the catalog of the plan, applied for 1 to 120 minutes and, since MEJ-12, optionally with the
-     * unit of equipment used (only an intervention that needs equipment; the unit's type is checked by the service).
+     * unit of equipment used (only an intervention that needs equipment; the unit's type is checked by the service)
+     * and, since MEJ-18, the material used (not reservable, codes of the catalog, each once, in its order).
      */
-    public record AppliedIntervention(String code, int durationMinutes, Long equipmentUnitId) {
+    public record AppliedIntervention(String code, int durationMinutes, Long equipmentUnitId,
+            List<String> materials) {
 
         public AppliedIntervention {
             require(code != null, "Elija la intervención aplicada.");
@@ -133,10 +135,39 @@ public record SoapDetails(SessionComparison comparedToPrevious, Tolerance tolera
                     "La duración de una intervención va de 1 a 120 minutos.");
             require(equipmentUnitId == null || entry.equipmentType() != null,
                     entry.label() + " no usa un equipo.");
+            materials = normalizeMaterials(materials);
         }
 
         public AppliedIntervention(String code, int durationMinutes) {
-            this(code, durationMinutes, null);
+            this(code, durationMinutes, null, List.of());
+        }
+
+        public AppliedIntervention(String code, int durationMinutes, Long equipmentUnitId) {
+            this(code, durationMinutes, equipmentUnitId, List.of());
+        }
+
+        private static List<String> normalizeMaterials(List<String> materials) {
+            if (materials == null) {
+                return List.of();
+            }
+            Set<String> codes = new HashSet<>();
+            List<Entry> entries = new ArrayList<>();
+            for (String material : materials) {
+                require(material != null, "Elija el material usado.");
+                entries.add(material(material));
+                require(codes.add(material), "Un material se repite en la intervención.");
+            }
+            return entries.stream().sorted(Comparator.comparingInt(Entry::position)).map(Entry::code).toList();
+        }
+
+        private static Entry material(String code) {
+            return SessionCatalog.material(code)
+                    .orElseThrow(() -> new InvalidRequestException("El material no existe en el catálogo."));
+        }
+
+        /** The labels of the material used, e.g. "Pesas" and "Banda elástica". */
+        public List<String> materialLabels() {
+            return materials.stream().map(material -> material(material).label()).toList();
         }
 
         /** The type of equipment the intervention needs, or null. */
@@ -196,7 +227,8 @@ public record SoapDetails(SessionComparison comparedToPrevious, Tolerance tolera
 
     /**
      * The details as label and text, for the clinical export (MEJ-10): only the parts that were recorded, e.g.
-     * "Tolerancia" and "Buena", or "Intervenciones" and "Terapia manual (15 min); TENS / electroterapia (10 min)".
+     * "Tolerancia" and "Buena", or "Intervenciones" and "Terapia manual (15 min); Fortalecimiento (20 min, material:
+     * Pesas)".
      */
     public List<List<String>> describe() {
         List<List<String>> lines = new ArrayList<>();
@@ -213,7 +245,10 @@ public record SoapDetails(SessionComparison comparedToPrevious, Tolerance tolera
         }
         if (!interventions.isEmpty()) {
             lines.add(List.of("Intervenciones", String.join("; ", interventions.stream()
-                    .map(i -> i.label() + " (" + i.durationMinutes() + " min)").toList())));
+                    .map(i -> i.label() + " (" + i.durationMinutes() + " min"
+                            + (i.materials().isEmpty() ? "" : ", material: " + String.join(", ", i.materialLabels()))
+                            + ")")
+                    .toList())));
         }
         if (!homeExercises.isEmpty()) {
             lines.add(List.of("Ejercicios para casa", String.join("; ", homeExercises.stream()

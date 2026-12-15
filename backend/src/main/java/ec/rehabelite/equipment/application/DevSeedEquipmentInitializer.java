@@ -31,7 +31,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Synthetic equipment for the {@code dev} profile (MEJ-12, D80), after the appointments of the week
- * ({@code DevSeedAppointmentsInitializer}, order 100): eight units of the seven types, one of them in maintenance, a
+ * ({@code DevSeedAppointmentsInitializer}, order 100): fourteen units of the thirteen types (since MEJ-18, one of each
+ * new type; a database seeded before receives the missing codes), one of them in maintenance, a
  * maintenance block on the next clinic day and, if the week has no reservations yet, a reservation of the first 20
  * minutes of every other appointment of the week, on a free unit of a type that changes from one to the next. The
  * names are generic. Running it again changes nothing.
@@ -55,7 +56,13 @@ class DevSeedEquipmentInitializer implements ApplicationRunner {
             new SeedUnit("Equipo de magnetoterapia", "MAG-01", EquipmentType.MAGNETOTHERAPY, true),
             new SeedUnit("Compresero de calor húmedo", "TER-01", EquipmentType.THERMOTHERAPY, false),
             new SeedUnit("Equipo de crioterapia", "CRI-01", EquipmentType.CRYOTHERAPY, false),
-            new SeedUnit("Camilla de tracción", "TRA-01", EquipmentType.TRACTION, false));
+            new SeedUnit("Camilla de tracción", "TRA-01", EquipmentType.TRACTION, false),
+            new SeedUnit("Percutor de alta intensidad", "PERC-01", EquipmentType.PERCUSSION, false),
+            new SeedUnit("Masajeador eléctrico", "MASJ-01", EquipmentType.MASSAGER, false),
+            new SeedUnit("Equipo de realidad virtual", "RV-01", EquipmentType.VIRTUAL_REALITY, false),
+            new SeedUnit("Jaula de Rocher", "ROCH-01", EquipmentType.ROCHER_CAGE, false),
+            new SeedUnit("Caminadora", "CAM-01", EquipmentType.TREADMILL, false),
+            new SeedUnit("Bicicleta estática", "BICI-01", EquipmentType.STATIONARY_BIKE, false));
 
     private static final List<EquipmentType> ROTATION = List.of(EquipmentType.ELECTROTHERAPY,
             EquipmentType.ULTRASOUND, EquipmentType.THERMOTHERAPY, EquipmentType.LASER, EquipmentType.CRYOTHERAPY);

@@ -9,13 +9,15 @@ import {
 } from './equipment-api';
 
 /** Synthetic data of the equipment for the tests (MEJ-12). */
-export function fakeUnitSummary(overrides: Partial<EquipmentUnitSummary> = {}): EquipmentUnitSummary {
+export function fakeUnitSummary(
+  overrides: Partial<EquipmentUnitSummary> = {},
+): EquipmentUnitSummary {
   return {
     id: 1,
     name: 'Electroestimulador TENS',
     code: 'TENS-01',
     type: 'ELECTROTHERAPY',
-    typeLabel: 'Electroterapia (TENS)',
+    typeLabel: 'Electroterapia (corrientes analgésicas y de estimulación)',
     status: 'AVAILABLE',
     statusLabel: 'Disponible',
     ...overrides,
@@ -39,7 +41,9 @@ export function fakeBlock(overrides: Partial<MaintenanceBlock> = {}): Maintenanc
   };
 }
 
-export function fakeReservation(overrides: Partial<EquipmentReservation> = {}): EquipmentReservation {
+export function fakeReservation(
+  overrides: Partial<EquipmentReservation> = {},
+): EquipmentReservation {
   return {
     id: 30,
     appointmentId: 11,
@@ -47,7 +51,7 @@ export function fakeReservation(overrides: Partial<EquipmentReservation> = {}): 
     unitName: 'Electroestimulador TENS',
     unitCode: 'TENS-01',
     type: 'ELECTROTHERAPY',
-    typeLabel: 'Electroterapia (TENS)',
+    typeLabel: 'Electroterapia (corrientes analgésicas y de estimulación)',
     date: '2026-12-02',
     start: '08:00',
     end: '08:20',
@@ -109,7 +113,7 @@ export function fakeOptions(overrides: Partial<ReservationOptions> = {}): Reserv
         name: 'Electroestimulador TENS',
         code: 'TENS-01',
         type: 'ELECTROTHERAPY',
-        typeLabel: 'Electroterapia (TENS)',
+        typeLabel: 'Electroterapia (corrientes analgésicas y de estimulación)',
         status: 'AVAILABLE',
         available: true,
         unavailableReason: null,
@@ -119,7 +123,7 @@ export function fakeOptions(overrides: Partial<ReservationOptions> = {}): Reserv
         name: 'Electroestimulador portátil',
         code: 'TENS-02',
         type: 'ELECTROTHERAPY',
-        typeLabel: 'Electroterapia (TENS)',
+        typeLabel: 'Electroterapia (corrientes analgésicas y de estimulación)',
         status: 'AVAILABLE',
         available: false,
         unavailableReason: 'Reservado de 08:00 a 08:30',
@@ -151,7 +155,7 @@ export function fakeUsage(overrides: Partial<Usage> = {}): Usage {
         name: 'Electroestimulador TENS',
         code: 'TENS-01',
         type: 'ELECTROTHERAPY',
-        typeLabel: 'Electroterapia (TENS)',
+        typeLabel: 'Electroterapia (corrientes analgésicas y de estimulación)',
         status: 'AVAILABLE',
         usedMinutes: 90,
         usedHours: 1.5,

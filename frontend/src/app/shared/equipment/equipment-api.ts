@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 
-/** Type of a unit of equipment (MEJ-08, `shared.domain.EquipmentType`). */
+/** Type of a unit of equipment (MEJ-08, `shared.domain.EquipmentType`; the last six since MEJ-18). */
 export type EquipmentType =
   | 'ELECTROTHERAPY'
   | 'ULTRASOUND'
@@ -10,7 +10,13 @@ export type EquipmentType =
   | 'MAGNETOTHERAPY'
   | 'THERMOTHERAPY'
   | 'CRYOTHERAPY'
-  | 'TRACTION';
+  | 'TRACTION'
+  | 'PERCUSSION'
+  | 'MASSAGER'
+  | 'VIRTUAL_REALITY'
+  | 'ROCHER_CAGE'
+  | 'TREADMILL'
+  | 'STATIONARY_BIKE';
 
 /** Status of a unit (MEJ-12): only an available one is reserved. */
 export type EquipmentUnitStatus = 'AVAILABLE' | 'MAINTENANCE' | 'OUT_OF_SERVICE';
@@ -232,7 +238,10 @@ export class EquipmentApi {
   }
 
   planMaintenance(unitId: number, request: MaintenanceBlockRequest): Observable<BlockChange> {
-    return this.http.post<BlockChange>(`/api/equipment/units/${unitId}/maintenance-blocks`, request);
+    return this.http.post<BlockChange>(
+      `/api/equipment/units/${unitId}/maintenance-blocks`,
+      request,
+    );
   }
 
   cancelMaintenance(blockId: number): Observable<MaintenanceBlock> {

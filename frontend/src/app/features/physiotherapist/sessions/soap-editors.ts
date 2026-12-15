@@ -7,6 +7,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import type { EquipmentUnitSummary } from '../../../shared/equipment/equipment-api';
 import { ClinicalCatalog, Option } from '../assessment/assessment-api';
+import { groupInterventions } from '../assessment/assessment-rules';
 import { MEASUREMENT_KIND_LABELS, MEASUREMENT_SIDE_LABELS } from './session-labels';
 import {
   AppliedIntervention,
@@ -274,13 +275,18 @@ export class SessionMeasurements {
       [value]="selectedCodes()"
       (change)="choose($event.value)"
     >
-      @for (option of catalog().interventions; track option.code) {
-        <mat-chip-option [value]="option.code">
-          {{ option.label }}
-          @if (option.invasive) {
-            <mat-icon matChipTrailingIcon aria-hidden="true">vaccines</mat-icon>
+      @for (group of groups(); track group.code) {
+        <div class="chip-group" role="group" [attr.aria-label]="group.label">
+          <span class="chip-group-label" aria-hidden="true">{{ group.label }}</span>
+          @for (option of group.options; track option.code) {
+            <mat-chip-option [value]="option.code">
+              {{ option.label }}
+              @if (option.invasive) {
+                <mat-icon matChipTrailingIcon aria-hidden="true">vaccines</mat-icon>
+              }
+            </mat-chip-option>
           }
-        </mat-chip-option>
+        </div>
       }
     </mat-chip-listbox>
     @if (invasiveChosen()) {
@@ -324,6 +330,22 @@ export class SessionMeasurements {
                 </mat-form-field>
               }
             }
+            @if (catalog().materials.length > 0) {
+              <mat-form-field appearance="fill" subscriptSizing="dynamic" class="re-wrap-select">
+                <mat-label>Material usado (opcional)</mat-label>
+                <mat-select
+                  multiple
+                  [value]="item.materials ?? []"
+                  [disabled]="!editable()"
+                  [aria-label]="'Material usado en ' + labelOf(item.intervention)"
+                  (valueChange)="setMaterials(index, $event)"
+                >
+                  @for (material of catalog().materials; track material.code) {
+                    <mat-option [value]="material.code">{{ material.label }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            }
           </div>
         }
       </div>
@@ -340,6 +362,10 @@ export class SessionInterventions {
   /** MEJ-12: by type, the unit reserved for the appointment: an intervention of that type starts with it. */
   readonly reservedUnits = input<Partial<Record<string, number>>>({});
 
+  /** MEJ-18: the interventions of the catalog by group, in one listbox. */
+  protected readonly groups = computed(() =>
+    groupInterventions(this.catalog().interventionGroups, this.catalog().interventions),
+  );
   protected readonly selectedCodes = computed(() =>
     this.interventions().map((item) => item.intervention),
   );
@@ -361,8 +387,8 @@ export class SessionInterventions {
   }
 
   /**
-   * The chosen ones in the order of the catalog, keeping the duration and the unit of those already chosen. A new one
-   * that uses equipment starts with the unit reserved for the appointment, if any.
+   * The chosen ones in the order of the catalog, keeping the duration, the unit and the material (MEJ-18) of those
+   * already chosen. A new one that uses equipment starts with the unit reserved for the appointment, if any.
    */
   protected choose(codes: string[]): void {
     const current = new Map(this.interventions().map((item) => [item.intervention, item]));
@@ -378,8 +404,27 @@ export class SessionInterventions {
             intervention: option.code,
             durationMinutes: chosen?.durationMinutes ?? 10,
             equipmentUnitId: chosen ? (chosen.equipmentUnitId ?? null) : (reserved ?? null),
+            // MEJ-18: keeps the material of one already chosen
+            ...(chosen?.materials ? { materials: chosen.materials } : {}),
           };
         }),
+    );
+  }
+
+  /**
+   * MEJ-18: the material used (weights, bosu, Bobath ball, elastic band), in the order of its catalog. It is not
+   * equipment of the agenda: nothing is reserved. Without material the intervention carries none.
+   */
+  protected setMaterials(index: number, codes: string[]): void {
+    const ordered = this.catalog()
+      .materials.map((material) => material.code)
+      .filter((code) => codes.includes(code));
+    this.interventions.update((items) =>
+      items.map((item, position) =>
+        position === index
+          ? { ...item, materials: ordered.length > 0 ? ordered : undefined }
+          : item,
+      ),
     );
   }
 

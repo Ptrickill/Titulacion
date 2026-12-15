@@ -81,6 +81,27 @@ class SoapDetailsTests {
     }
 
     @Test
+    void theMaterialFollowsTheOrderOfItsCatalogAndIsDescribedWithTheIntervention() {
+        AppliedIntervention strengthening = new AppliedIntervention("STRENGTHENING", 20, null,
+                List.of("ELASTIC_BAND", "WEIGHTS"));
+        assertThat(strengthening.materials()).containsExactly("WEIGHTS", "ELASTIC_BAND");
+        assertThat(strengthening.materialLabels()).containsExactly("Pesas", "Banda elástica");
+        assertThat(new AppliedIntervention("STRETCHING", 5, null, null).materials()).isEmpty();
+        SoapDetails soap = new SoapDetails(null, null, List.of(),
+                List.of(strengthening, new AppliedIntervention("ELECTRICAL_STIMULATION", 10)), List.of());
+
+        assertThat(soap.describe()).containsExactly(List.of("Intervenciones",
+                "Fortalecimiento (20 min, material: Pesas, Banda elástica); "
+                        + "Corrientes de estimulación (EMS) (10 min)"));
+        assertThatThrownBy(() -> new AppliedIntervention("STRETCHING", 5, null, List.of("TREADMILL")))
+                .isInstanceOf(InvalidRequestException.class).hasMessage("El material no existe en el catálogo.");
+        assertThatThrownBy(() -> new AppliedIntervention("STRETCHING", 5, null, List.of("BOSU", "BOSU")))
+                .hasMessage("Un material se repite en la intervención.");
+        assertThatThrownBy(() -> new AppliedIntervention("STRETCHING", 5, null, java.util.Arrays.asList("BOSU", null)))
+                .hasMessage("Elija el material usado.");
+    }
+
+    @Test
     void onlyACompletedSessionHasSoapDetailsAndASessionNeedsActivitiesOrInterventions() {
         SoapDetails soap = new SoapDetails(SessionComparison.BETTER, null, List.of(), List.of(), List.of());
         assertThatThrownBy(() -> TherapySession.register(1L, 1, 7L, data(SessionStatus.NO_SHOW, "Faltó", soap),
@@ -91,7 +112,7 @@ class SoapDetailsTests {
                 .hasMessage("Indique las actividades realizadas o elija las intervenciones aplicadas.");
 
         SoapDetails withIntervention = new SoapDetails(null, Tolerance.GOOD, List.of(),
-                List.of(new AppliedIntervention("MANUAL_THERAPY", 20)), List.of());
+                List.of(new AppliedIntervention("MANUAL_THERAPY", 20, null, List.of("BOBATH_BALL"))), List.of());
         TherapySession session = TherapySession.register(1L, 1, 7L, 99L,
                 data(SessionStatus.COMPLETED, null, withIntervention), Instant.now());
         assertThat(session.getActivitiesPerformed()).isNull();

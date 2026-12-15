@@ -109,27 +109,48 @@ Código: `clinicalrecords.Contraindication` (Sí/No en "Antecedentes"); la cabec
 | Implantes metálicos | |
 | Cáncer activo | |
 | Alteración de la sensibilidad | |
+| Anticoagulación o trastorno de la coagulación (MEJ-18) | |
+| Trombosis venosa profunda (actual o reciente) (MEJ-18) | |
+| Epilepsia o crisis convulsivas (MEJ-18) | |
 
-**Matriz de contraindicaciones por equipo:** se completa en MEJ-12 (RHE-98), cuando el sistema avise al usar un equipo con una contraindicación del paciente.
+Las tres de MEJ-18 quedan vacías ("no preguntado") en los antecedentes registrados antes de V27.
+
+**Matriz de contraindicaciones por equipo:** sección 12 (MEJ-12; ampliada en MEJ-18).
 
 ## 8. Intervenciones del plan
 
-Fuente: **criterio del proyecto**. Código: `PlanCatalog.Intervention`. El tipo de equipo lo usará MEJ-12 (reserva de equipos); una intervención invasiva exige el consentimiento informado del procedimiento ("Consentimientos del procedimiento").
+Fuente: **criterio del proyecto** y, desde MEJ-18, las técnicas que pidió el dueño de la clínica (Jira RHE-105). Código: `PlanCatalog.Intervention` y `PlanCatalog.InterventionGroup`. El tipo de equipo sugiere la reserva de MEJ-12 (en la sesión, el equipo usado siempre es opcional); una intervención invasiva exige el consentimiento informado del procedimiento ("Consentimientos del procedimiento"). "Terapia manual" y "Ejercicio terapéutico" se conservan como opciones genéricas de su grupo.
 
-| Intervención | Equipo | Invasiva | Validado por la clínica (Sí/No, fecha) |
-|---|---|---|---|
-| Terapia manual | — | No | |
-| Ejercicio terapéutico | — | No | |
-| TENS / electroterapia | Electroterapia | No | |
-| Ultrasonido | Ultrasonido | No | |
-| Láser | Láser | No | |
-| Magnetoterapia | Magnetoterapia | No | |
-| Crioterapia | Crioterapia | No | |
-| Termoterapia | Termoterapia | No | |
-| Tracción | Tracción | No | |
-| Vendaje neuromuscular | — | No | |
-| Punción seca | — | **Sí** | |
-| Educación al paciente | — | No | |
+| Grupo | Intervención | Equipo | Invasiva | Validado por la clínica (Sí/No, fecha) |
+|---|---|---|---|---|
+| Terapia manual | Terapia manual | — | No | |
+| Terapia manual | Masaje descontracturante (MEJ-18) | — | No | |
+| Ejercicio terapéutico | Ejercicio terapéutico | — | No | |
+| Ejercicio terapéutico | Fortalecimiento; Estiramiento; Movilidad activa; Movilidad pasiva (MEJ-18) | — | No | |
+| Ejercicio terapéutico | Ejercicios en jaula de Rocher (MEJ-18) | Jaula de Rocher | No | |
+| Ejercicio terapéutico | Ejercicio en bicicleta estática (MEJ-18) | Bicicleta estática | No | |
+| Neurorrehabilitación y equilibrio | Entrenamiento de marcha (MEJ-18) | Caminadora (opcional) | No | |
+| Neurorrehabilitación y equilibrio | Ejercicios neurológicos; Ejercicios de coordinación; Ejercicios de equilibrio; Ejercicios con pelota de Bobath (MEJ-18) | — | No | |
+| Neurorrehabilitación y equilibrio | Terapia con realidad virtual (MEJ-18) | Realidad virtual | No | |
+| Agentes físicos y equipos | Corrientes analgésicas (TENS) (antes "TENS / electroterapia") | Electroterapia | No | |
+| Agentes físicos y equipos | Corrientes de estimulación (EMS) (MEJ-18) | Electroterapia | No | |
+| Agentes físicos y equipos | Ultrasonido | Ultrasonido | No | |
+| Agentes físicos y equipos | Láser | Láser | No | |
+| Agentes físicos y equipos | Magnetoterapia | Magnetoterapia | No | |
+| Agentes físicos y equipos | Crioterapia | Crioterapia | No | |
+| Agentes físicos y equipos | Termoterapia | Termoterapia | No | |
+| Agentes físicos y equipos | Tracción | Tracción | No | |
+| Agentes físicos y equipos | Terapia percutiva (MEJ-18) | Percutor de alta intensidad | No | |
+| Agentes físicos y equipos | Masaje con masajeador (MEJ-18) | Masajeador | No | |
+| Otras | Vendaje neuromuscular | — | No | |
+| Otras | Punción seca | — | **Sí** | |
+| Otras | Educación al paciente | — | No | |
+
+**Material no reservable (MEJ-18):** pesas, bosu, pelota de Bobath y banda elástica (`PlanCatalog.Material`). Se elige en cada intervención de la sesión como "material usado"; no es un equipo de la agenda, no tiene reservas ni ocupación y el portal nunca lo recibe.
+
+| Ítem | Validado por la clínica (Sí/No, fecha) |
+|---|---|
+| Lista de material: pesas, bosu, pelota de Bobath, banda elástica | |
 
 ## 9. Pruebas especiales
 
@@ -170,6 +191,9 @@ Fuente: **criterio del proyecto**. Las plantillas de ejercicios son genéricas y
 | Ejercicios para casa: hombro y muñeca | Retracción escapular; péndulo de hombro; deslizamiento del brazo en la pared; rotación externa con banda elástica; estiramiento de flexores de muñeca; apretar una pelota blanda | |
 | Ejercicios para casa: columna y cadera | Basculación pélvica acostado; flexión y extensión de espalda en cuatro apoyos; puente de glúteos; elevar brazo y pierna opuestos en cuatro apoyos; rodilla al pecho | |
 | Ejercicios para casa: rodilla, tobillo y pie | Contracción isométrica de cuádriceps; elevación de la pierna recta; deslizamiento del talón; sentarse y pararse de una silla; estiramiento de isquiotibiales; elevación de talones; bombeo de tobillo; equilibrio sobre un pie | |
+| Ejercicios para casa: estiramiento (MEJ-18) | Estiramiento de cuádriceps de pie; de gemelos en la pared; de piriforme; de pectorales en el marco de la puerta; lateral de cuello | |
+| Ejercicios para casa: fortalecimiento (MEJ-18) | Flexiones contra la pared; media sentadilla; almeja (abducción de cadera de lado); remo con banda elástica | |
+| Ejercicios para casa: equilibrio (MEJ-18) | Pararse con un pie delante del otro; caminar talón-punta; transferencia de peso de lado a lado | |
 | Dosis de un ejercicio | De 1 a 10 series, de 1 a 100 repeticiones y de 1 a 5 veces al día; el formulario propone 3 series de 10 repeticiones, 2 veces al día | |
 | Duración de una intervención aplicada | De 1 a 120 minutos; el formulario propone 10 | |
 | Mediciones clave de la sesión | Los mismos movimientos (grados, de -90 a 200) y grupos musculares (Daniels, 0 a 5) de las secciones 1 y 3 | |
@@ -179,17 +203,28 @@ Fuente: **criterio del proyecto**. Las plantillas de ejercicios son genéricas y
 
 ## 12. Contraindicaciones por tipo de equipo (MEJ-12)
 
-Fuente: **criterio del proyecto, a validar por la clínica** (D73). Cruza las cinco contraindicaciones de los antecedentes (sección 7) con los siete tipos de equipo. Al reservar un equipo, si el paciente tiene alguna de las contraindicaciones marcadas para su tipo, el sistema **avisa** y el fisioterapeuta confirma que las revisó; **nunca bloquea** la reserva. La confirmación queda registrada (quién y cuándo) y auditada. Código: `equipment.domain.ContraindicationMatrix`.
+Fuente: **criterio del proyecto, a validar por la clínica** (D73 y, desde MEJ-18, D49). Cruza las ocho contraindicaciones de los antecedentes (sección 7) con los trece tipos de equipo. Al reservar un equipo, si el paciente tiene alguna de las contraindicaciones marcadas para su tipo, el sistema **avisa** y el fisioterapeuta confirma que las revisó; **nunca bloquea** la reserva. La confirmación queda registrada (quién y cuándo) y auditada. Cada tipo lista sus contraindicaciones una por una: una contraindicación nueva nunca se suma sola a un tipo. Código: `equipment.domain.ContraindicationMatrix`.
 
-| Tipo de equipo | Marcapasos | Embarazo | Implantes metálicos | Cáncer activo | Sensibilidad alterada | Validado por la clínica (Sí/No, fecha) |
-|---|---|---|---|---|---|---|
-| Electroterapia (TENS) | x | x | | x | x | |
-| Ultrasonido | x | x | x | x | x | |
-| Láser | | x | | x | | |
-| Magnetoterapia | x | x | x | x | | |
-| Termoterapia | | x | | x | x | |
-| Crioterapia | | | | | x | |
-| Tracción | | x | x | x | | |
+| Tipo de equipo | Marcapasos | Embarazo | Implantes metálicos | Cáncer activo | Sensibilidad alterada | Anticoagulación | TVP | Epilepsia | Validado por la clínica (Sí/No, fecha) |
+|---|---|---|---|---|---|---|---|---|---|
+| Electroterapia (corrientes analgésicas y de estimulación) | x | x | | x | x | | x | x | |
+| Ultrasonido | x | x | x | x | x | | x | | |
+| Láser | | x | | x | | | | | |
+| Magnetoterapia | x | x | x | x | | | | | |
+| Termoterapia | | x | | x | x | | x | | |
+| Crioterapia | | | | | x | | | | |
+| Tracción | | x | x | x | | | | | |
+| Percutor de alta intensidad (MEJ-18) | | x | | x | x | x | x | | |
+| Masajeador (MEJ-18) | | | | x | x | x | x | | |
+| Realidad virtual (MEJ-18) | | | | | | | | x | |
+| Jaula de Rocher, caminadora, bicicleta estática (MEJ-18) | | | | | | | | | |
+
+**Evidencia de MEJ-18, a validar por la clínica** (no reemplaza el criterio clínico):
+
+- **TVP con masaje y percusión.** Un reporte de caso describe una tromboembolia venosa tras un masaje profundo vigoroso de las piernas en un hombre sano de 67 años (*Physician and Sportsmedicine*, 2010, [PubMed 21150153](https://pubmed.ncbi.nlm.nih.gov/21150153/)). El fabricante de percutores Therabody incluye la trombosis venosa profunda entre las contraindicaciones de sus equipos, aunque en otra sección la lista como precaución ([precauciones y contraindicaciones de Therabody](https://www.therabody.com/us/en-us/precautions-and-contraindications.html)).
+- **Anticoagulación.** Aparece como precaución en guías no revisadas por pares; en la misma página de Therabody, los "medicamentos que adelgazan la sangre" figuran en el grupo de otros productos, no en el de los percutores. Por eso es la entrada que más necesita la validación de la clínica.
+- **Epilepsia con realidad virtual.** Una minirrevisión de 2025 sobre realidad virtual en la rehabilitación tras un ACV considera la epilepsia fotosensible una contraindicación absoluta, aunque no reporta casos ([PMC12440349](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12440349/)). Una revisión de 2020 sobre la visión 3D y la realidad virtual en niños concluye que el riesgo es bajo ([PMC7023866](https://pmc.ncbi.nlm.nih.gov/articles/PMC7023866)). El sistema solo avisa.
+- **TVP en electroterapia, ultrasonido y termoterapia; epilepsia en electroterapia.** Criterio del proyecto, por precaución.
 
 | Ítem | Valor | Validado por la clínica (Sí/No, fecha) |
 |---|---|---|

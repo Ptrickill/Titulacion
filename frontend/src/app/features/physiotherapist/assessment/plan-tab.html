@@ -18,18 +18,17 @@
     <p class="block-note">
       Diagnóstico fisioterapéutico con la CIF de la Organización Mundial de la Salud.
     </p>
-    @for (group of icfGroups(); track group.code) {
-      <p class="chips-label" [id]="'icf-' + group.code">{{ group.label }}</p>
-      <mat-chip-listbox
-        multiple
-        formControlName="icfItems"
-        [attr.aria-labelledby]="'icf-' + group.code"
-      >
-        @for (item of group.items; track item.code) {
-          <mat-chip-option [value]="item.code">{{ item.code }} {{ item.title }}</mat-chip-option>
-        }
-      </mat-chip-listbox>
-    }
+    <!-- MEJ-18: one listbox for every component; one per component lost the chips of the others -->
+    <mat-chip-listbox multiple formControlName="icfItems" aria-label="Diagnóstico CIF">
+      @for (group of icfGroups(); track group.code) {
+        <div class="chip-group" role="group" [attr.aria-label]="group.label">
+          <span class="chip-group-label" aria-hidden="true">{{ group.label }}</span>
+          @for (item of group.items; track item.code) {
+            <mat-chip-option [value]="item.code">{{ item.code }} {{ item.title }}</mat-chip-option>
+          }
+        </div>
+      }
+    </mat-chip-listbox>
     <mat-form-field appearance="fill" subscriptSizing="dynamic" class="other">
       <mat-label>Nota del diagnóstico CIF</mat-label>
       <input matInput formControlName="icfNote" maxlength="300" autocomplete="off" />
@@ -65,14 +64,19 @@
         </mat-select>
       </mat-form-field>
     </div>
-    <p class="chips-label" id="interventions-label">Intervenciones previstas</p>
+    <p class="chips-label" aria-hidden="true">Intervenciones previstas</p>
     <mat-chip-listbox
       multiple
       formControlName="interventions"
-      aria-labelledby="interventions-label"
+      aria-label="Intervenciones previstas"
     >
-      @for (option of catalog().interventions; track option.code) {
-        <mat-chip-option [value]="option.code">{{ option.label }}</mat-chip-option>
+      @for (group of interventionGroups(); track group.code) {
+        <div class="chip-group" role="group" [attr.aria-label]="group.label">
+          <span class="chip-group-label" aria-hidden="true">{{ group.label }}</span>
+          @for (option of group.options; track option.code) {
+            <mat-chip-option [value]="option.code">{{ option.label }}</mat-chip-option>
+          }
+        </div>
       }
     </mat-chip-listbox>
 

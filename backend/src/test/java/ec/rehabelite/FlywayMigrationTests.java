@@ -52,10 +52,10 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void appliesV1ToV26() {
+    void appliesV1ToV27() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
                 .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17", "18", "19", "20", "21", "22", "23", "24", "25", "26");
+                        "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27");
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -208,6 +208,86 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
                 assertThatThrownBy(() -> other.update(invalid)).as(invalid)
                         .rootCause().hasMessageContaining("ck_patients_health_");
             }
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
+        }
+    }
+
+    /**
+     * MEJ-18: V27 on a database at V26 with a unit, a history and a session with an intervention. No data changes: the
+     * unit keeps its type, the intervention has no material and the history keeps the three new answers null ("not
+     * asked"). The new types are accepted, the material keeps its format and the Envers tables follow.
+     */
+    @Test
+    void v27AddsTheNewTypesTheMaterialAndTheContraindicationsWithoutChangingAnyData() {
+        String database = "mej18_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE DATABASE " + database);
+        try {
+            String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+            DriverManagerDataSource dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                    POSTGRES.getPassword());
+            JdbcTemplate other = new JdbcTemplate(dataSource);
+            configure(dataSource).target("26").load().migrate();
+            String unit = "INSERT INTO equipment_units (name, equipment_type, code) VALUES (?, ?, ?) RETURNING id";
+            Long tens = other.queryForObject(unit, Long.class, "TENS", "ELECTROTHERAPY", "TENS-01");
+            assertThatThrownBy(() -> other.queryForObject(unit, Long.class, "Caminadora", "TREADMILL", "CAM-01"))
+                    .rootCause().hasMessageContaining("ck_equipment_units_type");
+            Long physio = other.queryForObject("""
+                    INSERT INTO users (email, password_hash, full_name, role, email_verified_at)
+                    VALUES ('fisio@rehabelite.test', '$2a$10$hash', 'Fisio Uno', 'PHYSIOTHERAPIST', now())
+                    RETURNING id""", Long.class);
+            Long patient = other.queryForObject("""
+                    INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex)
+                    VALUES ('1710034065', '1710034065', 'Rosa', 'Ortiz', DATE '1968-04-12', 'FEMALE')
+                    RETURNING id""", Long.class);
+            Long record = other.queryForObject("INSERT INTO clinical_records (patient_id) VALUES (?) RETURNING id",
+                    Long.class, patient);
+            other.update("INSERT INTO clinical_backgrounds (clinical_record_id, pacemaker) VALUES (?, true)", record);
+            Long treatment = other.queryForObject("""
+                    INSERT INTO treatments (clinical_record_id, chief_complaint, start_date, status)
+                    VALUES (?, 'enc:v1:m', DATE '2026-11-01', 'IN_ASSESSMENT') RETURNING id""", Long.class, record);
+            Long session = other.queryForObject("""
+                    INSERT INTO therapy_sessions (treatment_id, sequence_number, session_date, session_time,
+                                                  session_type, clinical_observations, pain_score, progress_status,
+                                                  status, responsible_id)
+                    VALUES (?, 1, DATE '2026-11-30', TIME '08:00', 'Control', 'enc:v1:o', 4, 'STABLE', 'COMPLETED', ?)
+                    RETURNING id""", Long.class, treatment, physio);
+            other.update("""
+                    INSERT INTO therapy_session_interventions (therapy_session_id, intervention_code, duration_minutes,
+                                                               equipment_unit_id)
+                    VALUES (?, 'TENS', 10, ?)""", session, tens);
+
+            configure(dataSource).load().migrate();
+
+            assertThat(other.queryForObject("SELECT equipment_type FROM equipment_units WHERE id = ?", String.class,
+                    tens)).isEqualTo("ELECTROTHERAPY");
+            assertThat(other.queryForObject("""
+                    SELECT count(*) FROM therapy_session_interventions
+                    WHERE materials IS NULL AND equipment_unit_id = ?""", Integer.class, tens)).isEqualTo(1);
+            assertThat(other.queryForMap("""
+                    SELECT pacemaker, anticoagulation, deep_vein_thrombosis, epilepsy FROM clinical_backgrounds"""))
+                    .containsEntry("pacemaker", true).containsEntry("anticoagulation", null)
+                    .containsEntry("deep_vein_thrombosis", null).containsEntry("epilepsy", null);
+            for (String[] type : List.of(new String[] {"PERCUSSION", "PERC-01"}, new String[] {"MASSAGER", "MASJ-01"},
+                    new String[] {"VIRTUAL_REALITY", "RV-01"}, new String[] {"ROCHER_CAGE", "ROCH-01"},
+                    new String[] {"TREADMILL", "CAM-01"}, new String[] {"STATIONARY_BIKE", "BICI-01"})) {
+                assertThat(other.queryForObject(unit, Long.class, type[0], type[0], type[1])).isNotNull();
+            }
+            assertThatThrownBy(() -> other.queryForObject(unit, Long.class, "Ondas de choque", "SHOCK_WAVE", "OC-01"))
+                    .rootCause().hasMessageContaining("ck_equipment_units_type");
+            other.update("UPDATE therapy_session_interventions SET materials = 'WEIGHTS,ELASTIC_BAND'");
+            for (String invalid : List.of("weights", "WEIGHTS,", ",BOSU", "WEIGHTS, BOSU", "")) {
+                assertThatThrownBy(() -> other.update("UPDATE therapy_session_interventions SET materials = ?",
+                        invalid)).as(invalid).rootCause()
+                        .hasMessageContaining("ck_therapy_session_interventions_materials");
+            }
+            assertThat(other.queryForList("""
+                    SELECT table_name || '.' || column_name FROM information_schema.columns
+                    WHERE table_name IN ('therapy_session_interventions_aud', 'clinical_backgrounds_aud')
+                      AND column_name IN ('materials', 'anticoagulation', 'deep_vein_thrombosis', 'epilepsy')
+                    ORDER BY 1""", String.class)).containsExactly("clinical_backgrounds_aud.anticoagulation",
+                    "clinical_backgrounds_aud.deep_vein_thrombosis", "clinical_backgrounds_aud.epilepsy",
+                    "therapy_session_interventions_aud.materials");
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
         }

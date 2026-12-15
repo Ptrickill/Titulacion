@@ -85,6 +85,11 @@ final class AssessmentRequests {
             Boolean metalImplants,
             Boolean activeCancer,
             Boolean impairedSensation,
+            @Schema(nullable = true, description = "MEJ-18: anticoagulación o trastorno de la coagulación")
+            Boolean anticoagulation,
+            @Schema(nullable = true, description = "MEJ-18: trombosis venosa profunda (actual o reciente)")
+            Boolean deepVeinThrombosis,
+            @Schema(nullable = true, description = "MEJ-18: epilepsia o crisis convulsivas") Boolean epilepsy,
             @Schema(description = "Nota opcional") @Size(max = LONG_NOTE) String note,
             @Valid @Size(max = 40) List<ConditionRequest> conditions,
             @Valid @Size(max = 20) List<SurgeryRequest> surgeries,
@@ -92,7 +97,8 @@ final class AssessmentRequests {
 
         BackgroundData toData() {
             return new BackgroundData(physicalActivity, smoking, sleepQuality, workDemand, hasAllergies,
-                    allergyDetails, pacemaker, pregnancy, metalImplants, activeCancer, impairedSensation, note,
+                    allergyDetails, pacemaker, pregnancy, metalImplants, activeCancer, impairedSensation,
+                    anticoagulation, deepVeinThrombosis, epilepsy, note,
                     map(conditions, c -> new ConditionData(c.kind(), c.condition(), c.otherText())),
                     map(surgeries, s -> new SurgeryData(s.description(), s.year())),
                     map(medications, m -> new MedicationData(m.name(), m.dosage())));

@@ -13,7 +13,11 @@ describe('ReserveEquipmentDialog (MEJ-12)', () => {
   let backend: HttpTestingController;
   const close = vi.fn();
 
-  const appointment = fakePhysioAppointment(11, { date: '2026-12-02', start: '08:00', end: '08:45' });
+  const appointment = fakePhysioAppointment(11, {
+    date: '2026-12-02',
+    start: '08:00',
+    end: '08:45',
+  });
   const reserveButton = () =>
     Array.from(element.querySelectorAll<HTMLButtonElement>('mat-dialog-actions button')).find((b) =>
       b.textContent?.includes('Reservar'),
@@ -32,7 +36,9 @@ describe('ReserveEquipmentDialog (MEJ-12)', () => {
     backend = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(ReserveEquipmentDialog);
     element = fixture.nativeElement as HTMLElement;
-    const request = backend.expectOne((req) => req.url === '/api/physio/appointments/11/equipment-options');
+    const request = backend.expectOne(
+      (req) => req.url === '/api/physio/appointments/11/equipment-options',
+    );
     expect(request.request.params.keys()).toEqual([]);
     request.flush(options);
     await fixture.whenStable();
@@ -46,7 +52,7 @@ describe('ReserveEquipmentDialog (MEJ-12)', () => {
     const chips = Array.from(element.querySelectorAll('mat-chip-option')).map((chip) =>
       chip.textContent?.trim(),
     );
-    expect(chips[0]).toContain('Electroterapia (TENS)');
+    expect(chips[0]).toContain('Electroterapia (corrientes analgésicas y de estimulación)');
     expect(element.textContent).toContain('Del plan de tratamiento.');
     expect(element.textContent).toContain('Reservado de 08:00 a 08:30');
     const radios = element.querySelectorAll<HTMLInputElement>('mat-radio-button input');
@@ -64,7 +70,7 @@ describe('ReserveEquipmentDialog (MEJ-12)', () => {
         warnings: [
           {
             type: 'ELECTROTHERAPY',
-            typeLabel: 'Electroterapia (TENS)',
+            typeLabel: 'Electroterapia (corrientes analgésicas y de estimulación)',
             contraindications: [{ code: 'PACEMAKER', label: 'Marcapasos' }],
           },
         ],
@@ -101,7 +107,9 @@ describe('ReserveEquipmentDialog (MEJ-12)', () => {
         { detail: 'Ese equipo acaba de ser reservado en ese horario. Elija otro.' },
         { status: 409, statusText: 'Conflict' },
       );
-    const again = backend.expectOne((req) => req.url === '/api/physio/appointments/11/equipment-options');
+    const again = backend.expectOne(
+      (req) => req.url === '/api/physio/appointments/11/equipment-options',
+    );
     expect(again.request.params.get('start')).toBe('08:00');
     expect(again.request.params.get('end')).toBe('08:45');
     again.flush(fakeOptions());

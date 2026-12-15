@@ -12,7 +12,8 @@ describe('EquipmentCatalog (MEJ-12)', () => {
   let element: HTMLElement;
   let backend: HttpTestingController;
 
-  const clean = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
+  const clean = (node: Element | null | undefined) =>
+    node?.textContent?.replace(/\s+/g, ' ').trim();
   const menuItem = (text: string) =>
     Array.from(document.querySelectorAll<HTMLButtonElement>('[mat-menu-item]')).find((b) =>
       b.textContent?.includes(text),
@@ -25,7 +26,9 @@ describe('EquipmentCatalog (MEJ-12)', () => {
   }
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
     backend = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(EquipmentCatalog);
     element = fixture.nativeElement as HTMLElement;
@@ -50,7 +53,9 @@ describe('EquipmentCatalog (MEJ-12)', () => {
     const units = element.querySelectorAll('.unit');
     expect(units.length).toBe(2);
     expect(clean(units[0])).toContain('Electroestimulador TENS');
-    expect(clean(units[0])).toContain('TENS-01 · Electroterapia (TENS)');
+    expect(clean(units[0])).toContain(
+      'TENS-01 · Electroterapia (corrientes analgésicas y de estimulación)',
+    );
     expect(clean(units[0])).toContain('2 reservas que aún no terminan');
     expect(clean(units[0].querySelector('.block'))).toContain(
       'miércoles 2 de diciembre, 13:00–15:00 · Calibración preventiva',
@@ -60,7 +65,9 @@ describe('EquipmentCatalog (MEJ-12)', () => {
   });
 
   it('asks before releasing the reservations of a unit taken out of use', async () => {
-    element.querySelector<HTMLButtonElement>('[aria-label="Acciones de Electroestimulador TENS"]')!.click();
+    element
+      .querySelector<HTMLButtonElement>('[aria-label="Acciones de Electroestimulador TENS"]')!
+      .click();
     await fixture.whenStable();
     const confirm = vi
       .spyOn(TestBed.inject(MatDialog), 'open')
@@ -92,7 +99,9 @@ describe('EquipmentCatalog (MEJ-12)', () => {
   });
 
   it('shows the message of the API when the change fails for another reason', async () => {
-    element.querySelector<HTMLButtonElement>('[aria-label="Acciones de Electroestimulador TENS"]')!.click();
+    element
+      .querySelector<HTMLButtonElement>('[aria-label="Acciones de Electroestimulador TENS"]')!
+      .click();
     await fixture.whenStable();
     menuItem('En mantenimiento')!.click();
 
@@ -109,7 +118,9 @@ describe('EquipmentCatalog (MEJ-12)', () => {
       afterClosed: () => of(true),
     } as never);
     element
-      .querySelector<HTMLButtonElement>('[aria-label="Cancelar el mantenimiento del miércoles 2 de diciembre"]')!
+      .querySelector<HTMLButtonElement>(
+        '[aria-label="Cancelar el mantenimiento del miércoles 2 de diciembre"]',
+      )!
       .click();
 
     const request = backend.expectOne('/api/equipment/maintenance-blocks/7/cancellation');
@@ -117,6 +128,8 @@ describe('EquipmentCatalog (MEJ-12)', () => {
     request.flush(fakeBlock({ cancelled: true }));
     await answerUnits([fakeUnit()]);
 
-    expect(element.textContent).toContain('Se canceló el mantenimiento de Electroestimulador TENS.');
+    expect(element.textContent).toContain(
+      'Se canceló el mantenimiento de Electroestimulador TENS.',
+    );
   });
 });
