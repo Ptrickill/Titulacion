@@ -129,7 +129,8 @@ class AssessmentWebMapper {
     BackgroundResponse toResponse(BackgroundData data) {
         return new BackgroundResponse(name(data.physicalActivity()), name(data.smoking()), name(data.sleepQuality()),
                 name(data.workDemand()), data.hasAllergies(), data.allergyDetails(), data.pacemaker(),
-                data.pregnancy(), data.metalImplants(), data.activeCancer(), data.impairedSensation(), data.note(),
+                data.pregnancy(), data.metalImplants(), data.activeCancer(), data.impairedSensation(),
+                data.anticoagulation(), data.deepVeinThrombosis(), data.epilepsy(), data.note(),
                 data.conditions().stream().map(c -> new ConditionResponse(c.kind().name(), c.condition().name(),
                         c.otherText())).toList(),
                 data.surgeries().stream().map(s -> new SurgeryResponse(s.description(), s.year())).toList(),

@@ -32,6 +32,10 @@ const CONTRAINDICATION_FIELDS = [
   { field: 'metalImplants', code: 'METAL_IMPLANTS' },
   { field: 'activeCancer', code: 'ACTIVE_CANCER' },
   { field: 'impairedSensation', code: 'IMPAIRED_SENSATION' },
+  // MEJ-18 (D48)
+  { field: 'anticoagulation', code: 'ANTICOAGULATION' },
+  { field: 'deepVeinThrombosis', code: 'DEEP_VEIN_THROMBOSIS' },
+  { field: 'epilepsy', code: 'EPILEPSY' },
 ] as const;
 
 /**
@@ -79,6 +83,9 @@ export class BackgroundTab {
     metalImplants: new FormControl<boolean | null>(null),
     activeCancer: new FormControl<boolean | null>(null),
     impairedSensation: new FormControl<boolean | null>(null),
+    anticoagulation: new FormControl<boolean | null>(null),
+    deepVeinThrombosis: new FormControl<boolean | null>(null),
+    epilepsy: new FormControl<boolean | null>(null),
     personal: [[] as string[]],
     personalOther: ['', Validators.maxLength(150)],
     family: [[] as string[]],
@@ -164,6 +171,9 @@ export class BackgroundTab {
       metalImplants: value.metalImplants,
       activeCancer: value.activeCancer,
       impairedSensation: value.impairedSensation,
+      anticoagulation: value.anticoagulation,
+      deepVeinThrombosis: value.deepVeinThrombosis,
+      epilepsy: value.epilepsy,
       note: value.note.trim() || null,
       conditions: [
         ...conditions('PERSONAL', value.personal, value.personalOther),
@@ -206,7 +216,8 @@ export class BackgroundTab {
 
   private reset(background: Background | null): void {
     const conditions = background?.conditions ?? [];
-    const codes = (kind: string) => conditions.filter((c) => c.kind === kind).map((c) => c.condition);
+    const codes = (kind: string) =>
+      conditions.filter((c) => c.kind === kind).map((c) => c.condition);
     const other = (kind: string) =>
       conditions.find((c) => c.kind === kind && c.condition === 'OTHER')?.otherText ?? '';
     this.surgeries.clear();
@@ -229,6 +240,9 @@ export class BackgroundTab {
       metalImplants: background?.metalImplants ?? null,
       activeCancer: background?.activeCancer ?? null,
       impairedSensation: background?.impairedSensation ?? null,
+      anticoagulation: background?.anticoagulation ?? null,
+      deepVeinThrombosis: background?.deepVeinThrombosis ?? null,
+      epilepsy: background?.epilepsy ?? null,
       personal: codes('PERSONAL'),
       personalOther: other('PERSONAL'),
       family: codes('FAMILY'),

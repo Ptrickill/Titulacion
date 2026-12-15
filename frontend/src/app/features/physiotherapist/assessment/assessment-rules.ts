@@ -31,7 +31,11 @@ export function rangeReading(
   }
   if (movement.normalDegrees === 0) {
     if (degrees < 0) {
-      return { label: `Déficit de ${-degrees}°`, tone: 'warning', gradeLabel: 'Déficit de extensión' };
+      return {
+        label: `Déficit de ${-degrees}°`,
+        tone: 'warning',
+        gradeLabel: 'Déficit de extensión',
+      };
     }
     return degrees === 0
       ? { label: 'Extensión completa', tone: 'success', gradeLabel: 'Extensión completa' }
@@ -77,6 +81,26 @@ export function scaleReading(
   };
 }
 
+/** A group of the interventions of the catalog (MEJ-18) with its options, in the order of the catalog. */
+export interface InterventionGroup<T extends { group: string }> {
+  code: string;
+  label: string;
+  options: T[];
+}
+
+/** The given interventions by the groups of the catalog (MEJ-18), leaving out the groups without any. */
+export function groupInterventions<T extends { group: string }>(
+  groups: Option[],
+  options: T[],
+): InterventionGroup<T>[] {
+  return groups
+    .map((group) => ({
+      ...group,
+      options: options.filter((option) => option.group === group.code),
+    }))
+    .filter((group) => group.options.length > 0);
+}
+
 /** The label of a code in a catalog, or the code itself when it is not there. */
 export function labelOf(options: Option[], code: string | null | undefined): string {
   if (!code) {
@@ -91,6 +115,9 @@ const CONTRAINDICATIONS: [keyof Background, string][] = [
   ['metalImplants', 'METAL_IMPLANTS'],
   ['activeCancer', 'ACTIVE_CANCER'],
   ['impairedSensation', 'IMPAIRED_SENSATION'],
+  ['anticoagulation', 'ANTICOAGULATION'],
+  ['deepVeinThrombosis', 'DEEP_VEIN_THROMBOSIS'],
+  ['epilepsy', 'EPILEPSY'],
 ];
 
 /**

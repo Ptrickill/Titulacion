@@ -167,7 +167,7 @@ class EquipmentIntegrationTests extends AbstractIntegrationTest {
         perform(physio, reserve(appointment, tens, "08:00", "08:20", false))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value(startsWith("El paciente tiene contraindicaciones para "
-                        + "Electroterapia (TENS): Marcapasos.")))
+                        + "Electroterapia (corrientes analgésicas y de estimulación): Marcapasos.")))
                 .andExpect(jsonPath("$.contraindications").value(contains("PACEMAKER")));
         Long reservation = idOf(perform(physio, reserve(appointment, tens, "08:00", "08:20", true))
                 .andExpect(status().isCreated())
@@ -192,6 +192,39 @@ class EquipmentIntegrationTests extends AbstractIntegrationTest {
         perform(physio, get("/api/physio/appointments/{id}/equipment-reservations", appointment))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].id").value(contains(reservation.intValue(), noWarning.intValue())));
+    }
+
+    @Test
+    void theNewTypesAreReservedAndThePercussionWarnsAboutTheDeepVeinThrombosis() throws Exception {
+        Long record = TestTreatments.insertRecord(jdbc, patient);
+        jdbc.update("""
+                INSERT INTO clinical_backgrounds (clinical_record_id, deep_vein_thrombosis, anticoagulation, epilepsy)
+                VALUES (?, true, false, null)""", record);
+        TestTreatments.insertFor(jdbc, record, "ACTIVE", LocalDate.now().minusDays(10), 6, 10);
+        Long percussion = idOf(perform(director, post("/api/equipment/units").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Percutor\",\"code\":\"%s\",\"type\":\"PERCUSSION\"}".formatted(code("PERC"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.typeLabel").value("Percutor de alta intensidad")));
+        Long treadmill = unit("CAM", "TREADMILL");
+        Long appointment = insertAppointment(patient, staff, monday, "08:00", "SCHEDULED");
+
+        perform(physio, get("/api/physio/appointments/{id}/equipment-options", appointment))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.contraindications[*].code").value(contains("DEEP_VEIN_THROMBOSIS")))
+                .andExpect(jsonPath("$.warnings[?(@.type == 'PERCUSSION')].contraindications[*].code")
+                        .value(contains("DEEP_VEIN_THROMBOSIS")))
+                .andExpect(jsonPath("$.warnings[?(@.type == 'TREADMILL')]").isEmpty());
+        perform(physio, reserve(appointment, percussion, "08:00", "08:15", false))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value(startsWith("El paciente tiene contraindicaciones para "
+                        + "Percutor de alta intensidad: Trombosis venosa profunda (actual o reciente).")))
+                .andExpect(jsonPath("$.contraindications").value(contains("DEEP_VEIN_THROMBOSIS")));
+        perform(physio, reserve(appointment, percussion, "08:00", "08:15", true))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.contraindicationConfirmed").value(true));
+        perform(physio, reserve(appointment, treadmill, "08:15", "08:45", false))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.contraindicationConfirmed").value(false));
     }
 
     @Test

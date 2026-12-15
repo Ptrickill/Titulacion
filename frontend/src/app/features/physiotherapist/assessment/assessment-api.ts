@@ -58,6 +58,8 @@ export interface IcfOption {
 export interface InterventionOption extends Option {
   equipmentType: string | null;
   invasive: boolean;
+  /** MEJ-18: the code of its group (`interventionGroups`). */
+  group: string;
 }
 
 export interface TemplateOption extends Option {
@@ -105,6 +107,10 @@ export interface ClinicalCatalog {
   painDepths: Option[];
   /** MEJ-10: the templates of the home exercises, grouped by body region. */
   homeExercises: GroupedOption[];
+  /** MEJ-18: the groups of the interventions, in their order. */
+  interventionGroups: Option[];
+  /** MEJ-18: the material used in an intervention of a session; not reservable. */
+  materials: Option[];
 }
 
 export interface BodyZoneOption extends Option {
@@ -186,6 +192,10 @@ export interface Background {
   metalImplants: boolean | null;
   activeCancer: boolean | null;
   impairedSensation: boolean | null;
+  /** MEJ-18: null when not asked (histories recorded before). */
+  anticoagulation: boolean | null;
+  deepVeinThrombosis: boolean | null;
+  epilepsy: boolean | null;
   note: string | null;
   conditions: Condition[];
   surgeries: { description: string; year: number | null }[];

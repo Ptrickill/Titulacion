@@ -104,15 +104,21 @@ export const MEASUREMENT_SIDE_LABELS: Record<MeasurementSide, string> = {
 
 /** "Rodilla · Flexión izquierdo: 110°" or "Extensores de rodilla derecho: 4/5". */
 export function measurementText(measurement: SoapDetails['measurements'][number]): string {
-  const side = measurement.side === 'NONE' ? '' : ` ${MEASUREMENT_SIDE_LABELS[measurement.side].toLowerCase()}`;
+  const side =
+    measurement.side === 'NONE'
+      ? ''
+      : ` ${MEASUREMENT_SIDE_LABELS[measurement.side].toLowerCase()}`;
   const unit = measurement.kind === 'ROM' ? '°' : '/5';
   return `${measurement.label}${side}: ${measurement.value}${unit}`;
 }
 
-/** "Terapia manual (15 min)". */
+/** "Terapia manual (15 min)"; MEJ-18: "Fortalecimiento (20 min, material: Pesas, Banda elástica)". */
 export function interventionText(intervention: SoapDetails['interventions'][number]): string {
   const equipment = intervention.equipmentLabel ? `, ${intervention.equipmentLabel}` : '';
-  return `${intervention.label} (${intervention.durationMinutes} min${equipment})`;
+  const materials = intervention.materials?.length
+    ? `, material: ${intervention.materials.map((material) => material.label).join(', ')}`
+    : '';
+  return `${intervention.label} (${intervention.durationMinutes} min${equipment}${materials})`;
 }
 
 /** Whether the session recorded any SOAP detail (a session before MEJ-10 has none). */

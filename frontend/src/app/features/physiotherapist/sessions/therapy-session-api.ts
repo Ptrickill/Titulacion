@@ -31,6 +31,8 @@ export interface AppliedIntervention {
   durationMinutes: number;
   /** MEJ-12, optional: the unit used, only for an intervention that uses equipment, of its type. */
   equipmentUnitId?: number | null;
+  /** MEJ-18, optional: the codes of the material used (weights, bosu...), not reservable equipment. */
+  materials?: string[];
 }
 
 /** MEJ-10, P: a home exercise of a template with its dose. */
@@ -53,6 +55,8 @@ export interface SoapDetails {
     /** MEJ-12: the unit used, and its "name · code", or null. */
     equipmentUnitId?: number | null;
     equipmentLabel?: string | null;
+    /** MEJ-18: the material used, in the order of its catalog. */
+    materials?: { code: string; label: string }[];
   }[];
   homeExercises: {
     code: string;
@@ -104,11 +108,15 @@ export interface StaffRef {
   fullName: string | null;
 }
 
-export interface TherapySession
-  extends Omit<
-    TherapySessionRequest,
-    'patientInstructions' | 'comparedToPrevious' | 'tolerance' | 'measurements' | 'interventions' | 'homeExercises'
-  > {
+export interface TherapySession extends Omit<
+  TherapySessionRequest,
+  | 'patientInstructions'
+  | 'comparedToPrevious'
+  | 'tolerance'
+  | 'measurements'
+  | 'interventions'
+  | 'homeExercises'
+> {
   id: number;
   treatmentId: number;
   /** Assigned by the server; never changes. */

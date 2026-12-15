@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { MatChipOption } from '@angular/material/chips';
 import { MatDialog } from '@angular/material/dialog';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
@@ -238,6 +239,9 @@ describe('AssessmentPage (MEJ-08)', () => {
       hasAllergies: true,
       allergyDetails: 'Penicilina',
       pacemaker: true,
+      // MEJ-18
+      deepVeinThrombosis: true,
+      epilepsy: false,
     });
     background['form'].markAsDirty();
     background['addSurgery']();
@@ -251,6 +255,9 @@ describe('AssessmentPage (MEJ-08)', () => {
         hasAllergies: true,
         allergyDetails: 'Penicilina',
         pacemaker: true,
+        anticoagulation: null,
+        deepVeinThrombosis: true,
+        epilepsy: false,
         surgeries: [{ description: 'Artroscopia de rodilla', year: 2019 }],
         conditions: [],
       }),
@@ -260,7 +267,46 @@ describe('AssessmentPage (MEJ-08)', () => {
 
     const alerts = clean(element.querySelector('.alerts'));
     expect(alerts).toContain('Alergias: Penicilina');
-    expect(alerts).toContain('Contraindicación: Marcapasos');
+    expect(alerts).toContain('Marcapasos');
+    expect(alerts).toContain('Trombosis venosa profunda (actual o reciente)');
+    expect(alerts).not.toContain('Epilepsia');
+  });
+
+  it('groups the interventions of the plan and keeps the chips chosen in every group (MEJ-18)', async () => {
+    await open();
+    await openTab('Diagnóstico y plan');
+    const plan = tabInstance(PlanTab);
+    const groups = (listbox: string) =>
+      Array.from(
+        element.querySelectorAll(
+          `app-plan-tab mat-chip-listbox[aria-label="${listbox}"] .chip-group`,
+        ),
+      ).map((group) => group.getAttribute('aria-label'));
+    expect(groups('Diagnóstico CIF')).toEqual([
+      'Deficiencias',
+      'Limitaciones de la actividad',
+      'Restricciones de la participación',
+    ]);
+    expect(groups('Intervenciones previstas')).toEqual([
+      'Terapia manual',
+      'Ejercicio terapéutico',
+      'Agentes físicos y equipos',
+      'Otras',
+    ]);
+
+    const chip = (text: string) =>
+      harness.fixture.debugElement
+        .queryAll(By.directive(MatChipOption))
+        .find((option) => option.nativeElement.textContent.includes(text))!
+        .componentInstance as MatChipOption;
+    chip('Fortalecimiento').selectViaInteraction();
+    chip('Corrientes analgésicas (TENS)').selectViaInteraction();
+    chip('b280').selectViaInteraction();
+    chip('d450').selectViaInteraction();
+    await settle();
+
+    expect(plan['form'].controls.interventions.value).toEqual(['STRENGTHENING', 'TENS']);
+    expect(plan['form'].controls.icfItems.value).toEqual(expect.arrayContaining(['b280', 'd450']));
   });
 
   it('calculates the range while it is typed and keeps the scales when saving the examination', async () => {

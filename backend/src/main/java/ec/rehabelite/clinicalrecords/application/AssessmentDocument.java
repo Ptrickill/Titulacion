@@ -224,6 +224,9 @@ final class AssessmentDocument {
         put(answers, Contraindication.METAL_IMPLANTS, data.metalImplants());
         put(answers, Contraindication.ACTIVE_CANCER, data.activeCancer());
         put(answers, Contraindication.IMPAIRED_SENSATION, data.impairedSensation());
+        put(answers, Contraindication.ANTICOAGULATION, data.anticoagulation());
+        put(answers, Contraindication.DEEP_VEIN_THROMBOSIS, data.deepVeinThrombosis());
+        put(answers, Contraindication.EPILEPSY, data.epilepsy());
         return join(answers.entrySet().stream()
                 .map(e -> e.getKey().label() + ": " + (e.getValue() ? "Sí" : "No")).toList());
     }

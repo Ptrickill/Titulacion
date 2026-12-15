@@ -146,10 +146,11 @@ class AssessmentCalculationsTests {
                 .hasMessage("Escriba cuál es el otro factor.");
         assertThat(new AnamnesisData.FactorData(PainFactor.SITTING, "ignorado").otherText()).isNull();
         BackgroundData background = new BackgroundData(null, null, null, null, false, "Polen", true, null, false,
-                null, true, null, null, null, null);
+                null, true, null, false, true, null, null, null, null);
         assertThat(background.allergyDetails()).as("no details without allergies").isNull();
         assertThat(background.contraindications())
-                .containsExactlyInAnyOrder(Contraindication.PACEMAKER, Contraindication.IMPAIRED_SENSATION);
+                .containsExactlyInAnyOrder(Contraindication.PACEMAKER, Contraindication.IMPAIRED_SENSATION,
+                        Contraindication.EPILEPSY);
     }
 
     @Test

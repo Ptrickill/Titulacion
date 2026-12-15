@@ -174,11 +174,13 @@ describe('SOAP editors (MEJ-10)', () => {
         { intervention: 'TENS', durationMinutes: 10, equipmentUnitId: 3 },
       ]);
       // Only the intervention with equipment asks for its unit, and only among those of its type
-      const selects = element.querySelectorAll('.intervention mat-select');
+      const unitCss = '.intervention mat-select[aria-label^="Equipo usado"]';
+      const selects = element.querySelectorAll(unitCss);
       expect(selects.length).toBe(1);
-      expect(selects[0].getAttribute('aria-label')).toBe('Equipo usado en TENS / electroterapia');
-      const select = fixture.debugElement.query(By.css('.intervention mat-select'))
-        .componentInstance as MatSelect;
+      expect(selects[0].getAttribute('aria-label')).toBe(
+        'Equipo usado en Corrientes analgésicas (TENS)',
+      );
+      const select = fixture.debugElement.query(By.css(unitCss)).componentInstance as MatSelect;
       expect(select.value).toBe(3);
       expect(select.options.map((option) => option.viewValue)).toEqual([
         'Sin indicar',
@@ -193,6 +195,43 @@ describe('SOAP editors (MEJ-10)', () => {
         durationMinutes: 10,
         equipmentUnitId: null,
       });
+    });
+
+    it('groups the interventions and records the material used, never reserved (MEJ-18)', async () => {
+      const groups = Array.from(
+        element.querySelectorAll('app-session-interventions .chip-group'),
+      ).map((group) => group.getAttribute('aria-label'));
+      expect(groups).toEqual([
+        'Terapia manual',
+        'Ejercicio terapéutico',
+        'Agentes físicos y equipos',
+        'Otras',
+      ]);
+      // Every chip is still in the one listbox
+      expect(fixture.debugElement.queryAll(By.directive(MatChipOption)).length).toBe(
+        catalog.interventions.length,
+      );
+
+      host.interventions.set([{ intervention: 'STRENGTHENING', durationMinutes: 20 }]);
+      await settle();
+      const material = fixture.debugElement.query(
+        By.css('mat-select[aria-label="Material usado en Fortalecimiento"]'),
+      ).componentInstance as MatSelect;
+      expect(material.options.map((option) => option.viewValue)).toEqual([
+        'Pesas',
+        'Bosu',
+        'Pelota de Bobath',
+        'Banda elástica',
+      ]);
+      // Kept in the order of the catalog, whatever the order of the clicks
+      material.valueChange.emit(['ELASTIC_BAND', 'WEIGHTS']);
+      await settle();
+      expect(host.interventions()[0].materials).toEqual(['WEIGHTS', 'ELASTIC_BAND']);
+
+      material.valueChange.emit([]);
+      await settle();
+      expect(host.interventions()[0].materials).toBeUndefined();
+      expect(JSON.stringify(host.interventions()[0])).not.toContain('materials');
     });
 
     it('resets a measurement when its kind changes and starts a sided one on the left', async () => {

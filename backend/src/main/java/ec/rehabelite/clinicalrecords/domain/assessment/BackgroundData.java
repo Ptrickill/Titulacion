@@ -33,6 +33,9 @@ public record BackgroundData(
         Boolean metalImplants,
         Boolean activeCancer,
         Boolean impairedSensation,
+        Boolean anticoagulation,
+        Boolean deepVeinThrombosis,
+        Boolean epilepsy,
         String note,
         List<ConditionData> conditions,
         List<SurgeryData> surgeries,
@@ -110,6 +113,15 @@ public record BackgroundData(
         }
         if (Boolean.TRUE.equals(impairedSensation)) {
             yes.add(Contraindication.IMPAIRED_SENSATION);
+        }
+        if (Boolean.TRUE.equals(anticoagulation)) {
+            yes.add(Contraindication.ANTICOAGULATION);
+        }
+        if (Boolean.TRUE.equals(deepVeinThrombosis)) {
+            yes.add(Contraindication.DEEP_VEIN_THROMBOSIS);
+        }
+        if (Boolean.TRUE.equals(epilepsy)) {
+            yes.add(Contraindication.EPILEPSY);
         }
         return yes;
     }

@@ -67,7 +67,7 @@ class ClinicalCatalogController {
     }
 
     record InterventionOption(String code, String label, @Schema(nullable = true) String equipmentType,
-            boolean invasive) {
+            boolean invasive, @Schema(description = "MEJ-18: grupo de la intervención") String group) {
     }
 
     record TemplateOption(String code, String label, String metric) {
@@ -117,7 +117,10 @@ class ClinicalCatalogController {
             List<Option> painPatterns,
             List<Option> painDepths,
             @Schema(description = "MEJ-10: plantillas de ejercicios para casa con su región")
-            List<GroupedOption> homeExercises) {
+            List<GroupedOption> homeExercises,
+            @Schema(description = "MEJ-18: grupos de las intervenciones") List<Option> interventionGroups,
+            @Schema(description = "MEJ-18: material no reservable que se usa en una intervención de la sesión")
+            List<Option> materials) {
     }
 
     record BodyZoneOption(String code, String label, String view, String region, String side) {
@@ -129,7 +132,7 @@ class ClinicalCatalogController {
                     + "rango normal, grupos musculares, pruebas especiales por región, escalas funcionales con sus "
                     + "bandas o su cambio mínimo importante, CIF, intervenciones, objetivos y, desde MEJ-09, las zonas "
                     + "del mapa corporal y los tipos de dolor y, desde MEJ-10, las plantillas de ejercicios para "
-                    + "casa. Los textos de los cuestionarios no se reproducen. Solo fisioterapeuta; no se audita.")
+                    + "casa y, desde MEJ-18, los grupos de las intervenciones y el material. Los textos de los cuestionarios no se reproducen. Solo fisioterapeuta; no se audita.")
     @ApiResponse(responseCode = "200", description = "Catálogos")
     ResponseEntity<ClinicalCatalogResponse> catalogs() {
         ClinicalCatalogResponse response = new ClinicalCatalogResponse(
@@ -168,7 +171,8 @@ class ClinicalCatalogController {
                         .map(i -> new IcfOption(i.code(), i.title(), i.component().name())).toList(),
                 Arrays.stream(PlanCatalog.Intervention.values())
                         .map(i -> new InterventionOption(i.name(), i.label(),
-                                i.equipmentType() == null ? null : i.equipmentType().name(), i.invasive()))
+                                i.equipmentType() == null ? null : i.equipmentType().name(), i.invasive(),
+                                i.group().name()))
                         .toList(),
                 options(PlanCatalog.GoalTerm.values()),
                 options(PlanCatalog.GoalMetric.values()),
@@ -184,7 +188,9 @@ class ClinicalCatalogController {
                 Arrays.stream(PainPattern.values()).map(p -> new Option(p.name(), p.label())).toList(),
                 Arrays.stream(PainDepth.values()).map(d -> new Option(d.name(), d.label())).toList(),
                 Arrays.stream(PlanCatalog.HomeExercise.values())
-                        .map(e -> new GroupedOption(e.name(), e.label(), e.region().name())).toList());
+                        .map(e -> new GroupedOption(e.name(), e.label(), e.region().name())).toList(),
+                options(PlanCatalog.InterventionGroup.values()),
+                options(PlanCatalog.Material.values()));
         return ResponseEntity.ok().cacheControl(CacheControl.maxAge(1, TimeUnit.HOURS).cachePrivate()).body(response);
     }
 

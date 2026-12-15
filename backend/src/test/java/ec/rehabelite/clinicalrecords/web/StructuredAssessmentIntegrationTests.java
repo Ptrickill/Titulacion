@@ -183,6 +183,33 @@ class StructuredAssessmentIntegrationTests extends AbstractIntegrationTest {
                 .containsExactly(Contraindication.PACEMAKER);
     }
 
+    /** MEJ-18 (D48): the three new contraindications, null ("not asked") until answered. */
+    @Test
+    void theNewContraindicationsAreAnsweredAndWarnedAbout() throws Exception {
+        putBackground(BACKGROUND).andExpect(status().isOk())
+                .andExpect(jsonPath("$.anticoagulation").doesNotExist())
+                .andExpect(jsonPath("$.epilepsy").doesNotExist());
+        putBackground(BACKGROUND.replace("\"note\"",
+                "\"anticoagulation\":true,\"deepVeinThrombosis\":false,\"epilepsy\":true,\"note\""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.anticoagulation").value(true))
+                .andExpect(jsonPath("$.deepVeinThrombosis").value(false))
+                .andExpect(jsonPath("$.epilepsy").value(true));
+        Long backgroundId = jdbc.queryForObject("""
+                SELECT b.id FROM clinical_backgrounds b JOIN clinical_records r ON r.id = b.clinical_record_id
+                WHERE r.patient_id = ?""", Long.class, patientId);
+        assertThat(audits("UPDATE", "ClinicalBackground", backgroundId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT epilepsy FROM clinical_backgrounds_aud WHERE id = ? ORDER BY rev DESC "
+                + "LIMIT 1", Boolean.class, backgroundId)).isTrue();
+
+        perform(physio, get("/api/treatments/{id}/assessment", treatmentId))
+                .andExpect(jsonPath("$.header.alerts.contraindications[*].code")
+                        .value(contains("PACEMAKER", "ANTICOAGULATION", "EPILEPSY")));
+        assertThat(patientContraindications.of(patientId).orElseThrow().contraindications())
+                .containsExactlyInAnyOrder(Contraindication.PACEMAKER, Contraindication.ANTICOAGULATION,
+                        Contraindication.EPILEPSY);
+    }
+
     @Test
     void theHistoryNeedsTheTextOfOtherAndAKnownPatient() throws Exception {
         putBackground("""

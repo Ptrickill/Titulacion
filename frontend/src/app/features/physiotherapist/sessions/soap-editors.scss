@@ -42,6 +42,22 @@ mat-chip-listbox {
   max-width: 100%;
 }
 
+// MEJ-18: the interventions by group, each on its own line with its label
+.chip-group {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.chip-group-label {
+  flex: 1 1 100%;
+  color: var(--re-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .durations {
   display: grid;
   // 260 px fits "Equipo usado (opcional)" and a unit's name and code (MEJ-12)

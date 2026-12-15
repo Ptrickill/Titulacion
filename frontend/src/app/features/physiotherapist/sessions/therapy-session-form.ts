@@ -485,6 +485,8 @@ export class TherapySessionForm {
         intervention: i.code,
         durationMinutes: i.durationMinutes,
         equipmentUnitId: i.equipmentUnitId ?? null,
+        // MEJ-18: the material used, only when the intervention recorded any
+        ...(i.materials?.length ? { materials: i.materials.map((m) => m.code) } : {}),
       })),
     );
     this.measurementsFoldable.set(soap.measurements.length > 0);

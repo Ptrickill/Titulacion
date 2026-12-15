@@ -80,6 +80,14 @@ public class ClinicalBackground {
     @Column(name = "impaired_sensation")
     private Boolean impairedSensation;
 
+    /** MEJ-18 (D48): null in the histories recorded before, "not asked". */
+    private Boolean anticoagulation;
+
+    @Column(name = "deep_vein_thrombosis")
+    private Boolean deepVeinThrombosis;
+
+    private Boolean epilepsy;
+
     @Convert(converter = EncryptedText.class)
     private String note;
 
@@ -133,7 +141,8 @@ public class ClinicalBackground {
 
     public BackgroundData data() {
         return new BackgroundData(physicalActivity, smoking, sleepQuality, workDemand, hasAllergies, allergyDetails,
-                pacemaker, pregnancy, metalImplants, activeCancer, impairedSensation, note,
+                pacemaker, pregnancy, metalImplants, activeCancer, impairedSensation, anticoagulation,
+                deepVeinThrombosis, epilepsy, note,
                 conditions.stream().map(BackgroundCondition::data).toList(),
                 surgeries.stream().map(BackgroundSurgery::data).toList(),
                 medications.stream().map(BackgroundMedication::data).toList());
@@ -151,6 +160,9 @@ public class ClinicalBackground {
         metalImplants = data.metalImplants();
         activeCancer = data.activeCancer();
         impairedSensation = data.impairedSensation();
+        anticoagulation = data.anticoagulation();
+        deepVeinThrombosis = data.deepVeinThrombosis();
+        epilepsy = data.epilepsy();
         note = data.note();
         conditions.clear();
         data.conditions().forEach(condition -> conditions.add(new BackgroundCondition(this, condition)));

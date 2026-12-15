@@ -15,14 +15,40 @@ import org.junit.jupiter.api.Test;
 class ContraindicationMatrixTests {
 
     @Test
-    void everyTypeHasItsRowAndTheUltrasoundIsAffectedByAll() {
+    void everyTypeHasItsRowAndTheUltrasoundIsAffectedByAllButTheNewOnesForWhichItWasNotValidated() {
         for (EquipmentType type : EquipmentType.values()) {
-            assertThat(ContraindicationMatrix.affecting(type)).as(type.name()).isNotEmpty();
+            assertThat(ContraindicationMatrix.affecting(type)).as(type.name()).isNotNull();
         }
         assertThat(ContraindicationMatrix.affecting(EquipmentType.ULTRASOUND))
-                .isEqualTo(EnumSet.allOf(Contraindication.class));
+                .isEqualTo(EnumSet.complementOf(EnumSet.of(Contraindication.ANTICOAGULATION,
+                        Contraindication.EPILEPSY)));
         assertThat(ContraindicationMatrix.affecting(EquipmentType.CRYOTHERAPY))
                 .containsExactly(Contraindication.IMPAIRED_SENSATION);
+    }
+
+    @Test
+    void theNewTypesAndContraindicationsFollowTheMatrixToBeValidatedByTheClinic() {
+        assertThat(ContraindicationMatrix.affecting(EquipmentType.PERCUSSION)).containsExactly(
+                Contraindication.PREGNANCY, Contraindication.ACTIVE_CANCER, Contraindication.IMPAIRED_SENSATION,
+                Contraindication.ANTICOAGULATION, Contraindication.DEEP_VEIN_THROMBOSIS);
+        assertThat(ContraindicationMatrix.affecting(EquipmentType.MASSAGER)).containsExactly(
+                Contraindication.ACTIVE_CANCER, Contraindication.IMPAIRED_SENSATION,
+                Contraindication.ANTICOAGULATION, Contraindication.DEEP_VEIN_THROMBOSIS);
+        assertThat(ContraindicationMatrix.affecting(EquipmentType.VIRTUAL_REALITY))
+                .containsExactly(Contraindication.EPILEPSY);
+        assertThat(ContraindicationMatrix.affecting(EquipmentType.ROCHER_CAGE)).isEmpty();
+        assertThat(ContraindicationMatrix.affecting(EquipmentType.TREADMILL)).isEmpty();
+        assertThat(ContraindicationMatrix.affecting(EquipmentType.STATIONARY_BIKE)).isEmpty();
+        assertThat(ContraindicationMatrix.affecting(EquipmentType.ELECTROTHERAPY))
+                .contains(Contraindication.DEEP_VEIN_THROMBOSIS, Contraindication.EPILEPSY)
+                .doesNotContain(Contraindication.ANTICOAGULATION);
+        assertThat(ContraindicationMatrix.affecting(EquipmentType.THERMOTHERAPY))
+                .contains(Contraindication.DEEP_VEIN_THROMBOSIS);
+
+        Set<Contraindication> patient = EnumSet.of(Contraindication.EPILEPSY, Contraindication.DEEP_VEIN_THROMBOSIS);
+        assertThat(ContraindicationMatrix.warnings(EquipmentType.MASSAGER, patient))
+                .containsExactly(Contraindication.DEEP_VEIN_THROMBOSIS);
+        assertThat(ContraindicationMatrix.warnings(EquipmentType.TREADMILL, patient)).isEmpty();
     }
 
     @Test
