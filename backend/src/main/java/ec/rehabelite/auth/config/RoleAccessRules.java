@@ -37,6 +37,8 @@ final class RoleAccessRules {
             new Rule("/api/people/matches", Role.ADMINISTRATOR, Role.OPERATIONS_DIRECTOR),
             // The reception's patient registry (MEJ-05): patients only
             new Rule("/api/people/**", Role.ADMINISTRATOR),
+            // A staff member's own personal data (MEJ-20): the record of the token, never another; before /api/staff/**
+            new Rule("/api/staff/me/**", Role.ADMINISTRATOR, Role.PHYSIOTHERAPIST, Role.OPERATIONS_DIRECTOR),
             // A physiotherapist's weekly schedule (MEJ-04, MEJ-05): the reception reads it, only the operations
             // director edits it; before /api/staff/**
             new Rule(HttpMethod.GET, "/api/staff/*/schedule", Role.ADMINISTRATOR, Role.OPERATIONS_DIRECTOR),

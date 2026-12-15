@@ -52,10 +52,10 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void appliesV1ToV27() {
+    void appliesV1ToV28() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
                 .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27");
+                        "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28");
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -288,6 +288,47 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
                     ORDER BY 1""", String.class)).containsExactly("clinical_backgrounds_aud.anticoagulation",
                     "clinical_backgrounds_aud.deep_vein_thrombosis", "clinical_backgrounds_aud.epilepsy",
                     "therapy_session_interventions_aud.materials");
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
+        }
+    }
+
+    /**
+     * MEJ-20: V28 on a database at V27 with a patient and a staff record. No data changes: both get the review date
+     * null, so the first login after the migration offers the review once.
+     */
+    @Test
+    void v28AddsTheReviewDateWithoutChangingAnyData() {
+        String database = "mej20_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE DATABASE " + database);
+        try {
+            String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+            DriverManagerDataSource dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                    POSTGRES.getPassword());
+            JdbcTemplate other = new JdbcTemplate(dataSource);
+            configure(dataSource).target("27").load().migrate();
+            Long user = other.queryForObject("""
+                    INSERT INTO users (email, password_hash, full_name, role, email_verified_at)
+                    VALUES ('fisio@rehabelite.test', '$2a$10$hash', 'Fisio Uno', 'PHYSIOTHERAPIST', now())
+                    RETURNING id""", Long.class);
+            other.update("""
+                    INSERT INTO staff_records (user_id, first_name, last_name, email, phone)
+                    VALUES (?, 'Fisio', 'Uno', 'fisio@rehabelite.test', '0987654321')""", user);
+            other.update("""
+                    INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex,
+                                          phone)
+                    VALUES ('1710034065', '1710034065', 'Rosa', 'Ortiz', DATE '1968-04-12', 'FEMALE', '0990000000')""");
+
+            configure(dataSource).load().migrate();
+
+            assertThat(other.queryForMap("SELECT phone, personal_data_reviewed_at FROM patients"))
+                    .containsEntry("phone", "0990000000").containsEntry("personal_data_reviewed_at", null);
+            assertThat(other.queryForMap("SELECT phone, personal_data_reviewed_at FROM staff_records"))
+                    .containsEntry("phone", "0987654321").containsEntry("personal_data_reviewed_at", null);
+            assertThat(other.queryForList("""
+                    SELECT table_name FROM information_schema.columns
+                    WHERE column_name = 'personal_data_reviewed_at' AND data_type = 'timestamp with time zone'
+                    ORDER BY 1""", String.class)).containsExactly("patients", "staff_records");
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
         }

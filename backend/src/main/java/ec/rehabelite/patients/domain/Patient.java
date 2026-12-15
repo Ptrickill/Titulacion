@@ -175,6 +175,10 @@ public class Patient {
     @Column(name = "blocked_by")
     private Long blockedBy;
 
+    /** MEJ-20: when the patient last reviewed its own personal data in the portal; null until it does. */
+    @Column(name = "personal_data_reviewed_at")
+    private Instant personalDataReviewedAt;
+
     /**
      * MEJ-16: the legal representative, required for a patient under 15, who gives and revokes its consents (LOPDP art.
      * 21 and 24); null when the patient has none. Kept when an erasure request is accepted.
@@ -335,6 +339,57 @@ public class Patient {
                 || occupationCode == null || !occupationCode.acceptsOther(occupationOther)
                 || needsInsurer()
                 || needsRepresentative(today) && representative == null;
+    }
+
+    /**
+     * MEJ-20: the patient's own data that it can complete in the portal ({@link OwnPatientData}), as they stand now.
+     */
+    public OwnPatientData ownData() {
+        return new OwnPatientData(phone, email, address, occupationCode, occupationOther, educationLevel,
+                ethnicSelfIdentification, religion);
+    }
+
+    /**
+     * MEJ-20: replaces only the data the patient completes by itself; nothing else of the patient changes. Nothing is
+     * touched when it is the same.
+     *
+     * @return whether something changed (and updatedBy/updatedAt were set)
+     */
+    public boolean updateOwnData(OwnPatientData data, Long updatedBy, Instant now) {
+        if (data.equals(ownData())) {
+            return false;
+        }
+        phone = data.phone();
+        email = data.email();
+        address = data.address();
+        occupationCode = data.occupation();
+        occupationOther = data.occupationOther();
+        educationLevel = data.educationLevel();
+        ethnicSelfIdentification = data.ethnicSelfIdentification();
+        religion = data.religion();
+        this.updatedBy = updatedBy;
+        this.updatedAt = now;
+        return true;
+    }
+
+    /** MEJ-20: the patient reviewed its own data now, with or without changes. */
+    public void markPersonalDataReviewed(Instant now) {
+        personalDataReviewedAt = now;
+    }
+
+    /**
+     * MEJ-20: whether the portal offers the review at login: never reviewed, or some data the patient can complete by
+     * itself is missing or outside its rules (the rest of {@link #needsCompletion} is for the reception). A blocked
+     * patient is never offered it: nothing of it can be edited.
+     */
+    public boolean ownDataReviewPending() {
+        if (isBlocked()) {
+            return false;
+        }
+        return personalDataReviewedAt == null || !PhoneNumber.isValid(phone) || !PostalAddress.followsRules(address)
+                || email != null && !EmailAddress.isValid(email)
+                || occupationCode == null || !occupationCode.acceptsOther(occupationOther)
+                || educationLevel == null || educationLevel.isBlank();
     }
 
     /** MEJ-17: with health insurance, the insurer is required (patients registered before MEJ-17 have none). */

@@ -12,12 +12,14 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter, map, timer } from 'rxjs';
 import { AuthService } from '../../core/auth/auth-service';
 import { IdleSession } from '../../core/auth/idle-session';
-import { Role, ROLE_LABELS } from '../../core/auth/role';
+import { Role, ROLE_HOME, ROLE_LABELS } from '../../core/auth/role';
 import {
   NO_SECTION_ACCESS_MESSAGE,
   SectionAccessNotice,
 } from '../../core/auth/section-access-notice';
 import { APP_LOCALE } from '../../core/locale';
+import { PersonalDataApi } from '../people/personal-data-api';
+import { openPersonalDataReviewDialog } from '../people/personal-data-review-dialog';
 import { StatusBadge } from '../ui/status-badge';
 import { IdleWarningChoice, IdleWarningDialog } from './idle-warning-dialog';
 import { layoutOf, PageLayout } from './page-layout';
@@ -25,9 +27,10 @@ import { NAV_ITEMS, PANEL_LABELS, ROLE_TONES } from './nav-items';
 
 /**
  * Authenticated layout: navy sidebar with the role menu, header with the date and the user menu (TEC-18: name, role
- * and "Cerrar sesión"), and the content area where role pages are rendered, as wide as the layout of the route
- * ({@link PageLayout}). MEJ-06: it watches the inactivity of the session and
- * shows the warning before closing it ({@link IdleSession}).
+ * and "Cerrar sesión"; MEJ-20: "Mis datos"), and the content area where role pages are rendered, as wide as the layout
+ * of the route ({@link PageLayout}). MEJ-06: it watches the inactivity of the session and shows the warning before
+ * closing it ({@link IdleSession}). MEJ-20: once per login, it offers to review the own personal data while it is
+ * pending; "Más tarde" never blocks the system.
  */
 @Component({
   selector: 'app-shell',
@@ -50,6 +53,7 @@ export class AppShell {
   private readonly router = inject(Router);
   private readonly idle = inject(IdleSession);
   private readonly dialog = inject(MatDialog);
+  private readonly personalData = inject(PersonalDataApi);
   private idleWarning: MatDialogRef<IdleWarningDialog, IdleWarningChoice> | null = null;
   /** The scrolling area of the pages (not the window), see the constructor. */
   private readonly content = viewChild(MatSidenavContent);
@@ -85,6 +89,11 @@ export class AppShell {
     const role = this.role();
     return role ? ROLE_TONES[role] : 'neutral';
   });
+  /** MEJ-20: "Mis datos" of the area of the role. */
+  protected readonly myDataLink = computed(() => {
+    const role = this.role();
+    return role ? `${ROLE_HOME[role]}/my-data` : '/';
+  });
   protected readonly navItems = computed(() => {
     const role = this.role();
     return role ? NAV_ITEMS[role] : [];
@@ -112,6 +121,8 @@ export class AppShell {
       }
     });
 
+    this.offerPersonalDataReview(destroyRef);
+
     // Pages scroll inside the sidenav content, which the router does not reset: a new page starts at the top
     this.router.events
       .pipe(
@@ -131,6 +142,37 @@ export class AppShell {
     this.idle.end();
     this.auth.logout();
     void this.router.navigate(['/login']);
+  }
+
+  /**
+   * MEJ-20: after login, while the person never reviewed its own data or something it can complete is missing, offers
+   * the review once per session. "Más tarde" closes it; the next login offers it again. A failure is silent.
+   */
+  private offerPersonalDataReview(destroyRef: DestroyRef): void {
+    const role = this.role();
+    if (!role || this.auth.personalDataReviewOffered()) {
+      return;
+    }
+    this.personalData
+      .get(role)
+      .pipe(takeUntilDestroyed(destroyRef))
+      .subscribe({
+        next: (data) => {
+          const link = `${ROLE_HOME[role]}/my-data`;
+          this.auth.markPersonalDataReviewOffered();
+          if (!data.reviewPending || this.router.url.startsWith(link)) {
+            return;
+          }
+          openPersonalDataReviewDialog(this.dialog, { patient: data.kind === 'PATIENT' }).subscribe(
+            (review) => {
+              if (review) {
+                void this.router.navigateByUrl(link);
+              }
+            },
+          );
+        },
+        error: () => undefined,
+      });
   }
 
   private openIdleWarning(): void {

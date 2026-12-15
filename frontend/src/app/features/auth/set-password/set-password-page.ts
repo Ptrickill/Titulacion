@@ -37,7 +37,9 @@ const TEXTS: Record<SetPasswordMode, ModeTexts> = {
     title: 'Active su cuenta',
     intro: 'Defina la contraseña con la que ingresará a Rehab Elite.',
     submit: 'Activar cuenta',
-    done: 'Su cuenta está activa. Ya puede iniciar sesión con su correo y la contraseña que acaba de definir.',
+    done:
+      'Su cuenta está activa. Ya puede iniciar sesión con su correo y la contraseña que acaba de definir. ' +
+      'Al ingresar, revise sus datos de contacto.',
     invalidHelp: 'Pida al administrador de la clínica que le reenvíe la invitación.',
   },
   reset: {

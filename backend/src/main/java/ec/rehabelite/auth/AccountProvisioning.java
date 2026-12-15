@@ -53,6 +53,17 @@ public interface AccountProvisioning {
     void changeEmail(Long userId, String newEmail);
 
     /**
+     * MEJ-20: checks the current password of the account before its own person changes its email, so that an open
+     * session somebody else uses cannot take the account. A wrong password counts as a failed login attempt (the
+     * account is locked for 15 minutes after 5), and that count is kept even though the caller's transaction rolls
+     * back. Never logs nor audits the password.
+     *
+     * @throws ec.rehabelite.shared.domain.BusinessRuleException if the password is missing or wrong, or the account is
+     *         locked
+     */
+    void verifyPassword(Long userId, String password);
+
+    /**
      * Deactivates the account, e.g. a portal account whose patient revoked the consent to process the data (MEJ-06),
      * and audits STATUS_CHANGE User. Its tokens stop working at once. Nothing happens when it is already inactive.
      */

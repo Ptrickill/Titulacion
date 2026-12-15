@@ -3,6 +3,14 @@ import { layout } from '../../shared/layout/page-layout';
 
 export const DIRECTOR_ROUTES: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'reports' },
+  // MEJ-20: "Mis datos", the own personal data, from the user menu
+  {
+    path: 'my-data',
+    title: 'Mis datos | Rehab Elite',
+    data: layout('form'),
+    loadComponent: () =>
+      import('../../shared/people/my-personal-data-page').then((m) => m.MyPersonalDataPage),
+  },
   {
     path: 'reports',
     title: 'Reportes de Dirección Operativa | Rehab Elite',

@@ -6,13 +6,16 @@ import ec.rehabelite.auth.AccountProvisioning;
 import ec.rehabelite.auth.AccountSummary;
 import ec.rehabelite.auth.CurrentUserProvider;
 import ec.rehabelite.auth.Role;
+import ec.rehabelite.shared.domain.EmailAddress;
 import ec.rehabelite.shared.domain.InvalidRequestException;
+import ec.rehabelite.shared.domain.PostalAddress;
 import ec.rehabelite.shared.domain.ResourceNotFoundException;
 import ec.rehabelite.staff.domain.StaffPersonalData;
 import ec.rehabelite.staff.domain.StaffRecord;
 import ec.rehabelite.staff.domain.StaffRecordRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -31,6 +34,7 @@ public class StaffRegistrationService {
 
     static final String AUDITED_ENTITY = "StaffRecord";
     static final String STAFF_NOT_FOUND = "El registro del personal no existe.";
+    static final String NO_OWN_RECORD = "Su cuenta no tiene un registro del personal.";
     static final String PATIENT_ROLE = "El rol Paciente no corresponde al personal.";
 
     private static final Logger log = LoggerFactory.getLogger(StaffRegistrationService.class);
@@ -101,6 +105,51 @@ public class StaffRegistrationService {
         accounts.rename(record.getUserId(), record.fullName());
         if (emailChanged) {
             accounts.changeEmail(record.getUserId(), record.getEmail());
+        }
+        return record;
+    }
+
+    /**
+     * MEJ-20: the staff record of the authenticated account, to review its own data.
+     *
+     * @throws ResourceNotFoundException if the account has no staff record
+     */
+    @Transactional(readOnly = true)
+    public StaffRecord findOwn(Long userId) {
+        return staffRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException(NO_OWN_RECORD));
+    }
+
+    /**
+     * MEJ-20: the staff member reviews and completes its own phone, email and address; nothing else of the record nor
+     * of the account (role, status) changes. The review is recorded even when nothing changes. A change is audited as
+     * UPDATE StaffRecord, attributed to the staff member. A new email needs the current password (a wrong one counts
+     * as a failed login attempt) and follows the change of email of MEJ-02.
+     *
+     * @throws ResourceNotFoundException if the account has no staff record
+     * @throws ec.rehabelite.shared.domain.BusinessRuleException if the current password is missing or wrong
+     * @throws ec.rehabelite.shared.domain.ConflictException if the new email is already registered
+     * @throws ec.rehabelite.shared.domain.ExternalServiceException if the link to the new email cannot be sent
+     */
+    @Transactional
+    public StaffRecord updateOwnData(Long userId, String phone, String email, PostalAddress address,
+            String currentPassword) {
+        StaffRecord record = findOwn(userId);
+        String newEmail = EmailAddress.normalize(email);
+        boolean emailChanged = !Objects.equals(newEmail, record.getEmail());
+        if (emailChanged) {
+            // First, so a wrong password is counted even though this request then fails
+            accounts.verifyPassword(userId, currentPassword);
+            identityRules.checkEmail(newEmail, record.getId(), userId);
+        }
+        Instant now = clock.instant();
+        if (record.updateOwnData(phone, newEmail, address, userId, now)) {
+            auditLogService.record(AuditAction.UPDATE, AUDITED_ENTITY, record.getId());
+            log.info("Staff member updated its own data staffId={}", record.getId());
+        }
+        record.markPersonalDataReviewed(now);
+        if (emailChanged) {
+            accounts.changeEmail(userId, record.getEmail());
         }
         return record;
     }

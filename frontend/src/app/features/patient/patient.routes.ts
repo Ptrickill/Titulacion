@@ -8,4 +8,12 @@ export const PATIENT_ROUTES: Routes = [
     data: layout('board'),
     loadComponent: () => import('./patient-dashboard').then((m) => m.PatientDashboard),
   },
+  // MEJ-20: "Mis datos", the own personal data, from the user menu
+  {
+    path: 'my-data',
+    title: 'Mis datos | Rehab Elite',
+    data: layout('form'),
+    loadComponent: () =>
+      import('../../shared/people/my-personal-data-page').then((m) => m.MyPersonalDataPage),
+  },
 ];

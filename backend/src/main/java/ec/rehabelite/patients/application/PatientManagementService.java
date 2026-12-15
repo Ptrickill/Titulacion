@@ -6,6 +6,7 @@ import ec.rehabelite.auth.AccountProvisioning;
 import ec.rehabelite.auth.CurrentUserProvider;
 import ec.rehabelite.patients.PatientConsents;
 import ec.rehabelite.patients.domain.LegalRepresentative;
+import ec.rehabelite.patients.domain.OwnPatientData;
 import ec.rehabelite.patients.domain.Patient;
 import ec.rehabelite.patients.domain.PatientIdentification;
 import ec.rehabelite.patients.domain.PatientRepository;
@@ -40,6 +41,7 @@ public class PatientManagementService {
 
     static final int ADMISSION_WINDOW_DAYS = 5;
     static final String PORTAL_NEEDS_EMAIL = "El paciente tiene acceso al portal: su correo no se puede quitar.";
+    static final String NO_LINKED_PATIENT = "La cuenta no tiene un paciente vinculado.";
     static final String ADMISSION_OUTSIDE_REGISTRATION =
             "La fecha de ingreso puede ser de hasta 5 días antes del registro del paciente.";
 
@@ -157,6 +159,59 @@ public class PatientManagementService {
             if (emailChanged) {
                 accounts.changeEmail(patient.getPortalUserId(), patient.getEmail());
             }
+        }
+        return patient;
+    }
+
+    /**
+     * MEJ-20: the patient linked to the portal account, to review its own data.
+     *
+     * @throws ResourceNotFoundException if the account has no patient
+     */
+    @Transactional(readOnly = true)
+    public Patient findOwn(Long portalUserId) {
+        return patientRepository.findByPortalUserId(portalUserId)
+                .orElseThrow(() -> new ResourceNotFoundException(NO_LINKED_PATIENT));
+    }
+
+    /**
+     * MEJ-20: the patient of the portal account reviews and completes its own data ({@link OwnPatientData}); nothing
+     * else of the patient nor of the account changes. The review is recorded even when nothing changes. A change is
+     * audited as UPDATE Patient, attributed to the patient. A new email needs the current password (a wrong one counts
+     * as a failed login attempt), follows the change of email of MEJ-02 (link to the new address, notice to the
+     * previous one, EMAIL_CHANGE User) and closes the open consent request (MEJ-16).
+     *
+     * @throws ResourceNotFoundException if the account has no patient
+     * @throws BusinessRuleException if the patient is blocked (MEJ-06), the email is removed (the portal needs it) or
+     *         the current password is missing or wrong
+     * @throws ec.rehabelite.shared.domain.ConflictException if the new email belongs to a staff member or another
+     *         account
+     * @throws ec.rehabelite.shared.domain.ExternalServiceException if the link to the new email cannot be sent
+     */
+    @Transactional
+    public Patient updateOwnData(Long portalUserId, OwnPatientData data, String currentPassword) {
+        Patient patient = findOwn(portalUserId);
+        if (patient.isBlocked()) {
+            throw new BusinessRuleException(PatientConsents.PATIENT_BLOCKED);
+        }
+        boolean emailChanged = !Objects.equals(data.email(), patient.getEmail());
+        if (emailChanged) {
+            if (data.email() == null) {
+                throw new BusinessRuleException(PORTAL_NEEDS_EMAIL);
+            }
+            // First, so a wrong password is counted even though this request then fails
+            accounts.verifyPassword(portalUserId, currentPassword);
+            identityRules.checkEmail(data.email(), portalUserId);
+        }
+        Instant now = clock.instant();
+        if (patient.updateOwnData(data, portalUserId, now)) {
+            auditLogService.record(AuditAction.UPDATE, PatientRegistrationService.AUDITED_ENTITY, patient.getId());
+            log.info("Patient updated its own data patientId={}", patient.getId());
+        }
+        patient.markPersonalDataReviewed(now);
+        if (emailChanged) {
+            consentRequests.closeOpen(patient.getId());
+            accounts.changeEmail(portalUserId, patient.getEmail());
         }
         return patient;
     }

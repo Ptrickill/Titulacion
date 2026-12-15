@@ -85,6 +85,10 @@
             Rol: <span>{{ roleLabel() }}</span>
           </div>
         </div>
+        <a mat-menu-item class="my-data" [routerLink]="myDataLink()">
+          <mat-icon aria-hidden="true">badge</mat-icon>
+          <span>Mis datos</span>
+        </a>
         <button mat-menu-item type="button" class="logout" (click)="logout()">
           <mat-icon aria-hidden="true">logout</mat-icon>
           <span>Cerrar sesión</span>
