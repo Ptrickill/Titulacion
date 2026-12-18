@@ -59,4 +59,18 @@ El job **SonarQube** de la CI analiza el backend y el frontend, con su cobertura
 | Evidencia | Estado |
 |---|---|
 | Configuración en la CI (`.github/workflows/ci.yml`, `sonar-project.properties`) | ✅ |
-| Primer análisis en SonarQube Cloud (captura del panel del proyecto, `cp-18-sonarqube.png`) | ⏳ Pendiente de configurar la organización, el proyecto y el secret `SONAR_TOKEN` |
+| Análisis en SonarQube Cloud (proyecto `Ptrickill_Titulacion`), en cada PR y en cada push a `develop` | ✅ Quality gate aprobado en `develop` al 17/12/2026 |
+| Captura del panel del proyecto (`cp-18-sonarqube.png`) | ⏳ |
+
+## Medición al cierre del sprint 5
+
+El 17/12/2026, sobre `develop` después del PR #101 (detalle en el [README del sprint](README.md#resultados-de-pruebas)):
+
+| Medición | Resultado |
+|---|---|
+| Pruebas del backend | 1483, 0 fallos ("All coverage checks have been met") |
+| Líneas del backend (JaCoCo) | **95,7 %** (9293 de 9708) |
+| Ramas del backend (JaCoCo) | 81,0 % (3122 de 3854) |
+| Pruebas del frontend | 790 en 135 archivos |
+| Líneas del frontend (Vitest con v8) | 92,8 % (6828 de 7357) |
+| Quality gate de SonarQube Cloud en `develop` | ✅ Aprobado (cobertura del código nuevo: 91,7 %) |

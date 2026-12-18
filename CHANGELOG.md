@@ -1,0 +1,84 @@
+# Registro de cambios
+
+Todos los cambios relevantes de Rehab Elite se registran en este archivo.
+
+El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/). Las versiones anteriores a 0.7.0 están descritas en sus [releases de GitHub](https://github.com/Ptrickill/Titulacion/releases).
+
+## [Sin publicar]
+
+## [0.7.0] - 2026-12-15
+
+Sprint 5. Incluye todo lo fusionado en `develop` después de v0.6.0: los resúmenes con IA (PB-08), las mejoras pedidas por la clínica (MEJ-01 a MEJ-21) y las tareas técnicas TEC-14, TEC-16, TEC-17 y TEC-18. Migraciones V5 a V28. El detalle de cada historia está en [la evidencia del sprint 5](docs/evidence/sprint-5/README.md).
+
+### Agregado
+
+- **Resúmenes con IA (HU-16, RHE-32):** el fisioterapeuta genera con Claude un resumen de las sesiones de un tratamiento. Solo se envían datos codificados, sin nombres, cédula, fechas ni textos libres, y antes de generar se pueden ver los datos que saldrán. Si el servicio de IA falla, se muestra un aviso y no se guarda nada (V21).
+- **Revisión de los resúmenes (HU-17, RHE-33):** quien generó el resumen lo valida, editado o no, y entonces se anexa a la historia clínica con su nombre y la fecha. Lo descarta su autor o el responsable del tratamiento, con un motivo, y entonces queda solo en la auditoría.
+- **Activación de cuentas y restablecimiento de contraseña (MEJ-01, RHE-84):** la cuenta se crea sin contraseña y su titular la define desde un enlace de un solo uso que recibe por correo. "Olvidé mi contraseña" responde igual exista o no la cuenta (V5).
+- **Registro unificado de personas (MEJ-02, RHE-85):** pacientes y personal se registran con los mismos datos personales, y su cuenta se crea desde ese registro. La cédula es única entre pacientes y personal, y un correo nuevo se confirma desde su bandeja (V7).
+- **Campos de registro (MEJ-03, RHE-86):** el formulario va por pasos, con la dirección estructurada del catálogo del INEC, la regla del teléfono y "¿Tiene seguro de salud?" (V6).
+- **Horarios y asignaciones (MEJ-04, RHE-87):** la dirección registra el horario semanal de cada fisioterapeuta y reasigna tratamientos según la disponibilidad y la carga (V8).
+- **Cumplimiento de la LOPDP (MEJ-06, RHE-90):**
+  - consentimientos y solicitudes del titular;
+  - eliminación aceptada por la dirección, que bloquea al paciente y borra su contacto sin tocar la historia clínica;
+  - exportación de los datos personales y de la historia clínica;
+  - textos clínicos cifrados con AES-256-GCM;
+  - cierre de sesión por inactividad (V10, V11).
+- **Agenda de citas (MEJ-07, RHE-91):**
+  - la recepción agenda, reprograma y cancela citas dentro del horario de cada fisioterapeuta;
+  - el fisioterapeuta ve "Mi agenda" y registra la asistencia;
+  - el paciente ve sus próximas citas (V12, V13).
+- **Valoración estructurada (MEJ-08, RHE-94):** antecedentes, anamnesis, banderas rojas y amarillas, exploración con goniometría y fuerza, escalas funcionales, plan con la CIF, objetivos SMART y consentimientos del procedimiento (V15).
+- **Mapa corporal del dolor (MEJ-09, RHE-95):** 51 zonas con su intensidad, tipo e irradiación, en la valoración y en cada sesión. Muestra la evolución por sesión, y el portal ve una versión simplificada (V16).
+- **Sesiones SOAP y reevaluaciones (MEJ-10, RHE-96):**
+  - sesión desde la cita, con mediciones, intervenciones aplicadas y ejercicios para casa;
+  - reevaluación cada N sesiones, comparada con las valoraciones anteriores y con los objetivos;
+  - "Inicio" del fisioterapeuta y su expediente por pestañas (V17).
+- **Exámenes complementarios (MEJ-11, RHE-97):** archivos PDF, JPG o PNG adjuntos al historial. Se guardan cifrados en la base, sin metadatos y con las imágenes reducidas; la dirección ve el espacio que ocupan (V19).
+- **Equipos y su agenda (MEJ-12, RHE-98):**
+  - catálogo, estado y mantenimiento de los equipos;
+  - reservas del fisioterapeuta para sus citas, con el aviso de contraindicaciones;
+  - ocupación sin datos de pacientes y uso de cada equipo (V20).
+- **Flujo de admisión (MEJ-13, RHE-99):**
+  - el tratamiento nace "En valoración" y pasa a activo al completar el diagnóstico, el plan y el mapa del dolor;
+  - la evaluación inicial asigna al especialista;
+  - la recepción agenda con un asistente y por series (V18).
+- **Pasaporte para pacientes extranjeros (MEJ-15, RHE-102):** el paciente sin cédula se registra con su pasaporte y recibe el N.º de historia `EXT` y un correlativo (V23).
+- **Consentimiento dado por el paciente (MEJ-16, RHE-103):**
+  - el paciente acepta o revoca su consentimiento con un código o un enlace que recibe por correo;
+  - un menor de 15 años lo hace por medio de su representante legal;
+  - sin correo, la recepción registra la firma física con un motivo (V24).
+- **Aseguradoras privadas (MEJ-17, RHE-104):** lista cerrada de aseguradoras, con el tipo de plan de BMI y la opción "Otra" (V26).
+- **Equipos, intervenciones y material (MEJ-18, RHE-105):** seis tipos de equipo nuevos, las intervenciones agrupadas, el material no reservable de cada intervención y tres contraindicaciones nuevas (V27).
+- **Catálogo CIE-10 de fisioterapia (MEJ-19, RHE-106):** 118 códigos nuevos, con las descripciones copiadas de la CIE-10 de la OPS (V25).
+- **Datos personales completados por la propia persona (MEJ-20, RHE-107):**
+  - "Mis datos" en el menú del usuario, y la revisión se ofrece al ingresar;
+  - el titular completa su contacto y su dirección;
+  - cambiar el correo exige la contraseña actual (V28).
+- **Hoja de reembolso (MEJ-21, RHE-108):** el fisioterapeuta imprime en blanco la hoja oficial de la aseguradora del paciente.
+- **Cobertura y análisis estático (TEC-14, RHE-57):** JaCoCo con un mínimo de 70 % de líneas en el backend, cobertura del frontend y SonarQube Cloud en cada PR.
+- **Correo por API HTTP (TEC-16, RHE-88):** en producción, los correos de las cuentas salen por la API de Brevo.
+
+### Cambiado
+
+- **Separación de funciones (MEJ-05, RHE-89):** el rol `ADMINISTRATOR` pasa a ser la recepción, que gestiona solo pacientes. La dirección operativa gestiona el personal, y la cuenta inicial es una dirección operativa (V9).
+- Se eliminaron "Gestión de Usuarios", `POST /api/users` y `GET /api/users`: las cuentas se crean y se listan con su persona (MEJ-02).
+- La recepción ya no marca ni firma consentimientos por el paciente, y el correo del paciente es opcional (MEJ-16).
+- Crear un historial o un tratamiento pide solo el motivo de consulta y el médico remitente; el diagnóstico y el plan se registran en la valoración (MEJ-08, MEJ-13).
+- El menú del fisioterapeuta pasa a "Inicio", "Mi Agenda", "Mis Pacientes" y "Equipos", y "Mi horario" queda como pestaña de "Mi Agenda" (MEJ-10).
+- **Validaciones de los formularios de personas (MEJ-14, RHE-101):** nombres, edad, correo, dirección, fecha de ingreso y ocupación, de una lista cerrada, usan las mismas reglas en el backend y en el frontend. Los correos se guardan normalizados (V22).
+- **Estándar de diseño (TEC-18, RHE-100):**
+  - cada página declara su ancho (formulario, datos o tablero);
+  - ninguna vista se desplaza en horizontal;
+  - el menú del usuario agrupa su nombre, su rol y "Cerrar sesión".
+- Versión 0.7.0 en `backend/pom.xml` y en `frontend/package.json`.
+
+### Corregido
+
+- **Citas futuras huérfanas (TEC-17, RHE-92):** se cancelan solas las citas pendientes de un fisioterapeuta desactivado y de un paciente que revocó su consentimiento o fue bloqueado (V14).
+- La CI de SonarQube resuelve el plugin de dependencias de Maven por sus coordenadas completas (RHE-57).
+- Las pruebas de integración generan cédulas únicas y sin prefijos comunes, para no chocar en la base compartida.
+- Se corrigieron 8 descripciones CIE-10 del catálogo inicial que no coincidían con la OPS (MEJ-19).
+
+[Sin publicar]: https://github.com/Ptrickill/Titulacion/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/Ptrickill/Titulacion/compare/v0.6.0...v0.7.0
