@@ -124,6 +124,24 @@ describe('PortalSessionList', () => {
     expect(element.querySelectorAll('.instruction')).toHaveLength(3);
   });
 
+  it('shows the home exercises of a session with their dose (MEJ-10)', () => {
+    render([
+      fakeSession({
+        homeExercises: [
+          { name: 'Puente de glúteos', dosage: '3 series de 10 repeticiones, 2 veces al día' },
+        ],
+      }),
+      fakeSession({ sequenceNumber: 2 }),
+    ]);
+
+    const lists = Array.from(element.querySelectorAll('ul.exercises'));
+    expect(lists).toHaveLength(1);
+    expect(lists[0].getAttribute('aria-label')).toBe('Ejercicios para casa');
+    expect(lists[0].textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Para casa: Puente de glúteos, 3 series de 10 repeticiones, 2 veces al día',
+    );
+  });
+
   it('says "No disponible" when the account of the physiotherapist no longer exists', () => {
     render([fakeSession({ responsibleName: null })]);
 

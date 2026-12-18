@@ -20,10 +20,13 @@ import { problemDetailMessage } from '../../../core/http/problem-detail';
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { PageHeader } from '../../../shared/ui/page-header';
 import { StatusBadge } from '../../../shared/ui/status-badge';
-import { Patient, PatientApi } from '../../admin/patients/patient-api';
+import { Patient, PatientApi } from '../../../shared/people/patient-api';
 import { painScoreTone } from '../clinical-records/clinical-labels';
 import { PainCurveChart } from './pain-curve-chart';
+import { SoapSummary } from './soap-summary';
+import { PATIENT_RECORD } from '../record/patient-record-context';
 import {
+  hasSoap,
   PROGRESS_STATUS_LABELS,
   PROGRESS_STATUS_TONES,
   SESSION_STATUS_LABELS,
@@ -65,6 +68,7 @@ function dateRange(group: AbstractControl): ValidationErrors | null {
     EmptyState,
     StatusBadge,
     PainCurveChart,
+    SoapSummary,
   ],
   templateUrl: './therapy-timeline.html',
   styleUrl: './therapy-timeline.scss',
@@ -75,14 +79,19 @@ export class TherapyTimeline {
   private readonly params = inject(ActivatedRoute).snapshot.paramMap;
   private readonly patientId = Number(this.params.get('patientId'));
   private readonly treatmentId = Number(this.params.get('treatmentId'));
+  /** MEJ-10: inside a tab of the patient record, the record already shows the patient and the tabs. */
+  protected readonly inRecord = inject(PATIENT_RECORD, { optional: true }) !== null;
   protected readonly recordView = `/physio/patients/${this.patientId}/clinical-record`;
   protected readonly sessionsBase = `/physio/patients/${this.patientId}/treatments/${this.treatmentId}/sessions`;
+  /** MEJ-09: the evolution of the body chart of the treatment. */
+  protected readonly bodyChartLink = `/physio/patients/${this.patientId}/treatments/${this.treatmentId}/body-chart`;
 
   protected readonly painTone = painScoreTone;
   protected readonly statusLabels = SESSION_STATUS_LABELS;
   protected readonly statusTones = SESSION_STATUS_TONES;
   protected readonly progressLabels = PROGRESS_STATUS_LABELS;
   protected readonly progressTones = PROGRESS_STATUS_TONES;
+  protected readonly hasSoap = hasSoap;
 
   protected readonly filters = new FormGroup(
     {

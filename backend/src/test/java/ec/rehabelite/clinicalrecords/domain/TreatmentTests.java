@@ -75,10 +75,10 @@ class TreatmentTests {
     @Test
     void anAbandonedTreatmentIsNotResumedWhileAnotherOneIsActive() {
         ClinicalRecord record = ClinicalRecord.create(15L, history(), PHYSIO_ID, OPENED_AT);
-        Treatment abandoned = record.openTreatment(diagnosis(), treatment(5, 10), PHYSIO_ID, LocalDate.of(2026, 9, 1),
+        Treatment abandoned = AssessedTreatments.open(record, diagnosis(), 5, 10, PHYSIO_ID, LocalDate.of(2026, 9, 1),
                 OPENED_AT);
         abandoned.changeStatus(TreatmentStatus.ABANDONED, "No volvió", PHYSIO_ID, OPENED_AT);
-        record.openTreatment(diagnosis(), treatment(4, 8), PHYSIO_ID, LocalDate.of(2026, 10, 1), OPENED_AT);
+        AssessedTreatments.open(record, diagnosis(), 4, 8, PHYSIO_ID, LocalDate.of(2026, 10, 1), OPENED_AT);
 
         assertThatThrownBy(() -> abandoned.changeStatus(TreatmentStatus.ACTIVE, "Retoma", PHYSIO_ID, NOW))
                 .isInstanceOf(BusinessRuleException.class)
@@ -93,6 +93,71 @@ class TreatmentTests {
         assertThat(treatmentIn(TreatmentStatus.ABANDONED).allowedNextStatuses())
                 .containsExactly(TreatmentStatus.ACTIVE);
         assertThat(treatmentIn(TreatmentStatus.COMPLETED).allowedNextStatuses()).isEmpty();
+        // MEJ-13: a treatment in assessment can only be abandoned; it becomes ACTIVE by itself
+        assertThat(inAssessment().allowedNextStatuses()).containsExactly(TreatmentStatus.ABANDONED);
+    }
+
+    @Test
+    void aTreatmentInAssessmentCanBeAbandonedWithItsReason() {
+        Treatment treatment = inAssessment();
+
+        TreatmentStatusChange change = treatment.changeStatus(TreatmentStatus.ABANDONED, " No volvió ", PHYSIO_ID,
+                NOW);
+
+        assertThat(treatment.getStatus()).isEqualTo(TreatmentStatus.ABANDONED);
+        assertThat(change.getPreviousStatus()).isEqualTo(TreatmentStatus.IN_ASSESSMENT);
+        assertThat(change.getReason()).isEqualTo("No volvió");
+        assertThat(treatment.getDiagnosis()).isNull();
+        assertThatThrownBy(() -> inAssessment().changeStatus(TreatmentStatus.ACTIVE, "Listo", PHYSIO_ID, NOW))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(Treatment.STATUS_TRANSITION_NOT_ALLOWED);
+    }
+
+    @Test
+    void reactivatingATreatmentAbandonedDuringItsAssessmentGoesBackToInAssessment() {
+        Treatment treatment = inAssessment();
+        treatment.changeStatus(TreatmentStatus.ABANDONED, "No volvió", PHYSIO_ID, NOW);
+
+        assertThat(treatment.allowedNextStatuses()).containsExactly(TreatmentStatus.IN_ASSESSMENT);
+        assertThatThrownBy(() -> treatment.changeStatus(TreatmentStatus.ACTIVE, "Retoma", PHYSIO_ID, NOW))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(Treatment.STATUS_TRANSITION_NOT_ALLOWED);
+
+        TreatmentStatusChange change = treatment.changeStatus(TreatmentStatus.IN_ASSESSMENT, "Retoma", PHYSIO_ID,
+                NOW);
+
+        assertThat(treatment.getStatus()).isEqualTo(TreatmentStatus.IN_ASSESSMENT);
+        assertThat(change.getNewStatus()).isEqualTo(TreatmentStatus.IN_ASSESSMENT);
+    }
+
+    @Test
+    void theAssessmentEndsOnlyWithTheDiagnosisTheSeverityTheInitialEvaAndThePlannedSessions() {
+        Treatment treatment = inAssessment();
+
+        treatment.changeDiagnosis(diagnosis(), Severity.SEVERE, PHYSIO_ID, NOW);
+        assertThat(treatment.completeAssessmentIfReady(PHYSIO_ID, NOW)).isEmpty();
+        treatment.changePlannedSessions(12, PHYSIO_ID, NOW);
+        assertThat(treatment.completeAssessmentIfReady(PHYSIO_ID, NOW)).isEmpty();
+        assertThat(treatment.getStatus()).isEqualTo(TreatmentStatus.IN_ASSESSMENT);
+        assertThat(treatment.changeInitialPainScore(0, PHYSIO_ID, NOW)).isTrue();
+
+        TreatmentStatusChange change = treatment.completeAssessmentIfReady(PHYSIO_ID, NOW).orElseThrow();
+
+        assertThat(treatment.getStatus()).isEqualTo(TreatmentStatus.ACTIVE);
+        assertThat(change.getPreviousStatus()).isEqualTo(TreatmentStatus.IN_ASSESSMENT);
+        assertThat(change.getNewStatus()).isEqualTo(TreatmentStatus.ACTIVE);
+        assertThat(change.getReason()).isEqualTo(Treatment.ASSESSMENT_COMPLETED_REASON);
+        assertThat(treatment.getInitialPainScore()).isEqualTo((short) 0);
+        // Once active, nothing more to complete
+        assertThat(treatment.completeAssessmentIfReady(PHYSIO_ID, NOW)).isEmpty();
+        assertThat(treatment.changeInitialPainScore(0, PHYSIO_ID, NOW)).isFalse();
+    }
+
+    @Test
+    void theResponsibleOfATreatmentInAssessmentCanChange() {
+        Treatment treatment = inAssessment();
+
+        assertThat(treatment.reassignResponsible(OTHER_PHYSIO_ID, PHYSIO_ID, NOW)).isPresent();
     }
 
     @Test
@@ -135,9 +200,15 @@ class TreatmentTests {
                 assignment -> assertThat(assignment.getPhysiotherapistId()).isEqualTo(PHYSIO_ID));
     }
 
+    private static Treatment inAssessment() {
+        ClinicalRecord record = ClinicalRecord.create(15L, history(), PHYSIO_ID, OPENED_AT);
+        return record.openTreatment(ClinicalRecordTests.treatment(), PHYSIO_ID, LocalDate.of(2026, 10, 1),
+                OPENED_AT);
+    }
+
     private static Treatment treatmentIn(TreatmentStatus status) {
         ClinicalRecord record = ClinicalRecord.create(15L, history(), PHYSIO_ID, OPENED_AT);
-        Treatment treatment = record.openTreatment(diagnosis(), treatment(5, 10), PHYSIO_ID,
+        Treatment treatment = AssessedTreatments.open(record, diagnosis(), 5, 10, PHYSIO_ID,
                 LocalDate.of(2026, 10, 1), OPENED_AT);
         ReflectionTestUtils.setField(treatment, "status", status);
         return treatment;

@@ -1,0 +1,111 @@
+<main class="auth-page">
+  <section class="auth-card consent" aria-labelledby="consent-link-title">
+    <div class="logo" aria-hidden="true">
+      <mat-icon>verified_user</mat-icon>
+    </div>
+    <p class="brand-name">Rehab<span>Elite</span></p>
+    <p class="tagline">Plataforma de Gestión Clínica &amp; Seguimiento Terapéutico</p>
+
+    <h1 id="consent-link-title" class="auth-title">Consentimiento para el tratamiento de datos</h1>
+
+    @if (done()) {
+      <div class="success" role="status">
+        <mat-icon aria-hidden="true">check_circle</mat-icon>
+        <span>
+          Registramos su aceptación. Ya puede cerrar esta página; la clínica lo verá en su ficha.
+        </span>
+      </div>
+      <div class="links">
+        <a class="auth-link" routerLink="/privacy-notice">Ver el aviso de privacidad</a>
+      </div>
+    } @else if (invalidLink()) {
+      <div class="error" role="alert">
+        <mat-icon aria-hidden="true">link_off</mat-icon>
+        <span>{{ invalidMessage }}</span>
+      </div>
+    } @else if (link.hasValue()) {
+      @let data = link.value();
+      @let dataText = textOf(data, 'DATA_PROCESSING');
+      @let emailText = textOf(data, 'EMAIL_COMMUNICATIONS');
+      <p class="auth-intro">
+        Hola, {{ data.firstName }}.
+        @if (data.forRepresentative) {
+          Como representante legal del paciente, lea los textos y acepte los que autoriza en su
+          nombre.
+        } @else {
+          Lea los textos y acepte los que autoriza.
+        }
+      </p>
+
+      <div class="texts">
+        @if (dataText) {
+          <mat-expansion-panel>
+            <mat-expansion-panel-header>
+              <mat-panel-title>{{ dataText.title }}</mat-panel-title>
+            </mat-expansion-panel-header>
+            <app-legal-text-view [text]="dataText" />
+          </mat-expansion-panel>
+          @if (data.dataProcessingCurrent) {
+            <p class="optional">Este consentimiento ya está vigente.</p>
+          } @else {
+            <mat-checkbox
+              class="choice"
+              [checked]="dataProcessing()"
+              (change)="dataProcessing.set($event.checked)"
+            >
+              Leí y acepto el tratamiento de los datos personales y de salud (versión
+              {{ dataText.version }}).
+            </mat-checkbox>
+          }
+        }
+        @if (emailText) {
+          <mat-expansion-panel>
+            <mat-expansion-panel-header>
+              <mat-panel-title>{{ emailText.title }}</mat-panel-title>
+            </mat-expansion-panel-header>
+            <app-legal-text-view [text]="emailText" />
+          </mat-expansion-panel>
+          @if (data.emailCommunicationsCurrent) {
+            <p class="optional">Este consentimiento ya está vigente.</p>
+          } @else {
+            <mat-checkbox
+              class="choice"
+              [checked]="emailCommunications()"
+              (change)="emailCommunications.set($event.checked)"
+            >
+              Acepto recibir comunicaciones por correo (opcional, versión {{ emailText.version }}).
+            </mat-checkbox>
+          }
+        }
+      </div>
+
+      @if (errorMessage(); as message) {
+        <div class="error" role="alert">
+          <mat-icon aria-hidden="true">error</mat-icon>
+          <span>{{ message }}</span>
+        </div>
+      }
+
+      <button
+        mat-flat-button
+        type="button"
+        class="submit full"
+        [disabled]="submitting() || !canAccept(data)"
+        (click)="accept(data)"
+      >
+        @if (submitting()) {
+          <mat-spinner diameter="20" aria-label="Registrando" />
+        } @else {
+          Aceptar
+        }
+      </button>
+      <div class="links">
+        <a class="auth-link" routerLink="/privacy-notice">Ver el aviso de privacidad</a>
+      </div>
+    } @else {
+      <mat-spinner diameter="32" aria-label="Cargando los textos" class="loading" />
+    }
+
+    <p class="footer">Rehab Elite · Conexión segura</p>
+  </section>
+</main>

@@ -87,14 +87,17 @@ interface ClinicalRecordWebMapper {
     default ClinicalRecordViewResponse toResponse(ClinicalRecordView view, LocalDate today) {
         PatientProfile patient = view.patient();
         PatientProfileResponse patientResponse = new PatientProfileResponse(patient.id(), patient.nationalId(),
-                patient.medicalRecordNumber(), patient.firstName(), patient.lastName(), patient.birthDate(),
+                patient.identification(), patient.medicalRecordNumber(), patient.firstName(), patient.lastName(), patient.birthDate(),
                 patient.ageOn(today), patient.sex(), patient.phone(), patient.email(), patient.address(),
-                patient.occupation(), patient.educationLevel(), patient.healthInsurance(), patient.admissionDate());
+                patient.addressComplete(), patient.occupation(), patient.educationLevel(),
+                patient.hasHealthInsurance(), patient.healthInsurer(), patient.reimbursement(),
+                patient.admissionDate());
         Treatment active = view.activeTreatment();
         ActiveTreatmentResponse activeResponse = active == null ? null : new ActiveTreatmentResponse(active.getId(),
                 toResponse(active.getDiagnosis()), active.getChiefComplaint(), active.getCurrentIllness(),
                 active.getReferringPhysician(), active.getComplementaryTests(), active.getSeverity(),
-                active.getPainType(), active.getPainLocation(), active.getInitialPainScore(),
+                active.getPainType(), active.getPainLocation(),
+                active.getInitialPainScore() == null ? null : (int) active.getInitialPainScore(),
                 active.getPainFrequency(), active.getSessionFrequency(), active.getGoal(),
                 active.getPlannedSessions(), active.getStatus(), active.getStartDate(),
                 currentResponsibleOf(active, view));
@@ -123,11 +126,14 @@ interface ClinicalRecordWebMapper {
         CurrentTreatmentResponse current = clinical == null || clinical.getTreatmentId() == null
                 ? null
                 : new CurrentTreatmentResponse(clinical.getTreatmentId(), clinical.getDiagnosisCode(),
-                        clinical.getDiagnosisDescription(), Severity.valueOf(clinical.getSeverity()),
+                        clinical.getDiagnosisDescription(),
+                        clinical.getSeverity() == null ? null : Severity.valueOf(clinical.getSeverity()),
                         clinical.getPlannedSessions(), TreatmentStatus.valueOf(clinical.getStatus()));
-        return new PhysioPatientResponse(patient.id(), patient.nationalId(), patient.medicalRecordNumber(),
+        return new PhysioPatientResponse(patient.id(), patient.nationalId(), patient.identification(),
+                patient.medicalRecordNumber(),
                 patient.firstName(), patient.lastName(), patient.ageOn(today),
-                clinical == null ? null : clinical.getClinicalRecordId(), current);
+                clinical == null ? null : clinical.getClinicalRecordId(), current, row.pendingAssessment(),
+                row.assignedSpecialistName());
     }
 
 }

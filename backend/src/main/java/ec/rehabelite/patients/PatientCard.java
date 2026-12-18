@@ -6,10 +6,14 @@ import java.time.Period;
 /**
  * Identification of a registered patient, for other modules (e.g. the physiotherapist's patient list). Personal
  * data only; contact data stays in the patients module.
+ *
+ * @param nationalId null for a patient identified by a passport (MEJ-15)
+ * @param identification as shown (MEJ-15): "Cédula 1710034065" or "Pasaporte (Colombia) AB123456"
  */
 public record PatientCard(
         Long id,
         String nationalId,
+        String identification,
         String medicalRecordNumber,
         String firstName,
         String lastName,

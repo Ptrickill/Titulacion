@@ -1,0 +1,142 @@
+<header class="header">
+  <div class="icon-tile" aria-hidden="true">
+    <mat-icon>precision_manufacturing</mat-icon>
+  </div>
+  <div>
+    <h2 mat-dialog-title class="title">Reservar equipo</h2>
+    <p class="subtitle">
+      {{ appointment.patientName }} · {{ dayLabel }}, {{ appointment.start }}–{{ appointment.end }}
+    </p>
+  </div>
+</header>
+
+<mat-dialog-content>
+  <section class="window" aria-labelledby="window-label">
+    <p id="window-label" class="label">
+      Horario de uso:
+      <strong>{{ timeOf(start()) }} – {{ timeOf(end()) }}</strong>
+    </p>
+    @if (max - min > step) {
+      <mat-slider
+        class="slider"
+        [min]="min"
+        [max]="max"
+        [step]="step"
+        discrete
+        [displayWith]="timeOf"
+      >
+        <input
+          matSliderStartThumb
+          aria-label="Desde"
+          [value]="start()"
+          (valueChange)="setStart($event)"
+        />
+        <input matSliderEndThumb aria-label="Hasta" [value]="end()" (valueChange)="setEnd($event)" />
+      </mat-slider>
+    }
+    @if (end() <= start()) {
+      <p class="error" role="alert">El fin del uso debe ser posterior a su inicio.</p>
+    }
+  </section>
+
+  @if (loading()) {
+    <mat-progress-bar mode="indeterminate" aria-label="Cargando los equipos" />
+  }
+  @if (loadError(); as text) {
+    <p class="error" role="alert">{{ text }}</p>
+  }
+
+  @if (options(); as loaded) {
+    @if (loaded.reservations.length > 0) {
+      <p class="notice">
+        <mat-icon aria-hidden="true">event_available</mat-icon>
+        <span>
+          Ya reservado en esta cita:
+          @for (reservation of loaded.reservations; track reservation.id; let last = $last) {
+            {{ reservation.unitName }} ({{ reservation.start }}–{{ reservation.end }}){{
+              last ? '' : ', '
+            }}
+          }
+        </span>
+      </p>
+    }
+
+    @if (types().length === 0) {
+      <p class="empty">No hay equipos registrados.</p>
+    } @else {
+      <section aria-labelledby="type-label">
+        <p id="type-label" class="label">Tipo de equipo</p>
+        <mat-chip-listbox
+          aria-labelledby="type-label"
+          [value]="type()"
+          (change)="chooseType($event.value)"
+        >
+          @for (option of types(); track option) {
+            <mat-chip-option [value]="option" [selectable]="option !== type()">
+              {{ typeLabels[option] }}
+              @if (suggested(option)) {
+                <mat-icon matChipTrailingIcon aria-hidden="true">assignment</mat-icon>
+              }
+            </mat-chip-option>
+          }
+        </mat-chip-listbox>
+        @if (loaded.suggestedTypes.length > 0) {
+          <p class="hint">
+            <mat-icon aria-hidden="true">assignment</mat-icon>
+            Del plan de tratamiento.
+          </p>
+        }
+      </section>
+
+      <section aria-labelledby="unit-label">
+        <p id="unit-label" class="label">Equipo</p>
+        <mat-radio-group
+          class="units"
+          aria-labelledby="unit-label"
+          [value]="unitId()"
+          (change)="unitId.set($event.value)"
+        >
+          @for (unit of units(); track unit.id) {
+            <mat-radio-button [value]="unit.id" [disabled]="!unit.available">
+              <span class="unit-name">{{ unit.name }} · {{ unit.code }}</span>
+              @if (!unit.available) {
+                <span class="unit-reason">{{ unit.unavailableReason }}</span>
+              }
+            </mat-radio-button>
+          }
+        </mat-radio-group>
+        @if (noneAvailable()) {
+          <p class="hint">Ningún equipo de este tipo está libre en ese horario. Pruebe otro horario.</p>
+        }
+      </section>
+
+      @if (warnings().length > 0) {
+        <section class="warning" role="alert" aria-labelledby="warning-label">
+          <p id="warning-label" class="warning-title">
+            <mat-icon aria-hidden="true">warning</mat-icon>
+            Contraindicaciones del paciente para {{ typeLabels[type()!] }}
+          </p>
+          <ul>
+            @for (item of warnings(); track item.code) {
+              <li>{{ item.label }}</li>
+            }
+          </ul>
+          <mat-checkbox [checked]="confirmed()" (change)="confirmed.set($event.checked)">
+            Revisé las contraindicaciones y decido usar el equipo
+          </mat-checkbox>
+        </section>
+      }
+    }
+  }
+
+  @if (errorMessage(); as text) {
+    <p class="error" role="alert">{{ text }}</p>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-stroked-button type="button" mat-dialog-close [disabled]="saving()">Cancelar</button>
+  <button mat-flat-button type="button" [disabled]="!canReserve()" (click)="reserve()">
+    {{ saving() ? 'Reservando…' : 'Reservar' }}
+  </button>
+</mat-dialog-actions>

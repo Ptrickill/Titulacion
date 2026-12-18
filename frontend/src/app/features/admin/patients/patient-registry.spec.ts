@@ -9,177 +9,245 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
-import { Page } from '../../../core/http/page';
-import { PatientSummary } from './patient-api';
+import { logInForTest } from '../../../core/auth/auth-testing';
+import { fakePatient } from '../../../shared/people/patient-testing';
+import { fakePeoplePage, fakePerson } from '../../../shared/people/people-testing';
+import { fakeUser } from '../../../shared/people/user-testing';
 import { PatientRegistry } from './patient-registry';
-import { fakePatient } from './patient-testing';
 
-function summary(id: number, firstName: string, lastName: string): PatientSummary {
-  return {
-    id,
-    nationalId: '1710034065',
-    medicalRecordNumber: '1710034065',
-    firstName,
-    lastName,
-    age: 30,
-    phone: '+593 98 765 4321',
-    email: `paciente${id}@correo.ec`,
-  };
-}
-
-function page(content: PatientSummary[], number = 0, totalElements = content.length) {
-  return {
-    content,
-    page: number,
-    size: 10,
-    totalElements,
-    totalPages: Math.ceil(totalElements / 10),
-  } satisfies Page<PatientSummary>;
-}
-
-describe('PatientRegistry', () => {
+describe('PatientRegistry (MEJ-05: the reception registers patients only)', () => {
   let fixture: ComponentFixture<PatientRegistry>;
   let element: HTMLElement;
   let backend: HttpTestingController;
 
-  const searchRequest = (): TestRequest =>
-    backend.expectOne((request) => request.url === '/api/patients');
+  const listRequest = (): TestRequest =>
+    backend.expectOne((request) => request.url === '/api/people');
   const rowNames = () =>
-    Array.from(element.querySelectorAll('tbody .name')).map((cell) => cell.textContent?.trim());
-  const button = (text: string) =>
-    Array.from(element.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes(text),
-    ) as HTMLButtonElement;
+    Array.from(element.querySelectorAll('tbody .name-link')).map((cell) =>
+      cell.textContent?.trim(),
+    );
+  const cellTexts = (column: number) =>
+    Array.from(element.querySelectorAll(`tbody tr td:nth-child(${column})`)).map((cell) =>
+      cell.textContent?.replace(/\s+/g, ' ').trim(),
+    );
+  const rowButton = (row: number, selector: string) =>
+    element.querySelectorAll('tbody tr')[row].querySelector<HTMLButtonElement>(selector);
 
-  async function typeSearch(text: string): Promise<void> {
-    const input = element.querySelector<HTMLInputElement>('input[type="search"]')!;
-    input.value = text;
-    input.dispatchEvent(new Event('input'));
-    // Debounce of the search field
-    await new Promise((resolve) => setTimeout(resolve, 350));
+  async function choose(selectId: string, optionText: string): Promise<void> {
+    const select = element.querySelector<HTMLElement>(`#${selectId}`)!;
+    (select.querySelector('.mat-mdc-select-trigger') as HTMLElement).click();
+    await fixture.whenStable();
+    const option = Array.from(
+      document.getElementById(`${selectId}-panel`)!.querySelectorAll('mat-option'),
+    ).find((o) => o.textContent?.trim() === optionText) as HTMLElement;
+    option.click();
     await fixture.whenStable();
   }
+
+  const patients = [
+    fakePerson(20, {
+      firstName: 'Rosa Elena',
+      lastName: 'Ortiz Vega',
+      accountStatus: 'PENDING_ACTIVATION',
+      userId: 31,
+      emailChangePending: true,
+      specialistName: 'Lcda. Valeria Andrade',
+    }),
+    fakePerson(21, { firstName: 'Luis', lastName: 'Quishpe Tipán', needsCompletion: true }),
+    fakePerson(22, {
+      firstName: 'Daniela Sofía',
+      lastName: 'Zambrano Loor',
+      accountStatus: 'ACTIVE',
+      userId: 33,
+      lastLoginAt: new Date().toISOString(),
+    }),
+  ];
+  const STATS = { patients: 15, portalActive: 3, portalPending: 1, withoutPortal: 11 };
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
     });
     backend = TestBed.inject(HttpTestingController);
+    logInForTest('ADMINISTRATOR', 'Gabriela Salazar Ponce', 5);
     fixture = TestBed.createComponent(PatientRegistry);
     element = fixture.nativeElement as HTMLElement;
+    await fixture.whenStable();
+    backend.expectOne('/api/people/stats').flush(STATS);
     await fixture.whenStable();
   });
 
   afterEach(() => backend.verify());
 
-  it('lists the first page of patients with identification and contact data only', async () => {
-    const request = searchRequest();
+  it('lists the patients with the status of their portal access, without type or role filters', async () => {
+    const request = listRequest();
     expect(request.request.params.get('q')).toBe('');
+    expect(request.request.params.has('type')).toBe(false);
+    expect(request.request.params.has('role')).toBe(false);
+    request.flush(fakePeoplePage(patients));
+    await fixture.whenStable();
+
+    expect(element.querySelector('h1')?.textContent).toContain('Registro de Pacientes');
+    expect(element.querySelector('#people-type-filter')).toBeNull();
+    expect(element.querySelector('#people-role-filter')).toBeNull();
+    expect(Array.from(element.querySelectorAll('th')).map((th) => th.textContent?.trim())).toEqual([
+      'Persona y rol',
+      'Contacto',
+      'Especialista',
+      'Cuenta',
+      'Acciones',
+    ]);
+    expect(rowNames()).toEqual([
+      'Rosa Elena Ortiz Vega',
+      'Luis Quishpe Tipán',
+      'Daniela Sofía Zambrano Loor',
+    ]);
+    // MEJ-13: only the name of the specialist
+    expect(cellTexts(3)).toEqual(['Lcda. Valeria Andrade', 'Sin asignar', 'Sin asignar']);
+    const accounts = cellTexts(4);
+    expect(accounts[0]).toContain('Pendiente de activación');
+    expect(accounts[0]).toContain('Correo por confirmar');
+    expect(accounts[1]).toBe('Sin cuenta');
+    expect(accounts[2]).toMatch(/Último acceso: Hoy, \d{2}:\d{2}/);
+    expect(cellTexts(1)[1]).toContain('Datos por completar');
+    // Each name opens the patient's record of the reception
+    expect(
+      Array.from(element.querySelectorAll('tbody .name-link')).map((a) => a.getAttribute('href')),
+    ).toEqual(['/admin/patients/20', '/admin/patients/21', '/admin/patients/22']);
+  });
+
+  it('marks a patient blocked by an erasure instead of "Datos por completar" (MEJ-06)', async () => {
+    listRequest().flush(
+      fakePeoplePage([
+        fakePerson(41, {
+          firstName: 'Elena',
+          lastName: 'Proaño',
+          email: null,
+          phone: null,
+          needsCompletion: false,
+          blocked: true,
+        }),
+      ]),
+    );
+    await fixture.whenStable();
+
+    expect(cellTexts(1)[0]).toContain('Datos bloqueados');
+    expect(cellTexts(1)[0]).not.toContain('Datos por completar');
+    expect(cellTexts(2)[0]).toContain('—');
+  });
+
+  it('shows the four indicators of the patients and their portal access', () => {
+    listRequest().flush(fakePeoplePage([]));
+    const cards = Array.from(element.querySelectorAll('app-stat-card')).map(
+      (card) => card.textContent ?? '',
+    );
+    [
+      ['Pacientes registrados', '15'],
+      ['Portal activo', '3'],
+      ['Portal pendiente', '1'],
+      ['Sin acceso al portal', '11'],
+    ].forEach(([label, value], index) => {
+      expect(cards[index]).toContain(label);
+      expect(cards[index]).toContain(value);
+    });
+  });
+
+  it('filters by the status of the portal account from the first page', async () => {
+    listRequest().flush(fakePeoplePage(patients));
+    await fixture.whenStable();
+
+    await choose('patients-account-filter', 'Sin cuenta');
+    const request = listRequest();
+    expect(request.request.params.get('accountStatus')).toBe('NONE');
     expect(request.request.params.get('page')).toBe('0');
-    expect(request.request.params.get('size')).toBe('10');
-    request.flush(page([summary(1, 'Juan Carlos', 'Pérez Gómez')], 0, 12));
+    request.flush(fakePeoplePage([patients[1]]));
     await fixture.whenStable();
-
-    expect(element.querySelector('h1')?.textContent).toContain('Registro y Control de Pacientes');
-    expect(rowNames()).toEqual(['Juan Carlos Pérez Gómez']);
-    const row = element.querySelector('tbody tr')!.textContent!;
-    expect(row).toContain('Cédula: 1710034065 • 30 años');
-    expect(row).toContain('paciente1@correo.ec');
-    expect(element.querySelector('.avatar')?.textContent?.trim()).toBe('JP');
-    const headers = Array.from(element.querySelectorAll('th')).map((th) => th.textContent?.trim());
-    expect(headers).toEqual(['Paciente', 'Contacto', 'Acciones']);
-    expect(element.querySelector('.range')?.textContent?.replace(/\s+/g, ' ')).toContain(
-      'de 12 pacientes',
-    );
+    expect(rowNames()).toEqual(['Luis Quishpe Tipán']);
   });
 
-  it('searches as the user types, from the first page', async () => {
-    searchRequest().flush(page([summary(1, 'Ana', 'Benítez')], 0, 12));
-    await fixture.whenStable();
-    element.querySelector<HTMLButtonElement>('button[aria-label="Página siguiente"]')!.click();
-    await fixture.whenStable();
-    const second = searchRequest();
-    expect(second.request.params.get('page')).toBe('1');
-    second.flush(page([summary(2, 'Luis', 'Moreira')], 1, 12));
-    await fixture.whenStable();
-    expect(rowNames()).toEqual(['Luis Moreira']);
-
-    await typeSearch('  perez ');
-    const search = searchRequest();
-    expect(search.request.params.get('q')).toBe('perez');
-    expect(search.request.params.get('page')).toBe('0');
-    search.flush(page([]));
-    await fixture.whenStable();
-    expect(element.querySelector('td.empty')?.textContent?.trim()).toBe(
-      'Ningún paciente coincide con la búsqueda.',
-    );
-  });
-
-  it('opens the edit form with the full data and reloads the page after saving', async () => {
-    searchRequest().flush(page([summary(25, 'Juan Carlos', 'Pérez Gómez')]));
+  it('registers a patient directly, without asking the type, and opens the record', async () => {
+    listRequest().flush(fakePeoplePage([]));
     await fixture.whenStable();
     const open = vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
-      afterClosed: () => of(fakePatient(25, { phone: '0991112233' })),
+      afterClosed: () => of({ type: 'PATIENT', patient: fakePatient(40) }),
     } as never);
     const snackBar = vi.spyOn(TestBed.inject(MatSnackBar), 'open');
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
-    button('Editar datos').click();
-    backend.expectOne('/api/patients/25').flush(fakePatient(25));
+    const register = element.querySelector('button.register') as HTMLButtonElement;
+    expect(register.textContent).toContain('Registrar paciente');
+    register.click();
+
+    expect(open).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ data: { type: 'PATIENT' } }),
+    );
+    expect(snackBar).toHaveBeenCalledWith('Paciente registrado correctamente.', 'Cerrar', {
+      duration: 5000,
+    });
+    expect(navigate).toHaveBeenCalledWith(['/admin/patients', 40]);
+  });
+
+  it('opens the edit form with the full data of the patient', async () => {
+    listRequest().flush(fakePeoplePage(patients));
+    await fixture.whenStable();
+    const open = vi
+      .spyOn(TestBed.inject(MatDialog), 'open')
+      .mockReturnValue({ afterClosed: () => of(undefined) } as never);
+
+    rowButton(1, 'button.edit')!.click();
+    backend.expectOne('/api/patients/21').flush(fakePatient(21));
     await fixture.whenStable();
 
     expect(open).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ data: { patient: fakePatient(25) } }),
+      expect.objectContaining({ data: { patient: fakePatient(21) } }),
     );
-    expect(snackBar).toHaveBeenCalledWith(
-      'Datos del paciente actualizados correctamente.',
-      'Cerrar',
-      { duration: 5000 },
-    );
-    const reload = searchRequest();
-    expect(reload.request.params.get('page')).toBe('0');
-    reload.flush(page([summary(25, 'Juan Carlos', 'Pérez Gómez')]));
   });
 
-  it('tells when the patient data cannot be loaded for editing', async () => {
-    searchRequest().flush(page([summary(25, 'Juan Carlos', 'Pérez Gómez')]));
+  it('resends the invitation of a pending portal account and reloads the indicators', async () => {
+    listRequest().flush(fakePeoplePage(patients));
     await fixture.whenStable();
     const snackBar = vi.spyOn(TestBed.inject(MatSnackBar), 'open');
 
-    button('Editar datos').click();
-    backend
-      .expectOne('/api/patients/25')
-      .flush({ detail: 'El paciente no existe.' }, { status: 404, statusText: 'Not Found' });
-
-    expect(snackBar).toHaveBeenCalledWith('El paciente no existe.', 'Cerrar', { duration: 6000 });
-  });
-
-  it('opens the registered patient with a success message', async () => {
-    searchRequest().flush(page([]));
-    await fixture.whenStable();
-    expect(element.querySelector('td.empty')?.textContent?.trim()).toBe(
-      'Aún no hay pacientes registrados.',
+    expect(rowButton(0, '.resend-action')?.getAttribute('aria-label')).toBe(
+      'Reenviar invitación a Rosa Elena Ortiz Vega',
     );
-    vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
-      afterClosed: () => of(fakePatient(30)),
-    } as never);
-    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-
-    button('Registrar Nuevo Paciente').click();
+    rowButton(0, '.resend-action')!.click();
+    backend
+      .expectOne('/api/users/31/resend-invitation')
+      .flush(fakeUser(31, 'Rosa Elena Ortiz Vega', 'PATIENT', { status: 'PENDING_ACTIVATION' }));
+    backend.expectOne('/api/people/stats').flush(STATS);
     await fixture.whenStable();
 
-    expect(navigate).toHaveBeenCalledWith(['/admin/patients', 30]);
+    expect(snackBar).toHaveBeenCalled();
   });
 
-  it('offers a retry when the search fails', async () => {
-    searchRequest().flush(null, { status: 500, statusText: 'Server Error' });
+  it('deactivates a portal account after confirming and updates the row', async () => {
+    listRequest().flush(fakePeoplePage(patients));
     await fixture.whenStable();
-    expect(element.textContent).toContain('No se pudieron cargar los pacientes');
+    vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
+      afterClosed: () => of(true),
+    } as never);
 
-    button('Reintentar').click();
+    rowButton(2, '.status-action')!.click();
     await fixture.whenStable();
-    searchRequest().flush(page([summary(1, 'Ana', 'Benítez')]));
+    const request = backend.expectOne('/api/users/33/status');
+    expect(request.request.body).toEqual({ active: false });
+    request.flush(
+      fakeUser(33, 'Daniela Sofía Zambrano Loor', 'PATIENT', { active: false, status: 'INACTIVE' }),
+    );
+    backend.expectOne('/api/people/stats').flush({ ...STATS, portalActive: 2 });
     await fixture.whenStable();
-    expect(rowNames()).toEqual(['Ana Benítez']);
+
+    expect(cellTexts(4)[2]).toContain('Inactiva');
+    expect(element.querySelectorAll('app-stat-card')[1].textContent).toContain('2');
+  });
+
+  it('shows the retry notice when the list cannot be loaded', async () => {
+    listRequest().flush(null, { status: 500, statusText: 'Error' });
+    await fixture.whenStable();
+
+    expect(element.textContent).toContain('No se pudo cargar el registro');
   });
 });

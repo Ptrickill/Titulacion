@@ -20,10 +20,17 @@ app:
   jwt:
     secret: test-only-secret-for-automated-tests-0123456789
     expiration-minutes: 30
-  admin:
-    email: admin.test@rehabelite.test
+  initial-director:
+    email: director.test@rehabelite.test
     password: TestPassword.2026
   cors:
     allowed-origins: http://localhost:4200
   ai:
     anthropic-api-key: ""
+  frontend-url: http://localhost:4200
+  mail:
+    from: no-reply@rehabelite.test
+  # MEJ-06: test-only AES-256 key of the clinical text (never used outside the tests)
+  clinical-data:
+    key: AMRp+cyxpXVxQnCIXks0M2MdvAYMHYNvP5Rl4YUbhYM=
+    previous-keys: ""

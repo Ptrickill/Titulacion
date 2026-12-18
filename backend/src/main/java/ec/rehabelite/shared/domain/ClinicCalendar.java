@@ -2,6 +2,7 @@ package ec.rehabelite.shared.domain;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 
 /**
@@ -17,6 +18,11 @@ public final class ClinicCalendar {
 
     public static LocalDate today(Clock clock) {
         return LocalDate.now(clock.withZone(ZONE));
+    }
+
+    /** The local time in Quito (MEJ-07: an appointment in the past, or one that already started). */
+    public static LocalTime timeNow(Clock clock) {
+        return LocalTime.now(clock.withZone(ZONE));
     }
 
 }

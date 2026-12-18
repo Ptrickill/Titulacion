@@ -1,0 +1,102 @@
+<form class="filters" [formGroup]="filters" aria-label="Periodo del uso" novalidate>
+  <mat-form-field appearance="fill" subscriptSizing="dynamic">
+    <mat-label>Desde</mat-label>
+    <input matInput type="date" formControlName="from" />
+  </mat-form-field>
+  <mat-form-field appearance="fill" subscriptSizing="dynamic">
+    <mat-label>Hasta</mat-label>
+    <input matInput type="date" formControlName="to" />
+  </mat-form-field>
+  <button
+    mat-stroked-button
+    type="button"
+    [disabled]="!filters.controls.from.value && !filters.controls.to.value"
+    (click)="clear()"
+  >
+    Este mes
+  </button>
+</form>
+
+@if (invalidRange()) {
+  <p class="notice error" role="alert">{{ rangeMessage }}</p>
+}
+
+<section class="card" aria-labelledby="usage-title">
+  <header class="heading">
+    <div>
+      <h2 id="usage-title" class="title">Horas de uso por equipo</h2>
+      <p class="subtitle">
+        {{ period() }} · reservas de citas atendidas, frente a la jornada de lunes a sábado
+      </p>
+    </div>
+  </header>
+
+  @if (usage.isLoading()) {
+    <mat-progress-bar mode="indeterminate" aria-label="Cargando el uso de los equipos" />
+  }
+
+  @if (usage.error() && !usage.isLoading()) {
+    <app-empty-state
+      icon="cloud_off"
+      title="No se pudo cargar el uso"
+      message="Revise las fechas (hasta 366 días) o su conexión e intente nuevamente."
+    >
+      <button mat-stroked-button type="button" (click)="usage.reload()">Reintentar</button>
+    </app-empty-state>
+  } @else if (usage.hasValue()) {
+    @if (rows().length === 0) {
+      <p class="empty">No hay equipos registrados.</p>
+    } @else {
+      <ul class="bars" aria-hidden="true">
+        @for (row of rows(); track row.unit.unitId) {
+          <li class="bar-row">
+            <div class="label">
+              <span class="name">{{ row.unit.name }}</span>
+              <span class="meta">
+                {{ row.unit.code }} · {{ row.unit.typeLabel }}
+                @if (row.unit.status !== 'AVAILABLE') {
+                  <app-status-badge
+                    [label]="statusLabels[row.unit.status]"
+                    [tone]="statusTones[row.unit.status]"
+                  />
+                }
+              </span>
+            </div>
+            <div class="track">
+              <div class="bar" [style.width.%]="row.width"></div>
+            </div>
+            <span class="value"
+              ><strong>{{ row.hours }}</strong> · {{ row.percent }}</span
+            >
+          </li>
+        }
+      </ul>
+      <table class="re-visually-hidden">
+        <caption>
+          Uso de los equipos,
+          {{
+            period()
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Equipo</th>
+            <th scope="col">Horas de uso</th>
+            <th scope="col">Reservas</th>
+            <th scope="col">Ocupación de la jornada</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.unit.unitId) {
+            <tr>
+              <th scope="row">{{ row.unit.name }} ({{ row.unit.code }})</th>
+              <td>{{ row.hours }}</td>
+              <td>{{ row.unit.reservations }}</td>
+              <td>{{ row.percent }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  }
+</section>

@@ -11,6 +11,14 @@ export interface DataTableColumn<T> {
   align?: 'start' | 'center' | 'end';
   /** Lets a long header break into lines, so the column can be narrower than its title. */
   wrapHeader?: boolean;
+  /**
+   * TEC-18: width of the column by its content. `fill` takes the remaining width (the main text column),
+   * `fit` is as narrow as its content without wrapping (actions, badges, dates and numbers); a CSS length
+   * (e.g. `'220px'`) is a fixed width where the text wraps. Without it the browser shares the width.
+   */
+  width?: 'fill' | 'fit' | string;
+  /** TEC-18: numbers and dates use tabular figures, so they line up in an end-aligned column. */
+  numeric?: boolean;
 }
 
 /**
@@ -35,6 +43,11 @@ ows is the
             }}
           </caption>
         }
+        <colgroup>
+          @for (column of columns(); track column.key) {
+            <col [style.width]="colWidth(column)" />
+          }
+        </colgroup>
         <thead>
           <tr>
             @for (column of columns(); track column.key) {
@@ -42,6 +55,7 @@ ows is the
                 scope="col"
                 [class]="'align-' + (column.align ?? 'start')"
                 [class.wrap]="column.wrapHeader"
+                [class.fit]="column.width === 'fit'"
               >
                 {{ column.header }}
               </th>
@@ -52,7 +66,11 @@ ows is the
           @for (row of pageRows(); track $index) {
             <tr>
               @for (column of columns(); track column.key) {
-                <td [class]="'align-' + (column.align ?? 'start')">
+                <td
+                  [class]="'align-' + (column.align ?? 'start')"
+                  [class.fit]="column.width === 'fit'"
+                  [class.numeric]="column.numeric"
+                >
                   @if (templates()[column.key]; as template) {
                     <ng-container
                       [ngTemplateOutlet]="template"
@@ -106,14 +124,38 @@ ows is the
   styles: `
     :host {
       display: block;
-      overflow: hidden;
+      /* clip, not hidden: hidden would make the card a scroll container and break the sticky header */
+      overflow: clip;
       background: var(--re-card);
       border: 1px solid var(--re-gray-200);
       border-radius: var(--re-radius-lg);
       box-shadow: var(--re-shadow-sm);
     }
+    /* On a phone or a small tablet the table may scroll inside its card */
     .scroll {
       overflow-x: auto;
+    }
+    /*
+     * TEC-18: from the expanded window class the columns wrap their text instead of scrolling, and inside a page
+     * the header stays visible below the header of the application while the page scrolls
+     */
+    @media (min-width: 840px) {
+      .scroll {
+        overflow-x: visible;
+      }
+      :host-context(main.page) thead th {
+        position: sticky;
+        top: var(--re-header-height, 72px);
+        z-index: 1;
+      }
+    }
+    th.fit,
+    td.fit {
+      width: 1%;
+      white-space: nowrap;
+    }
+    td.numeric {
+      font-variant-numeric: tabular-nums;
     }
     table {
       width: 100%;
@@ -121,7 +163,7 @@ ows is the
       font-size: 13px;
     }
     th {
-      padding: 12px 20px;
+      padding: var(--re-table-head-y, 12px) var(--re-table-cell-x, 20px);
       color: var(--re-text-muted);
       background: var(--re-gray-50);
       border-bottom: 1px solid var(--re-gray-200);
@@ -135,7 +177,7 @@ ows is the
       white-space: normal;
     }
     td {
-      padding: 14px 20px;
+      padding: var(--re-table-cell-y, 14px) var(--re-table-cell-x, 20px);
       color: var(--re-text);
       border-bottom: 1px solid var(--re-gray-100);
       vertical-align: middle;
@@ -235,6 +277,10 @@ ows is already the current page. */
         this.pageIndex.set(this.pageCount() - 1);
       }
     });
+  }
+
+  protected colWidth(column: DataTableColumn<T>): string | null {
+    return column.width && column.width !== 'fill' && column.width !== 'fit' ? column.width : null;
   }
 
   protected goTo(index: number): void {

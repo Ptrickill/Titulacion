@@ -1,6 +1,12 @@
 spring:
   application:
     name: rehab-elite
+  # MEJ-11: a little above app.exams.max-file-size, so a file between both gets the Spanish message of the application;
+  # a larger one is rejected here with 413
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
   # No default profile: without one the app runs with these common settings only. Activate "dev" explicitly
   # (synthetic seed data and debug logging, see README); tests activate "test", the Docker image "prod".
   config:
@@ -42,6 +48,23 @@ spring:
   docker:
     compose:
       enabled: false
+  # MEJ-01: activation and password reset emails. Mailpit (docker-compose, profile dev) listens on 1025 without
+  # authentication; a real SMTP server takes MAIL_USERNAME / MAIL_PASSWORD from .env
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    default-encoding: UTF-8
+    properties:
+      mail:
+        smtp:
+          # Use TLS when the server offers it; a broken SMTP server must not hold the request
+          starttls:
+            enable: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
 
 server:
   # Hosting platforms such as Render inject PORT
@@ -69,10 +92,78 @@ app:
   jwt:
     secret: ${JWT_SECRET}
     expiration-minutes: ${JWT_EXPIRATION_MINUTES:30}
-  admin:
-    email: ${ADMIN_EMAIL:}
-    password: ${ADMIN_PASSWORD:}
+  # MEJ-05: the initial operations director, created at startup when no active director exists
+  initial-director:
+    email: ${INITIAL_DIRECTOR_EMAIL:}
+    password: ${INITIAL_DIRECTOR_PASSWORD:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200}
+  # HU-16: AI summaries of the sessions. Without ANTHROPIC_API_KEY the assistant says it is not available and no data
+  # ever leaves; over 16000 max-tokens the request streams. The SDK retries a failed request once.
   ai:
     anthropic-api-key: ${ANTHROPIC_API_KEY:}
+    model: claude-opus-5-5
+    timeout: 90s
+    max-tokens: 8000
+    effort: medium
+  # MEJ-01: base URL of the public pages linked from the account emails (/activar-cuenta, /restablecer-contrasena)
+  frontend-url: ${APP_FRONTEND_URL:http://localhost:4200}
+  mail:
+    from: ${MAIL_FROM:no-reply@rehabelite.local}
+    # TEC-16: smtp (default, also when MAIL_TRANSPORT is empty) or api (Brevo's HTTP API, for Render, whose free plan
+    # blocks outbound SMTP). See docs/deployment/correo.md
+    transport: ${MAIL_TRANSPORT:smtp}
+    brevo:
+      api-key: ${BREVO_API_KEY:}
+      base-url: https://api.brevo.com
+      connect-timeout: 5s
+      read-timeout: 10s
+  # Lifetime of the one-time account links
+  tokens:
+    activation-ttl: 48h
+    reset-ttl: 1h
+  # MEJ-04: clinic hours that bound the physiotherapists' schedules. V8 allows at most 07:00 to 20:00; these values
+  # may only narrow that range (checked at startup)
+  clinic:
+    opening-time: "07:00"
+    closing-time: "20:00"
+  # MEJ-06: AES-256-GCM key of the clinical text (32 random bytes in Base64). Without it the application does not
+  # start. CLINICAL_DATA_PREVIOUS_KEYS (comma-separated) only decrypts after a rotation. See docs/deployment/cifrado.md
+  clinical-data:
+    key: ${CLINICAL_DATA_KEY:}
+    previous-keys: ${CLINICAL_DATA_PREVIOUS_KEYS:}
+  # MEJ-06: the frontend closes a session after this time without activity, warning before
+  session:
+    idle-timeout: 15m
+    idle-warning: 2m
+  # MEJ-06: days to answer a request of the data subject (to be confirmed by the clinic, docs/compliance/lopdp.md)
+  compliance:
+    request-response-days: 15
+  # MEJ-07: length of an appointment; the free slots of the agenda start at each schedule slot in steps of it
+  appointments:
+    default-duration: 45m
+  # MEJ-08: minimal important change of the scales without bands (to be validated by the clinic,
+  # docs/clinical/validacion-clinica.md)
+  assessments:
+    quick-dash-minimal-important-change: 8
+    lefs-minimal-important-change: 9
+    # MEJ-10: reassess every N completed sessions when the plan does not set its own (to be validated by the clinic)
+    reassessment-every: 6
+  # MEJ-11: complementary exams. Files up to 8 MB; images reduced to 2000 px on their longest side; the storage the
+  # clinic budgets for them in the database (the free PostgreSQL of Render has 1 GB) and the share that raises the alert
+  exams:
+    max-file-size: 8MB
+    max-image-side: 2000
+    jpeg-quality: 0.85
+    storage-budget: 800MB
+    storage-alert-percent: 80
+  # MEJ-16: consents given by the patient. The emailed code lasts 10 minutes and admits 5 wrong attempts; the link lasts
+  # 48 hours; at most 3 requests per patient and hour. The public link pages stop answering an address after 10 unknown
+  # links in 15 minutes
+  consents:
+    code-ttl: 10m
+    link-ttl: 48h
+    max-attempts: 5
+    max-sends-per-hour: 3
+    max-invalid-links: 10
+    invalid-link-window: 15m

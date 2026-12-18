@@ -133,4 +133,23 @@ describe('AuthService', () => {
     expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull();
     expect(sessionStorage.getItem(SESSION_STORAGE_KEY)).toBeNull();
   });
+
+  it('remembers in the same storage that the review of the own data was offered, until the next login (MEJ-20)', () => {
+    const auth = configure();
+    auth.login({ email: 'rosa@rehabelite.test', password: 'secret' }, true).subscribe();
+    http.expectOne('/api/auth/login').flush(fakeLoginResponse('PATIENT'));
+    expect(auth.personalDataReviewOffered()).toBe(false);
+
+    auth.markPersonalDataReviewOffered();
+
+    expect(auth.personalDataReviewOffered()).toBe(true);
+    expect(JSON.parse(localStorage.getItem(SESSION_STORAGE_KEY)!).personalDataReviewOffered).toBe(
+      true,
+    );
+    expect(sessionStorage.getItem(SESSION_STORAGE_KEY)).toBeNull();
+
+    auth.login({ email: 'rosa@rehabelite.test', password: 'secret' }).subscribe();
+    http.expectOne('/api/auth/login').flush(fakeLoginResponse('PATIENT'));
+    expect(auth.personalDataReviewOffered()).toBe(false);
+  });
 });

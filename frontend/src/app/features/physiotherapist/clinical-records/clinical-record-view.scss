@@ -1,11 +1,11 @@
 :host {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
 }
 
 app-page-header {
-  margin-bottom: 4px;
+  margin-bottom: 0;
 }
 
 .edit {
@@ -17,7 +17,7 @@ app-page-header {
 .pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
+  gap: 16px;
 }
 
 .card {
@@ -96,6 +96,11 @@ app-page-header {
 
   &.three {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  // TEC-18: the notes of the previous record fill four columns where they fit
+  &.history {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .full {
@@ -264,7 +269,8 @@ app-page-header {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .fields.three {
+  .fields.three,
+  .fields.history {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

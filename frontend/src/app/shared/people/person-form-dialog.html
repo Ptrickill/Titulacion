@@ -1,0 +1,718 @@
+<header class="header">
+  <div class="icon-tile" aria-hidden="true">
+    <mat-icon>{{ editing ? 'edit' : 'person_add' }}</mat-icon>
+  </div>
+  <div class="heading">
+    <h2 mat-dialog-title class="title">{{ title() }}</h2>
+    <p class="subtitle">{{ subtitle() }}</p>
+  </div>
+  <button
+    mat-icon-button
+    type="button"
+    class="close"
+    mat-dialog-close
+    aria-label="Cerrar"
+    [disabled]="submitting()"
+  >
+    <mat-icon>close</mat-icon>
+  </button>
+</header>
+
+<form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <mat-dialog-content>
+    @if (editing && (patient?.needsCompletion || staff?.needsCompletion)) {
+      <div class="completion" role="note">
+        <mat-icon aria-hidden="true">assignment_late</mat-icon>
+        <span>
+          @if (staff) {
+            Este registro tiene datos por completar: complete la cédula, la fecha de nacimiento, el
+            sexo, el teléfono y la dirección, y revise los datos que ya no cumplen las reglas
+            actuales.
+          } @else {
+            Este paciente tiene datos por completar: la dirección estructurada, un teléfono con el
+            formato actual o algún dato que ya no cumple las reglas actuales (por ejemplo, la
+            ocupación, que ahora se elige de una lista). Los campos marcados indican qué corregir.
+          }
+        </span>
+      </div>
+    }
+
+    <mat-stepper
+      #stepper
+      class="re-person-stepper"
+      [linear]="!editing"
+      labelPosition="bottom"
+      (selectionChange)="selectedIndex.set($event.selectedIndex)"
+    >
+      <!-- 0. Rol (MEJ-05: only when the operations director registers staff) -->
+      @if (!editing && isStaff()) {
+        <mat-step [stepControl]="kind" label="Rol">
+          <app-person-kind-step [group]="kind" />
+        </mat-step>
+      }
+
+      <!-- 1. Identificación -->
+      <mat-step [stepControl]="identification" label="Identificación">
+        <div class="step-grid" [formGroup]="identification">
+          <!-- MEJ-15: a patient without an Ecuadorian national ID is identified by a passport -->
+          @if (!isStaff()) {
+            <div class="full identification-type">
+              <div class="question" id="person-identification-type">Tipo de identificación</div>
+              <mat-button-toggle-group
+                formControlName="identificationType"
+                aria-labelledby="person-identification-type"
+                hideSingleSelectionIndicator
+              >
+                <mat-button-toggle value="NATIONAL_ID">Cédula</mat-button-toggle>
+                <mat-button-toggle value="PASSPORT">Pasaporte</mat-button-toggle>
+              </mat-button-toggle-group>
+              @if (!identificationEditable) {
+                <p class="type-note">La cédula registrada no se modifica.</p>
+              } @else if (patient?.identificationType === 'PASSPORT') {
+                <p class="type-note">
+                  Puede actualizar el pasaporte renovado o registrar la cédula si el paciente ya la
+                  obtuvo.
+                </p>
+              } @else {
+                <p class="type-note">
+                  Un extranjero residente con cédula ecuatoriana se registra con su cédula.
+                </p>
+              }
+            </div>
+          }
+
+          @if (isPassport()) {
+            <mat-form-field appearance="fill" subscriptSizing="dynamic" class="country re-wrap-select">
+              <mat-label>País que emitió el pasaporte</mat-label>
+              <mat-select id="person-passport-country" formControlName="passportCountry">
+                @for (country of countries; track country.code) {
+                  <mat-option [value]="country.code">{{ country.name }}</mat-option>
+                }
+              </mat-select>
+              <mat-error>{{ passportMessages.country }}</mat-error>
+            </mat-form-field>
+
+            <mat-form-field appearance="fill" subscriptSizing="dynamic" class="short">
+              <mat-label>N.º de pasaporte</mat-label>
+              <input
+                matInput
+                id="person-passport-number"
+                class="passport-number"
+                formControlName="passportNumber"
+                appAllowedChars="alphanumeric"
+                [maxlength]="passportMaxLength"
+                autocomplete="off"
+              />
+              @if (checkingPassport()) {
+                <mat-hint>Comprobando si ya está registrado…</mat-hint>
+              } @else {
+                <mat-hint>Letras y dígitos, sin espacios.</mat-hint>
+              }
+              <mat-error>{{ passportNumberMessage() }}</mat-error>
+            </mat-form-field>
+          } @else {
+            <mat-form-field appearance="fill" subscriptSizing="dynamic" class="short">
+              <mat-label>Cédula</mat-label>
+              <input
+                matInput
+                id="person-national-id"
+                formControlName="nationalId"
+                appAllowedChars="digits"
+                inputmode="numeric"
+                maxlength="10"
+                autocomplete="off"
+              />
+              @if (identification.controls.nationalId.disabled) {
+                <mat-hint>La cédula no se modifica.</mat-hint>
+              } @else if (checkingNationalId()) {
+                <mat-hint>Comprobando si ya está registrada…</mat-hint>
+              }
+              @if (identification.controls.nationalId.hasError('required')) {
+                <mat-error>Ingrese la cédula.</mat-error>
+              } @else if (nationalIdMessage(); as message) {
+                <mat-error>{{ message }}</mat-error>
+              } @else if (identification.controls.nationalId.hasError('duplicate')) {
+                <mat-error>La cédula ya está registrada.</mat-error>
+              }
+            </mat-form-field>
+          }
+
+          @if (!isStaff()) {
+            <mat-form-field
+              appearance="fill"
+              subscriptSizing="dynamic"
+              floatLabel="always"
+              class="short"
+            >
+              <mat-label>N.º de historia clínica</mat-label>
+              <input
+                matInput
+                readonly
+                class="record-number"
+                [value]="medicalRecordNumber()"
+                [placeholder]="isPassport() ? 'Se asigna al registrar' : 'Se genera desde la cédula'"
+              />
+              <mat-hint>{{
+                editing
+                  ? 'No se modifica'
+                  : isPassport()
+                    ? 'EXT y un número correlativo; lo asigna el sistema'
+                    : 'Igual a la cédula; lo asigna el sistema'
+              }}</mat-hint>
+            </mat-form-field>
+          }
+
+          @if (switchesToNationalId()) {
+            <div class="full email-change" role="status">
+              <mat-icon aria-hidden="true">badge</mat-icon>
+              <span>
+                Al guardar, el paciente quedará identificado con su cédula y no podrá volver al
+                pasaporte. El N.º de historia clínica no cambia.
+              </span>
+            </div>
+          }
+
+          @if (existingRecord(); as existing) {
+            <div class="full duplicate" role="alert">
+              <mat-icon aria-hidden="true">warning</mat-icon>
+              <span>
+                Ya existe
+                {{ existing.type === 'PATIENT' ? 'un paciente' : 'un miembro del personal' }}
+                registrado con {{ isPassport() ? 'este pasaporte' : 'esta cédula'
+                }}{{ existing.name ? ': ' + existing.name : '' }}.
+                @if (!canOpen(existing)) {
+                  {{ managedBy(existing) }}
+                }
+              </span>
+              @if (canOpen(existing)) {
+                <a
+                  mat-stroked-button
+                  class="existing-link"
+                  [routerLink]="link(existing)"
+                  mat-dialog-close
+                >
+                  Ver registro existente
+                </a>
+              }
+            </div>
+          }
+        </div>
+      </mat-step>
+
+      <!-- 2. Datos personales y contacto -->
+      <mat-step [stepControl]="personal" label="Datos personales y contacto">
+        <div [formGroup]="personal">
+          <div class="step-grid">
+            <mat-form-field appearance="fill" subscriptSizing="dynamic">
+              <mat-label>Nombres</mat-label>
+              <input
+                matInput
+                id="person-first-name"
+                formControlName="firstName"
+                appAllowedChars="letters"
+                maxlength="50"
+                autocomplete="off"
+              />
+              @if (personal.controls.firstName.hasError('required')) {
+                <mat-error>Ingrese los nombres.</mat-error>
+              } @else {
+                <mat-error>{{ nameMessage(personal.controls.firstName) }}</mat-error>
+              }
+            </mat-form-field>
+
+            <mat-form-field appearance="fill" subscriptSizing="dynamic">
+              <mat-label>Apellidos</mat-label>
+              <input
+                matInput
+                id="person-last-name"
+                formControlName="lastName"
+                appAllowedChars="letters"
+                maxlength="50"
+                autocomplete="off"
+              />
+              @if (personal.controls.lastName.hasError('required')) {
+                <mat-error>Ingrese los apellidos.</mat-error>
+              } @else {
+                <mat-error>{{ nameMessage(personal.controls.lastName) }}</mat-error>
+              }
+            </mat-form-field>
+
+            <div class="birth-age">
+              <app-date-field
+                label="Fecha de nacimiento"
+                inputId="person-birth-date"
+                [control]="personal.controls.birthDate"
+                [max]="today"
+                [messages]="{
+                  required: 'Ingrese la fecha de nacimiento.',
+                  notPast: 'Debe ser anterior a hoy.',
+                  afterAdmission: 'No puede ser posterior a la fecha de ingreso.',
+                  tooOld: ageMessages.tooOld,
+                  tooYoung: ageMessages.tooYoung,
+                }"
+              />
+              <div class="age" aria-live="polite">
+                <span class="age-label">Edad</span>
+                <span class="age-value">{{ age() || '—' }}</span>
+              </div>
+            </div>
+
+            <mat-form-field appearance="fill" subscriptSizing="dynamic" class="sex">
+              <mat-label>Sexo</mat-label>
+              <mat-select formControlName="sex">
+                @for (sex of sexes; track sex) {
+                  <mat-option [value]="sex">{{ sexLabels[sex] }}</mat-option>
+                }
+              </mat-select>
+              <mat-error>Seleccione el sexo.</mat-error>
+            </mat-form-field>
+
+            <app-phone-field
+              class="phone"
+              inputId="person-phone"
+              [control]="personal.controls.phone"
+            />
+
+            <mat-form-field appearance="fill" subscriptSizing="dynamic" class="email">
+              <mat-label>Correo electrónico</mat-label>
+              <input
+                matInput
+                type="email"
+                id="person-email"
+                formControlName="email"
+                maxlength="100"
+                autocomplete="off"
+              />
+              @if (isStaff() && !editing) {
+                <mat-hint>Recibirá aquí el enlace para activar su cuenta.</mat-hint>
+              } @else if (!isStaff() && !editing) {
+                <mat-hint>Opcional: recibirá aquí el código para aceptar el consentimiento.</mat-hint>
+              }
+              @if (personal.controls.email.hasError('required')) {
+                <mat-error>Ingrese el correo electrónico.</mat-error>
+              } @else if (personal.controls.email.hasError('emailTaken')) {
+                <mat-error>El correo ya está registrado.</mat-error>
+              } @else {
+                <mat-error>{{ emailMessage() }}</mat-error>
+              }
+            </mat-form-field>
+
+            @if (emailOwner(); as owner) {
+              <div class="full duplicate email-owner" role="alert">
+                <mat-icon aria-hidden="true">warning</mat-icon>
+                <span>
+                  Este correo ya es de
+                  {{ owner.type === 'PATIENT' ? 'un paciente' : 'un miembro del personal'
+                  }}{{ owner.name ? ': ' + owner.name : '' }}. Use otro correo.
+                  @if (!canOpen(owner)) {
+                    {{ managedBy(owner) }}
+                  }
+                </span>
+                @if (canOpen(owner)) {
+                  <a
+                    mat-stroked-button
+                    class="existing-link"
+                    [routerLink]="link(owner)"
+                    mat-dialog-close
+                  >
+                    Ver registro existente
+                  </a>
+                }
+              </div>
+            } @else if (sharedEmailPatients().length > 0) {
+              <div class="full shared-email" role="status">
+                <mat-icon aria-hidden="true">info</mat-icon>
+                <span>
+                  Otro paciente usa este correo: {{ sharedEmailPatients().join(', ') }}. Puede
+                  guardar igual; solo uno de ellos podrá tener acceso al portal con este correo.
+                </span>
+              </div>
+            }
+
+            @if (emailChangeNotice(); as notice) {
+              <div class="full email-change" role="status">
+                <mat-icon aria-hidden="true">mark_email_unread</mat-icon>
+                <span>{{ notice }}</span>
+              </div>
+            }
+          </div>
+
+          <h3 class="block-title">Dirección</h3>
+          <app-address-fields [group]="personal.controls.address" />
+        </div>
+      </mat-step>
+
+      <!-- 3. Datos de admisión (patients only) -->
+      @if (!isStaff()) {
+        <mat-step [stepControl]="admission" label="Datos de admisión">
+          <div [formGroup]="admission">
+            <div class="step-grid">
+              <app-date-field
+                class="short"
+                label="Fecha de ingreso"
+                inputId="patient-admission-date"
+                [hint]="editing ? '' : 'Hoy, si no se cambia; hasta 5 días atrás'"
+                [control]="admission.controls.admissionDate"
+                [min]="admissionMin"
+                [max]="admissionMax"
+                [messages]="{
+                  required: 'Ingrese la fecha de ingreso.',
+                  future: admissionMessages.future,
+                  tooOld: admissionMessages.tooOld,
+                  beforeRegistration: admissionMessages.beforeRegistration,
+                }"
+              />
+
+              <app-occupation-field
+                class="occupation"
+                [code]="admission.controls.occupation"
+                [other]="admission.controls.occupationOther"
+              />
+
+              <mat-form-field appearance="fill" subscriptSizing="dynamic" class="short">
+                <mat-label>Nivel de instrucción</mat-label>
+                <mat-select formControlName="educationLevel">
+                  @for (level of educationLevels; track level) {
+                    <mat-option [value]="level">{{ level }}</mat-option>
+                  }
+                </mat-select>
+                <mat-error>Seleccione el nivel de instrucción.</mat-error>
+              </mat-form-field>
+
+              <app-yes-no-toggle
+                class="full"
+                label="¿Tiene seguro de salud?"
+                requiredMessage="Indique si tiene seguro de salud."
+                [control]="admission.controls.hasHealthInsurance"
+              />
+
+              @if (admission.controls.hasHealthInsurance.value === true) {
+                <app-health-insurer-field
+                  class="full"
+                  [insurer]="admission.controls.healthInsurer"
+                  [other]="admission.controls.healthInsurerOther"
+                  [planType]="admission.controls.healthPlanType"
+                />
+              }
+            </div>
+
+            <mat-expansion-panel class="optional">
+              <mat-expansion-panel-header>
+                <mat-panel-title>Datos opcionales</mat-panel-title>
+                <mat-panel-description>Autoidentificación étnica y religión</mat-panel-description>
+              </mat-expansion-panel-header>
+              <p class="optional-note">
+                Estos datos son opcionales: complételos solo si el paciente desea indicarlos.
+              </p>
+              <div class="step-grid">
+                <mat-form-field appearance="fill" subscriptSizing="dynamic">
+                  <mat-label>Autoidentificación étnica</mat-label>
+                  <mat-select formControlName="ethnicSelfIdentification">
+                    <mat-option value="">Sin especificar</mat-option>
+                    @for (identification of ethnicIdentifications; track identification) {
+                      <mat-option [value]="identification">{{ identification }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+
+                <mat-form-field appearance="fill" subscriptSizing="dynamic">
+                  <mat-label>Religión</mat-label>
+                  <input matInput formControlName="religion" autocomplete="off" />
+                  <mat-error>Máximo 50 caracteres.</mat-error>
+                </mat-form-field>
+              </div>
+            </mat-expansion-panel>
+
+            <!-- MEJ-16 (LOPDP, art. 21): under 15, the legal representative gives the consents -->
+            @if (needsRepresentative()) {
+              <section
+                class="representative"
+                aria-labelledby="representative-title"
+                [formGroup]="representative"
+              >
+                <h3 class="block-title" id="representative-title">Representante legal</h3>
+                <p class="optional-note">
+                  El paciente tiene menos de 15 años: su madre, su padre o su tutor legal da y revoca
+                  sus consentimientos.
+                </p>
+                <div class="step-grid">
+                  <mat-form-field appearance="fill" subscriptSizing="dynamic">
+                    <mat-label>Nombres del representante</mat-label>
+                    <input
+                      matInput
+                      id="representative-first-name"
+                      formControlName="firstName"
+                      appAllowedChars="letters"
+                      maxlength="50"
+                      autocomplete="off"
+                    />
+                    @if (representative.controls.firstName.hasError('required')) {
+                      <mat-error>Ingrese los nombres del representante.</mat-error>
+                    } @else {
+                      <mat-error>{{ nameMessage(representative.controls.firstName) }}</mat-error>
+                    }
+                  </mat-form-field>
+                  <mat-form-field appearance="fill" subscriptSizing="dynamic">
+                    <mat-label>Apellidos del representante</mat-label>
+                    <input
+                      matInput
+                      id="representative-last-name"
+                      formControlName="lastName"
+                      appAllowedChars="letters"
+                      maxlength="50"
+                      autocomplete="off"
+                    />
+                    @if (representative.controls.lastName.hasError('required')) {
+                      <mat-error>Ingrese los apellidos del representante.</mat-error>
+                    } @else {
+                      <mat-error>{{ nameMessage(representative.controls.lastName) }}</mat-error>
+                    }
+                  </mat-form-field>
+                  <div class="full identification-type">
+                    <div class="question" id="representative-identification-type">
+                      Identificación del representante
+                    </div>
+                    <mat-button-toggle-group
+                      formControlName="identificationType"
+                      aria-labelledby="representative-identification-type"
+                      hideSingleSelectionIndicator
+                    >
+                      <mat-button-toggle value="NATIONAL_ID">Cédula</mat-button-toggle>
+                      <mat-button-toggle value="PASSPORT">Pasaporte</mat-button-toggle>
+                    </mat-button-toggle-group>
+                  </div>
+                  @if (representative.controls.identificationType.value === 'PASSPORT') {
+                    <mat-form-field
+                      appearance="fill"
+                      subscriptSizing="dynamic"
+                      class="country re-wrap-select"
+                    >
+                      <mat-label>País que emitió el pasaporte</mat-label>
+                      <mat-select
+                        id="representative-passport-country"
+                        formControlName="passportCountry"
+                      >
+                        @for (country of countries; track country.code) {
+                          <mat-option [value]="country.code">{{ country.name }}</mat-option>
+                        }
+                      </mat-select>
+                      <mat-error>{{ passportMessages.country }}</mat-error>
+                    </mat-form-field>
+                    <mat-form-field appearance="fill" subscriptSizing="dynamic" class="short">
+                      <mat-label>N.º de pasaporte</mat-label>
+                      <input
+                        matInput
+                        id="representative-passport-number"
+                        formControlName="passportNumber"
+                        appAllowedChars="alphanumeric"
+                        [maxlength]="passportMaxLength"
+                        autocomplete="off"
+                      />
+                      <mat-error>{{
+                        representative.controls.passportNumber.hasError('required')
+                          ? passportMessages.required
+                          : passportMessages.number
+                      }}</mat-error>
+                    </mat-form-field>
+                  } @else {
+                    <mat-form-field appearance="fill" subscriptSizing="dynamic" class="short">
+                      <mat-label>Cédula del representante</mat-label>
+                      <input
+                        matInput
+                        id="representative-national-id"
+                        formControlName="nationalId"
+                        appAllowedChars="digits"
+                        inputmode="numeric"
+                        maxlength="10"
+                        autocomplete="off"
+                      />
+                      @if (representative.controls.nationalId.hasError('required')) {
+                        <mat-error>Ingrese la cédula.</mat-error>
+                      } @else {
+                        <mat-error>{{ representativeNationalIdMessage() }}</mat-error>
+                      }
+                    </mat-form-field>
+                  }
+                  <mat-form-field appearance="fill" subscriptSizing="dynamic" class="short">
+                    <mat-label>Parentesco</mat-label>
+                    <mat-select id="representative-relationship" formControlName="relationship">
+                      @for (relationship of relationships; track relationship) {
+                        <mat-option [value]="relationship">{{
+                          relationshipLabels[relationship]
+                        }}</mat-option>
+                      }
+                    </mat-select>
+                    <mat-error>Elija el parentesco del representante.</mat-error>
+                  </mat-form-field>
+                </div>
+              </section>
+            }
+          </div>
+        </mat-step>
+      }
+
+      <!-- 4. Revisión -->
+      <mat-step label="Revisión">
+        @let data = review();
+        <section class="summary" aria-labelledby="summary-identification">
+          <header>
+            <h3 id="summary-identification">Identificación</h3>
+            @if (!editing || identificationEditable) {
+              <button mat-button type="button" class="edit" (click)="goTo('identification')">
+                <mat-icon aria-hidden="true">edit</mat-icon>
+                Editar
+              </button>
+            }
+          </header>
+          <dl>
+            @if (isStaff()) {
+              <dt>Rol</dt>
+              <dd>{{ data.role }}</dd>
+            }
+            @if (isPassport()) {
+              <dt>Pasaporte</dt>
+              <dd>{{ data.passport }}</dd>
+            } @else {
+              <dt>Cédula</dt>
+              <dd>{{ data.nationalId }}</dd>
+            }
+            @if (!isStaff()) {
+              <dt>N.º de historia clínica</dt>
+              <dd>{{ data.medicalRecordNumber }}</dd>
+            }
+          </dl>
+        </section>
+
+        <section class="summary" aria-labelledby="summary-personal">
+          <header>
+            <h3 id="summary-personal">Datos personales y contacto</h3>
+            <button mat-button type="button" class="edit" (click)="goTo('personal')">
+              <mat-icon aria-hidden="true">edit</mat-icon>
+              Editar
+            </button>
+          </header>
+          <dl>
+            <dt>Nombres</dt>
+            <dd>{{ data.firstName }}</dd>
+            <dt>Apellidos</dt>
+            <dd>{{ data.lastName }}</dd>
+            <dt>Fecha de nacimiento</dt>
+            <dd>{{ data.birthDate }} ({{ data.age }})</dd>
+            <dt>Sexo</dt>
+            <dd>{{ data.sex }}</dd>
+            <dt>Teléfono</dt>
+            <dd>{{ data.phone }}</dd>
+            <dt>Correo electrónico</dt>
+            <dd>{{ data.email || 'Sin correo' }}</dd>
+            <dt>Dirección</dt>
+            <dd class="address">{{ data.address }}</dd>
+          </dl>
+        </section>
+
+        @if (!isStaff()) {
+          <section class="summary" aria-labelledby="summary-admission">
+            <header>
+              <h3 id="summary-admission">Datos de admisión</h3>
+              <button mat-button type="button" class="edit" (click)="goTo('admission')">
+                <mat-icon aria-hidden="true">edit</mat-icon>
+                Editar
+              </button>
+            </header>
+            <dl>
+              <dt>Fecha de ingreso</dt>
+              <dd>{{ data.admissionDate }}</dd>
+              <dt>Ocupación</dt>
+              <dd>{{ data.occupation }}</dd>
+              <dt>Nivel de instrucción</dt>
+              <dd>{{ data.educationLevel }}</dd>
+              <dt>Seguro de salud</dt>
+              <dd>{{ data.hasHealthInsurance }}</dd>
+              @if (data.healthInsurer) {
+                <dt>Aseguradora</dt>
+                <dd>{{ data.healthInsurer }}</dd>
+              }
+              <dt>Autoidentificación étnica</dt>
+              <dd>{{ data.ethnicSelfIdentification }}</dd>
+              <dt>Religión</dt>
+              <dd>{{ data.religion }}</dd>
+              @if (data.representative; as representative) {
+                <dt>Representante legal</dt>
+                <dd>
+                  {{ representative.name }} · {{ representative.identification }} ·
+                  {{ representative.relationship }}
+                </dd>
+              }
+            </dl>
+          </section>
+        }
+        @if (announcesConsent()) {
+          <!-- MEJ-16: only the patient (or its representative) accepts its consents -->
+          <div class="account-note" role="note">
+            <mat-icon aria-hidden="true">{{ data.email ? 'pin' : 'draw' }}</mat-icon>
+            <span>
+              @if (data.email) {
+                Al registrar se enviará a {{ data.email }} un código de un solo uso para que
+                {{ data.representative ? 'su representante acepte' : 'el paciente acepte' }} el
+                consentimiento para el tratamiento de sus datos, aquí en el mostrador o desde el
+                enlace del correo.
+              } @else {
+                El paciente no tiene correo: después de registrarlo, registre en su ficha la firma
+                física del consentimiento, con su motivo.
+              }
+              Hasta aceptarlo queda con "Consentimiento pendiente": puede agendar citas, pero no
+              recibe atenciones nuevas.
+            </span>
+          </div>
+        }
+        @if (isStaff() && !editing) {
+          <div class="account-note" role="note">
+            <mat-icon aria-hidden="true">forward_to_inbox</mat-icon>
+            <span>
+              Al registrar se creará la cuenta de {{ data.firstName }} {{ data.lastName }} y se
+              enviará a {{ data.email }} el enlace para activarla.
+            </span>
+          </div>
+        }
+      </mat-step>
+    </mat-stepper>
+
+    @if (errorMessage(); as message) {
+      <div class="error" role="alert">
+        <mat-icon aria-hidden="true">error</mat-icon>
+        <span>{{ message }}</span>
+      </div>
+    }
+  </mat-dialog-content>
+
+  <mat-dialog-actions class="actions">
+    <button mat-stroked-button type="button" mat-dialog-close [disabled]="submitting()">
+      Cancelar
+    </button>
+    <span class="spacer"></span>
+    <button
+      mat-stroked-button
+      type="button"
+      class="previous"
+      [disabled]="selectedIndex() === 0 || submitting()"
+      (click)="previous()"
+    >
+      <mat-icon aria-hidden="true">arrow_back</mat-icon>
+      Anterior
+    </button>
+    @if (!isLastStep()) {
+      <button mat-flat-button type="button" class="next" (click)="next()">
+        Siguiente
+        <mat-icon iconPositionEnd aria-hidden="true">arrow_forward</mat-icon>
+      </button>
+    } @else {
+      <button mat-flat-button type="submit" class="submit" [disabled]="submitting()">
+        @if (submitting()) {
+          <mat-spinner diameter="18" aria-label="Guardando" />
+        } @else {
+          <mat-icon aria-hidden="true">{{ editing ? 'save' : 'how_to_reg' }}</mat-icon>
+        }
+        {{ editing ? 'Guardar cambios' : 'Registrar' }}
+      </button>
+    }
+  </mat-dialog-actions>
+</form>

@@ -1,33 +1,18 @@
 package ec.rehabelite.clinicalrecords.domain;
 
 /**
- * Initial assessment and therapy plan of a treatment: diagnostic information, pain assessment and plan. The ICD-10
- * diagnosis is resolved from the catalog by the service. Text is stored trimmed.
+ * What a new treatment needs (MEJ-13): the chief complaint and, optionally, the referring physician. The diagnosis,
+ * the severity, the initial EVA and the plan come from the structured assessment. Text is stored trimmed.
  */
-public record TreatmentData(
-        String chiefComplaint,
-        String currentIllness,
-        String referringPhysician,
-        String complementaryTests,
-        Severity severity,
-        String painType,
-        String painLocation,
-        int initialPainScore,
-        String painFrequency,
-        String sessionFrequency,
-        String goal,
-        int plannedSessions) {
+public record TreatmentData(String chiefComplaint, String referringPhysician) {
 
     public TreatmentData {
         chiefComplaint = ClinicalHistoryData.strip(chiefComplaint);
-        currentIllness = ClinicalHistoryData.strip(currentIllness);
         referringPhysician = ClinicalHistoryData.strip(referringPhysician);
-        complementaryTests = ClinicalHistoryData.strip(complementaryTests);
-        painType = ClinicalHistoryData.strip(painType);
-        painLocation = ClinicalHistoryData.strip(painLocation);
-        painFrequency = ClinicalHistoryData.strip(painFrequency);
-        sessionFrequency = ClinicalHistoryData.strip(sessionFrequency);
-        goal = ClinicalHistoryData.strip(goal);
+        // Optional since MEJ-13: blank means none
+        if (referringPhysician != null && referringPhysician.isEmpty()) {
+            referringPhysician = null;
+        }
     }
 
     /** Never print clinical data, e.g. in logs or debugger views. */

@@ -3,7 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { Page } from '../../../core/http/page';
 import type { TreatmentStatus } from '../../../shared/clinical/treatment-labels';
-import { Sex } from '../../admin/patients/patient-api';
+import { Sex } from '../../../shared/people/patient-api';
 import type { ResponsiblePeriod } from './treatment-api';
 
 export type { TreatmentStatus };
@@ -15,42 +15,59 @@ export interface Icd10Diagnosis {
   description: string;
 }
 
-/** Diagnostic information, initial pain assessment and therapy plan of a treatment. */
+/**
+ * Body of a new treatment (MEJ-13): only the chief complaint and, optionally, the referring physician. The treatment
+ * starts "En valoración"; the ICD-10 diagnosis, the severity and the estimated sessions are recorded in "Diagnóstico y
+ * plan", and the initial EVA comes from the pain map of the initial assessment.
+ */
 export interface TreatmentRequest {
-  diagnosisCode: string;
+  /** Up to 200. */
   chiefComplaint: string;
-  currentIllness: string;
-  referringPhysician: string;
-  complementaryTests: string;
-  severity: Severity;
-  painType: string;
-  painLocation: string;
-  /** EVA, 0 to 10. */
-  initialPainScore: number;
-  painFrequency: string;
-  sessionFrequency: string;
-  goal: string;
-  /** Greater than 0. */
-  plannedSessions: number;
+  /** Optional, up to 150. */
+  referringPhysician?: string | null;
 }
 
-/** Body of POST /api/patients/{patientId}/clinical-record. */
+/**
+ * What a treatment carries. Since MEJ-13 the diagnosis, the severity, the initial EVA and the planned sessions are null
+ * while the treatment is in assessment, and in one abandoned during it.
+ */
+export interface TreatmentFields {
+  chiefComplaint: string;
+  currentIllness?: string | null;
+  referringPhysician: string | null;
+  complementaryTests?: string | null;
+  severity: Severity | null;
+  painType?: string | null;
+  painLocation?: string | null;
+  /** EVA, 0 to 10, or null. */
+  initialPainScore: number | null;
+  painFrequency?: string | null;
+  sessionFrequency?: string | null;
+  goal?: string | null;
+  plannedSessions: number | null;
+}
+
+/**
+ * Body of POST /api/patients/{patientId}/clinical-record. Since MEJ-08 the habits and history are recorded in the
+ * structured assessment ("Antecedentes"): their free text is optional and the form sends only the treatment.
+ */
 export interface CreateClinicalRecordRequest {
-  habits: string;
-  physicalActivity: string;
-  allergies: string;
-  currentMedication: string;
-  personalHistory: string;
-  surgicalHistory: string;
-  familyHistory: string;
+  habits?: string | null;
+  physicalActivity?: string | null;
+  allergies?: string | null;
+  currentMedication?: string | null;
+  personalHistory?: string | null;
+  surgicalHistory?: string | null;
+  familyHistory?: string | null;
   treatment: TreatmentRequest;
 }
 
-export interface Treatment extends Omit<TreatmentRequest, 'diagnosisCode'> {
+export interface Treatment extends TreatmentFields {
   id: number;
   clinicalRecordId: number;
   patientId: number;
-  diagnosis: Icd10Diagnosis;
+  /** Null until "Diagnóstico y plan" is saved (MEJ-13). */
+  diagnosis: Icd10Diagnosis | null;
   status: TreatmentStatus;
   startDate: string;
   responsiblePhysiotherapistId: number | null;
@@ -64,30 +81,40 @@ export interface ClinicalRecord extends Omit<CreateClinicalRecordRequest, 'treat
   treatments: Treatment[];
 }
 
-/** Current treatment of a patient: the active one, otherwise the most recent. */
+/**
+ * Current treatment of a patient: the open one (active or, since MEJ-13, in assessment), otherwise the most recent.
+ * The diagnosis, the severity and the sessions are null while it is in assessment.
+ */
 export interface CurrentTreatment {
   id: number;
-  diagnosisCode: string;
-  diagnosisDescription: string;
-  severity: Severity;
-  plannedSessions: number;
+  diagnosisCode: string | null;
+  diagnosisDescription: string | null;
+  severity: Severity | null;
+  plannedSessions: number | null;
   status: TreatmentStatus;
 }
 
 /** Row of the physiotherapist's patient list (GET /api/physio/patients). */
 export interface PhysioPatient {
   id: number;
-  nationalId: string;
+  /** Null for a patient identified by a passport (MEJ-15). */
+  nationalId: string | null;
+  /** "Cédula 1710034065" or "Pasaporte (Colombia) AB123456" (MEJ-15). */
+  identification: string;
   medicalRecordNumber: string;
   firstName: string;
   lastName: string;
   age: number;
   clinicalRecordId: number | null;
   currentTreatment: CurrentTreatment | null;
+  /** MEJ-13: assigned by an initial assessment and without an open treatment yet ("Pendiente de valoración"). */
+  pendingAssessment: boolean;
+  /** MEJ-13: the name of the assigned specialist, or null. */
+  assignedSpecialistName: string | null;
 }
 
 /** Body of PUT /api/patients/{patientId}/clinical-record (HU-09): the treatments are not touched. */
-export type ClinicalHistoryRequest = Omit<CreateClinicalRecordRequest, 'treatment'>;
+export type ClinicalHistoryRequest = Required<Omit<CreateClinicalRecordRequest, 'treatment'>>;
 
 /** Habits and medical history of a clinical record. */
 export interface ClinicalHistory extends ClinicalHistoryRequest {
@@ -101,7 +128,10 @@ export interface ClinicalHistory extends ClinicalHistoryRequest {
 /** Personal and contact data of the patient in the clinical record view. */
 export interface PatientProfile {
   id: number;
-  nationalId: string;
+  /** Null for a patient identified by a passport (MEJ-15). */
+  nationalId: string | null;
+  /** "Cédula 1710034065" or "Pasaporte (Colombia) AB123456" (MEJ-15). */
+  identification: string;
   medicalRecordNumber: string;
   firstName: string;
   lastName: string;
@@ -111,17 +141,34 @@ export interface PatientProfile {
   sex: Sex;
   phone: string;
   email: string;
+  /** Composed with the place names of INEC's catalog; the former text for an incomplete address (MEJ-03). */
   address: string;
-  occupation: string;
-  educationLevel: string;
-  healthInsurance: string;
+  addressComplete: boolean;
+  /** Occupation, education level and insurance are null after an accepted erasure request (MEJ-06). */
+  occupation: string | null;
+  educationLevel: string | null;
+  hasHealthInsurance: boolean | null;
+  /**
+   * MEJ-17: the name of the private insurer ("BMI Igualas Médicas (Corporativo)", the text of "Otra"), or null without
+   * insurance or while the reception has not recorded it.
+   */
+  healthInsurer: string | null;
+  /** MEJ-21: what the record offers for the reimbursement of that insurer, or null without one. */
+  reimbursement: ReimbursementOption | null;
   admissionDate: string;
 }
 
-/** The active treatment of the record view, with its current responsible. */
-export interface ActiveTreatment extends Omit<TreatmentRequest, 'diagnosisCode'> {
+/**
+ * MEJ-21: the official form of the insurer can be printed (PRINTABLE_FORM), Saludsa handles the reimbursement online
+ * (ONLINE), or the patient asks another insurer for its form (FROM_INSURER).
+ */
+export type ReimbursementOption = 'PRINTABLE_FORM' | 'ONLINE' | 'FROM_INSURER';
+
+/** The open treatment of the record view (active or, since MEJ-13, in assessment), with its current responsible. */
+export interface ActiveTreatment extends TreatmentFields {
   id: number;
-  diagnosis: Icd10Diagnosis;
+  /** Null while the treatment is in assessment (MEJ-13). */
+  diagnosis: Icd10Diagnosis | null;
   status: TreatmentStatus;
   startDate: string;
   currentResponsible: ResponsiblePeriod | null;
@@ -130,11 +177,12 @@ export interface ActiveTreatment extends Omit<TreatmentRequest, 'diagnosisCode'>
 /** A completed or abandoned treatment of the record view. */
 export interface PreviousTreatment {
   id: number;
-  diagnosis: Icd10Diagnosis;
-  severity: Severity;
+  /** Null in a treatment abandoned during its assessment (MEJ-13). */
+  diagnosis: Icd10Diagnosis | null;
+  severity: Severity | null;
   status: TreatmentStatus;
   startDate: string;
-  plannedSessions: number;
+  plannedSessions: number | null;
   /** Last change of the treatment (e.g. when it was closed), or null. */
   updatedAt: string | null;
   /** Last responsible physiotherapist, or null. */
@@ -157,16 +205,44 @@ export const EXISTING_CLINICAL_RECORD_ID = 'existingClinicalRecordId';
 export class ClinicalRecordApi {
   private readonly http = inject(HttpClient);
 
+  /**
+   * MEJ-06: the whole clinical record as a file (PDF or JSON) to hand to the data subject; the API audits it as
+   * EXPORT and sends it with no-store.
+   */
+  exportRecord(patientId: number, format: 'pdf' | 'json'): Observable<Blob> {
+    return this.http.get(`/api/patients/${patientId}/clinical-record/export.${format}`, {
+      responseType: 'blob',
+    });
+  }
+
+  /**
+   * MEJ-21: the official blank reimbursement form of the patient's insurer, exactly as the insurer publishes it; the
+   * API audits it as EXPORT Patient and sends it with no-store.
+   */
+  reimbursementForm(patientId: number): Observable<Blob> {
+    return this.http.get(`/api/patients/${patientId}/clinical-record/reimbursement-form`, {
+      responseType: 'blob',
+    });
+  }
+
   searchDiagnoses(query: string): Observable<Icd10Diagnosis[]> {
     return this.http.get<Icd10Diagnosis[]>('/api/icd10-diagnoses', {
       params: new HttpParams().set('q', query),
     });
   }
 
-  listPatients(query: string, page: number, size: number): Observable<Page<PhysioPatient>> {
-    return this.http.get<Page<PhysioPatient>>('/api/physio/patients', {
-      params: new HttpParams().set('q', query).set('page', page).set('size', size),
-    });
+  /** MEJ-13: with `assignedToMe`, only the patients of the authenticated physiotherapist ("Asignados a mí"). */
+  listPatients(
+    query: string,
+    page: number,
+    size: number,
+    assignedToMe = false,
+  ): Observable<Page<PhysioPatient>> {
+    let params = new HttpParams().set('q', query).set('page', page).set('size', size);
+    if (assignedToMe) {
+      params = params.set('assignedToMe', true);
+    }
+    return this.http.get<Page<PhysioPatient>>('/api/physio/patients', { params });
   }
 
   createRecord(

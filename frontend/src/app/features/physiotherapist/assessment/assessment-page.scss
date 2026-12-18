@@ -1,0 +1,149 @@
+:host {
+  display: block;
+}
+
+// The header stays under the header of the shell while the tabs move (TEC-18: never over it nor hidden behind
+// it); on a phone it would take a third of the screen, so there it scrolls with the page
+.sticky {
+  margin-bottom: var(--re-space-3);
+  padding-top: var(--re-space-1);
+  background: var(--re-page);
+
+  @media (min-width: 760px) {
+    position: sticky;
+    top: var(--re-header-height);
+    z-index: 1;
+  }
+}
+
+// The reassessment (or what the assessment still needs) and the link to the exams
+.context {
+  display: flex;
+  flex-direction: column;
+  gap: var(--re-space-2);
+  margin: var(--re-space-3) 0;
+
+  > * {
+    margin: 0;
+  }
+}
+
+.exams-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--re-space-1) var(--re-space-2);
+  align-items: center;
+  color: var(--re-text-muted);
+  font-size: 13px;
+
+  mat-icon {
+    color: var(--re-text-teal);
+  }
+}
+
+.blocked {
+  display: flex;
+  gap: var(--re-space-2);
+  align-items: center;
+  margin: 0 0 var(--re-space-3);
+  padding: var(--re-space-2) var(--re-space-3);
+  color: var(--re-warning);
+  background: var(--re-warning-bg);
+  border: 1px solid var(--re-warning-border);
+  border-radius: var(--re-radius-sm);
+  font-size: 13px;
+}
+
+.legacy {
+  margin-bottom: var(--re-space-3);
+
+  mat-panel-title {
+    display: flex;
+    flex: 1 0 auto;
+    gap: var(--re-space-2);
+    align-items: center;
+  }
+
+  // The count only fits beside the title on a wide screen
+  mat-panel-description {
+    flex-grow: 0;
+    white-space: nowrap;
+
+    @media (max-width: 599px) {
+      display: none;
+    }
+  }
+}
+
+.legacy-note {
+  margin: 0 0 var(--re-space-3);
+  color: var(--re-text-muted);
+  font-size: 12px;
+}
+
+.legacy-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--re-space-3);
+  margin: 0;
+
+  dt {
+    color: var(--re-gray-700);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  dd {
+    margin: 2px 0 0;
+    color: var(--re-text);
+    font-size: 13px;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+}
+
+.tabs {
+  min-width: 0;
+}
+
+// MEJ-13: what a treatment in assessment still needs, above the tabs
+.in-assessment {
+  display: flex;
+  gap: var(--re-space-2);
+  align-items: flex-start;
+  padding: var(--re-space-3);
+  color: var(--re-text);
+  background: var(--re-warning-bg);
+  border: 1px solid var(--re-warning-border);
+  border-radius: var(--re-radius-sm);
+  font-size: 14px;
+
+  mat-icon {
+    flex-shrink: 0;
+    color: var(--re-warning);
+  }
+}
+
+// MEJ-10: the reassessment due, above the tabs
+.reassessment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 8px 12px;
+  color: var(--re-text-muted);
+  font-size: 13px;
+  background: var(--re-gray-50);
+  border: 1px solid var(--re-gray-200);
+  border-radius: var(--re-radius-sm);
+
+  span {
+    flex: 1 1 240px;
+  }
+
+  &.due {
+    color: var(--re-warning);
+    background: var(--re-warning-bg);
+    border-color: var(--re-warning-border);
+  }
+}

@@ -1,5 +1,5 @@
-<main class="login-page">
-  <section class="login-card" aria-labelledby="login-title">
+<main class="auth-page">
+  <section class="auth-card" aria-labelledby="login-title">
     <div class="logo" aria-hidden="true">
       <mat-icon>shield</mat-icon>
     </div>
@@ -50,9 +50,25 @@
         }
       </mat-form-field>
 
+      <a class="auth-link forgot" routerLink="/olvide-contrasena">¿Olvidó su contraseña?</a>
+
       <mat-checkbox class="remember" formControlName="remember">
         Recordarme en este dispositivo
       </mat-checkbox>
+
+      @if (idleLogout()) {
+        <div class="info" role="status">
+          <mat-icon aria-hidden="true">schedule</mat-icon>
+          <span>Su sesión se cerró por inactividad. Ingrese de nuevo.</span>
+        </div>
+      }
+
+      @if (consentRevoked()) {
+        <div class="info" role="status">
+          <mat-icon aria-hidden="true">block</mat-icon>
+          <span>Revocó el consentimiento. Su acceso al portal se desactivó.</span>
+        </div>
+      }
 
       @if (errorMessage(); as message) {
         <div class="error" role="alert">
@@ -70,6 +86,9 @@
       </button>
     </form>
 
-    <p class="footer">Rehab Elite · Conexión segura</p>
+    <p class="footer">
+      Rehab Elite · Conexión segura ·
+      <a class="auth-link privacy" routerLink="/privacy-notice">Aviso de privacidad</a>
+    </p>
   </section>
 </main>

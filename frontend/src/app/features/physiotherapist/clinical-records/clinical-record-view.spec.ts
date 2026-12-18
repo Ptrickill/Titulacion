@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { FileDownload } from '../../../core/http/file-download';
 import { ClinicalRecordView } from './clinical-record-view';
 import { fakeActiveTreatment, fakeClinicalRecord } from './clinical-record-testing';
 
@@ -53,6 +54,29 @@ describe('ClinicalRecordView', () => {
 
   afterEach(() => backend.verify());
 
+  it('exports the whole clinical record to hand to the data subject (MEJ-06)', async () => {
+    await open();
+    await respond(fakeClinicalRecord(15));
+    const save = vi.spyOn(TestBed.inject(FileDownload), 'save').mockImplementation(() => undefined);
+
+    element.querySelector<HTMLButtonElement>('button.export')!.click();
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    Array.from(document.querySelectorAll<HTMLButtonElement>('.mat-mdc-menu-item'))
+      .find((item) => item.textContent?.includes('PDF'))!
+      .click();
+    await harness.fixture.whenStable();
+
+    const request = backend.expectOne('/api/patients/15/clinical-record/export.pdf');
+    expect(request.request.responseType).toBe('blob');
+    request.flush(new Blob(['%PDF'], { type: 'application/pdf' }));
+    await harness.fixture.whenStable();
+    expect(save).toHaveBeenCalledWith(
+      expect.any(Blob),
+      expect.stringMatching(/^historia-clinica-15-\d{4}-\d{2}-\d{2}\.pdf$/),
+    );
+  });
+
   it('shows the patient, the diagnosis, the pain assessment and the plan with its responsible', async () => {
     await open();
     await respond(fakeClinicalRecord(15));
@@ -63,8 +87,11 @@ describe('ClinicalRecordView', () => {
     expect(card).toContain('HC: 1710034065');
     expect(card).toContain('Fecha de ingreso: 08/07/2026');
     expect(card).toContain('juan.perez@correo.ec');
-    expect(card).toContain('Av. Amazonas N32-12, Quito');
-    expect(card).toContain('Seguro: IESS');
+    // MEJ-03: the composed address with the INEC place names; MEJ-17: the name of the insurer, not only Sí/No
+    expect(card).toContain(
+      'Av. Amazonas N32-12 y Av. Naciones Unidas, Iñaquito, Distrito Metropolitano de Quito, Pichincha.',
+    );
+    expect(card).toContain('Seguro de salud: BMI Igualas Médicas (Corporativo)');
 
     const diagnosis = section('Información diagnóstica')!.textContent!.replace(/\s+/g, ' ');
     expect(diagnosis).toContain('Moderada');
@@ -92,7 +119,7 @@ describe('ClinicalRecordView', () => {
     expect(plan).toContain('Activo');
     expect(plan).toContain('Lcda. Valeria Andrade');
     expect(link('Plan y asignación')?.getAttribute('href')).toBe(
-      '/physio/patients/15/treatments/30',
+      '/physio/patients/15/treatments/30/plan',
     );
   });
 
@@ -127,16 +154,18 @@ describe('ClinicalRecordView', () => {
     const plan = Array.from(previous.querySelectorAll('a')).find(
       (a) => a.textContent?.trim() === 'Plan y asignación',
     );
-    expect(plan?.getAttribute('href')).toBe('/physio/patients/15/treatments/20');
+    expect(plan?.getAttribute('href')).toBe('/physio/patients/15/treatments/20/plan');
   });
 
-  it('opens the edit form, the sessions of the active treatment and the session form', async () => {
+  it('opens the assessment, the sessions of the active treatment and the session form', async () => {
     await open();
     await respond(fakeClinicalRecord(15));
 
-    expect(link('Editar historial')?.getAttribute('href')).toBe(
-      '/physio/patients/15/clinical-record/edit',
+    // MEJ-08: the assessment of the active treatment with one click; the free-text history is no longer edited
+    expect(link('Valoración')?.getAttribute('href')).toBe(
+      '/physio/patients/15/treatments/30/assessment',
     );
+    expect(link('Editar historial')).toBeUndefined();
     expect(link('Ver sesiones')?.getAttribute('href')).toBe(
       '/physio/patients/15/treatments/30/sessions',
     );
@@ -231,7 +260,7 @@ describe('ClinicalRecordView', () => {
     expect(link('Crear historial')?.getAttribute('href')).toBe(
       '/physio/patients/15/clinical-record/new',
     );
-    expect(link('Editar historial')?.getAttribute('aria-disabled')).toBe('true');
+    expect(link('Valoración')?.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('does not offer to create a record for an unknown patient', async () => {

@@ -90,6 +90,40 @@ public interface TherapySessionRepository extends JpaRepository<TherapySession, 
             LIMIT 1""")
     Optional<TherapySession> findLatestWithPatientInstructions(Long treatmentId);
 
+    /** The pain score of the most recent completed session of the treatment (MEJ-08), reading one row. */
+    @Query("""
+            SELECT s.painScore FROM TherapySession s
+            WHERE s.treatmentId = :treatmentId AND s.status = ec.rehabelite.sessions.domain.SessionStatus.COMPLETED
+            ORDER BY s.sessionDate DESC, s.sessionTime DESC, s.sequenceNumber DESC
+            LIMIT 1""")
+    Optional<Short> findLatestCompletedPainScore(Long treatmentId);
+
+    /**
+     * Every session of the treatments in chronological order (date, time and sequence number), in one statement
+     * (MEJ-06: the export of the clinical record).
+     */
+    List<TherapySession> findByTreatmentIdInOrderBySessionDateAscSessionTimeAscSequenceNumberAsc(
+            Collection<Long> treatmentIds);
+
+    /**
+     * The sessions of the treatment that recorded a pain map (MEJ-09), with its zones, in chronological order (date,
+     * time and sequence number). One statement, whatever the number of sessions and zones.
+     */
+    @Query("""
+            SELECT DISTINCT s FROM TherapySession s LEFT JOIN FETCH s.painZones
+            WHERE s.treatmentId = :treatmentId AND s.painMapRecorded = true
+            ORDER BY s.sessionDate, s.sessionTime, s.sequenceNumber""")
+    List<TherapySession> findWithPainMap(Long treatmentId);
+
+    /** Whether a session was already registered from the appointment (MEJ-10). */
+    boolean existsByAppointmentId(Long appointmentId);
+
+    /** The sessions registered from the appointments (MEJ-10, "Mi agenda"), in one statement; only the ids. */
+    @Query("""
+            SELECT s.appointmentId AS appointmentId, s.id AS sessionId FROM TherapySession s
+            WHERE s.appointmentId IN :appointmentIds""")
+    List<AppointmentSession> findSessionsOfAppointments(Collection<Long> appointmentIds);
+
     /** Locks the session row until the transaction ends, so two corrections never overwrite each other. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM TherapySession s WHERE s.id = :id")

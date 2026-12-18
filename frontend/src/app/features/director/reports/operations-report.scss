@@ -1,7 +1,9 @@
+@use 'breakpoints' as bp;
+
 :host {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--re-space-5);
 }
 
 app-page-header {
@@ -29,19 +31,36 @@ app-page-header {
   }
 }
 
+// TEC-18: one toolbar; every filter keeps the width of its content (two selects and two dates)
 .filters {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px 16px;
-  padding: 14px 16px;
+  gap: var(--re-space-3) var(--re-space-4);
+  padding: var(--re-space-3) var(--re-space-4);
   background: var(--re-card);
   border: 1px solid var(--re-gray-200);
   border-radius: var(--re-radius-lg);
   box-shadow: var(--re-shadow-sm);
+
+  mat-form-field {
+    flex: 0 1 220px;
+    min-width: 176px;
+  }
+
+  .physiotherapist {
+    flex-basis: 280px;
+  }
+
+  .date-from,
+  .date-to {
+    flex-basis: 176px;
+  }
 }
 
+// The title of the toolbar on its own row, over the filters
 .filters-label {
+  flex: 1 1 100%;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -59,13 +78,9 @@ app-page-header {
   }
 }
 
-// HU-15: the dates go on a second row, under the status and the physiotherapist
-.date-from {
-  grid-column: 2;
-}
-
 .filters-help {
-  grid-column: 1 / -1;
+  flex: 1 1 100%;
+  max-width: 80ch;
   margin: 0;
   color: var(--re-text-muted);
   font-size: 12px;
@@ -109,31 +124,47 @@ app-page-header {
   }
 }
 
+// TEC-18: a 12-column grid, the treatments in 7 and the side column (sessions by physiotherapist and the
+// storage of the exams) in 5; one column under the large window class
 .details {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: 20px;
+  gap: var(--re-space-5);
 }
 
-// The content area is 900px at most; with the menu open, narrower windows leave less
-@media (max-width: 1199.98px) {
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--re-space-5);
+  min-width: 0;
+}
+
+@include bp.from(large) {
+  .details {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .main {
+    grid-column: 1 / span 7;
+  }
+
+  .side {
+    grid-column: 8 / -1;
+  }
+}
+
+@include bp.below(large) {
   .indicators {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-
-  .details {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
-@media (max-width: 759.98px) {
-  .filters {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .date-from {
-    grid-column: auto;
+@include bp.below(medium) {
+  .filters mat-form-field,
+  .filters .date-from,
+  .filters .date-to {
+    flex: 1 1 100%;
   }
 
   .indicators {

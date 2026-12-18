@@ -1,53 +1,48 @@
-:host {
+// The record of a person (MEJ-05): shared with the operations director's staff record
+@use '../../../shared/people/person-record';
+
+// MEJ-06: export and edition in the header, and the notices of a blocked patient or a pending consent
+.header-actions {
   display: flex;
-  flex-direction: column;
-  gap: 20px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
-.record {
+.banner {
   display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding: 24px;
-  background: var(--re-card);
-  border: 1px solid var(--re-gray-200);
-  border-radius: var(--re-radius-lg);
-  box-shadow: var(--re-shadow-sm);
-}
-
-.item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 0 12px;
-}
-
-.label {
-  color: var(--re-text-muted);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.value {
-  color: var(--re-text);
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px solid;
+  border-radius: var(--re-radius-md);
   font-size: 14px;
-  font-weight: 600;
   overflow-wrap: anywhere;
 
-  &.mono {
-    font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  mat-icon {
+    flex-shrink: 0;
   }
 
-  &.empty {
-    color: var(--re-text-muted);
-    font-weight: 400;
-    font-style: italic;
+  &.warning {
+    color: var(--re-warning);
+    background: var(--re-warning-bg);
+    border-color: var(--re-warning-border);
+  }
+
+  &.danger {
+    color: var(--re-danger);
+    background: var(--re-danger-bg);
+    border-color: var(--re-danger-border);
   }
 }
 
-.age {
-  color: var(--re-text-teal);
-  font-weight: 700;
+// MEJ-16: a pending-consent notice and a missing representative can show together
+.banner + .banner {
+  margin-top: var(--re-space-2);
+}
+
+// MEJ-16: why the representative gives the consents
+.note {
+  margin: 0;
+  color: var(--re-text-muted);
+  font-size: 0.9rem;
 }

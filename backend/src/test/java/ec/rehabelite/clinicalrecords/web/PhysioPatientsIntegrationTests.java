@@ -11,7 +11,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import ec.rehabelite.AbstractIntegrationTest;
+import ec.rehabelite.TestClinicalRecords;
 import ec.rehabelite.TestPatients;
+import ec.rehabelite.TestUnique;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
@@ -19,7 +21,6 @@ import ec.rehabelite.auth.domain.UserRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,8 +57,7 @@ class PhysioPatientsIntegrationTests extends AbstractIntegrationTest {
     @BeforeEach
     void setUp() {
         physioToken = tokenOf(Role.PHYSIOTHERAPIST);
-        tag = "Zq" + ThreadLocalRandom.current().ints(8, 'a', 'z' + 1)
-                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append);
+        tag = "Zq" + TestUnique.letters(8);
     }
 
     @Test
@@ -65,10 +65,16 @@ class PhysioPatientsIntegrationTests extends AbstractIntegrationTest {
         diagnoses("ciatica", physioToken)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].code").value(hasItem("M54.4")))
-                .andExpect(jsonPath("$[0].description").value("Lumbago con ciática"));
+                .andExpect(jsonPath("$[0].description").value("Ciática"));
+        // MEJ-19 (V25): M54.1, M54.3, M54.6 and M54.9 join the three of V2
         diagnoses("m54", physioToken)
                 .andExpect(jsonPath("$[*].code").value(everyItem(startsWith("M54"))))
-                .andExpect(jsonPath("$.length()").value(3));
+                .andExpect(jsonPath("$.length()").value(7));
+        diagnoses("hemiplejia", physioToken)
+                .andExpect(jsonPath("$[*].code").value(hasItem("G81.1")))
+                .andExpect(jsonPath("$[*].description").value(hasItem("Hemiplejía espástica")));
+        diagnoses("marcha", physioToken)
+                .andExpect(jsonPath("$[*].code").value(hasItem("R26.8")));
         diagnoses("TUNEL CARPIANO", physioToken)
                 .andExpect(jsonPath("$[0].code").value("G56.0"));
         diagnoses("%", physioToken).andExpect(status().isOk());
@@ -84,6 +90,7 @@ class PhysioPatientsIntegrationTests extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(recordBody(treatmentBody(6, 12, "M75.1"))))
                 .andExpect(status().isCreated());
+        TestClinicalRecords.assessAsBefore(jdbc, withRecord, treatmentBody(6, 12, "M75.1"));
 
         patients(tag, physioToken)
                 .andExpect(status().isOk())
@@ -110,6 +117,7 @@ class PhysioPatientsIntegrationTests extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(recordBody(treatmentBody(6, 12, "M75.1"))))
                 .andExpect(status().isCreated());
+        TestClinicalRecords.assessAsBefore(jdbc, patient, treatmentBody(6, 12, "M75.1"));
         jdbc.update("""
                 UPDATE treatments SET status = 'ABANDONED'
                 WHERE clinical_record_id = (SELECT id FROM clinical_records WHERE patient_id = ?)""", patient);

@@ -47,4 +47,17 @@ public interface TherapySessionQueryPort {
     List<SessionCount> countsByResponsibleAndStatus(Collection<Long> treatmentIds, Long responsibleId,
             LocalDate from, LocalDate to);
 
+    /**
+     * The pain maps recorded in the sessions of the treatment (MEJ-09), in chronological order (date, time and sequence
+     * number). A session without a recorded map is not in the list. One statement, whatever the number of sessions.
+     */
+    List<SessionPainMap> painMaps(Long treatmentId);
+
+    /**
+     * The sessions of the treatment as coded data only (HU-16: the input of an AI summary), in chronological order
+     * (date, time and sequence number) and whatever their status: never a free text. A fixed number of statements
+     * (the sessions and one per SOAP collection), whatever the number of sessions.
+     */
+    List<CodedSessionView> codedView(Long treatmentId);
+
 }

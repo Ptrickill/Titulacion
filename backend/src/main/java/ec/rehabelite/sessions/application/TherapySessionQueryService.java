@@ -1,10 +1,16 @@
 package ec.rehabelite.sessions.application;
 
+import ec.rehabelite.sessions.CodedSessionView;
+import ec.rehabelite.sessions.CodedSessionView.CodedDetail;
+import ec.rehabelite.sessions.HomeExerciseView;
 import ec.rehabelite.sessions.PatientSessionView;
 import ec.rehabelite.sessions.SessionCount;
+import ec.rehabelite.sessions.SessionPainMap;
 import ec.rehabelite.sessions.SessionSummary;
 import ec.rehabelite.sessions.TherapySessionQueryPort;
 import ec.rehabelite.sessions.domain.SessionStatus;
+import ec.rehabelite.sessions.domain.SoapDetails;
+import ec.rehabelite.sessions.domain.SoapDetails.AppliedIntervention;
 import ec.rehabelite.sessions.domain.TherapySession;
 import ec.rehabelite.sessions.domain.TherapySessionRepository;
 import java.time.LocalDate;
@@ -48,7 +54,7 @@ class TherapySessionQueryService implements TherapySessionQueryPort {
     @Transactional(readOnly = true)
     public List<PatientSessionView> patientView(Long treatmentId) {
         return sessionRepository.findTimeline(treatmentId, null, null).stream()
-                .map(TherapySessionQueryService::patientViewOf)
+                .map(session -> patientViewOf(session, true))
                 .toList();
     }
 
@@ -56,7 +62,7 @@ class TherapySessionQueryService implements TherapySessionQueryPort {
     @Transactional(readOnly = true)
     public Optional<PatientSessionView> latestPatientInstruction(Long treatmentId) {
         return sessionRepository.findLatestWithPatientInstructions(treatmentId)
-                .map(TherapySessionQueryService::patientViewOf);
+                .map(session -> patientViewOf(session, false));
     }
 
     @Override
@@ -69,12 +75,55 @@ class TherapySessionQueryService implements TherapySessionQueryPort {
                 .toList();
     }
 
-    /** Only what the patient may read: the clinical observations and the progress status stay in the module. */
-    private static PatientSessionView patientViewOf(TherapySession session) {
+    @Override
+    @Transactional(readOnly = true)
+    public List<SessionPainMap> painMaps(Long treatmentId) {
+        return sessionRepository.findWithPainMap(treatmentId).stream()
+                .map(TherapySessionQueryService::painMapOf)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CodedSessionView> codedView(Long treatmentId) {
+        return sessionRepository.findTimeline(treatmentId, null, null).stream()
+                .map(session -> new CodedSessionView(session.getSequenceNumber(), session.getSessionDate(),
+                        session.getStatus().name(), session.getStatus() == SessionStatus.COMPLETED,
+                        session.getPainScore(), session.soap().describe().stream()
+                                .map(line -> new CodedDetail(line.get(0), line.get(1))).toList()))
+                .toList();
+    }
+
+    static SessionPainMap painMapOf(TherapySession session) {
+        return new SessionPainMap(session.getId(), session.getSequenceNumber(), session.getSessionDate(),
+                session.painMap().orElseThrow());
+    }
+
+    /**
+     * Only what the patient may read: the clinical observations, the progress status and the SOAP comparison,
+     * tolerance and measurements stay in the module. With {@code withSoap} (the list of sessions, MEJ-10), the
+     * activities name the interventions applied and the home exercises come with their dose; the latest instruction
+     * reads neither (its card shows only the instruction), so it needs no more statements.
+     */
+    private static PatientSessionView patientViewOf(TherapySession session, boolean withSoap) {
+        SoapDetails soap = withSoap ? session.patientSoap() : SoapDetails.NONE;
         return new PatientSessionView(session.getSequenceNumber(), session.getSessionDate(),
                 session.getSessionTime(), session.getSessionType(), session.getResponsibleId(),
-                session.getPainScore(), session.getActivitiesPerformed(), session.getStatus().name(),
-                session.getPatientInstructions());
+                session.getPainScore(), activitiesOf(session.getActivitiesPerformed(), soap),
+                session.getStatus().name(), session.getPatientInstructions(),
+                soap.homeExercises().stream()
+                        .map(exercise -> new HomeExerciseView(exercise.label(), exercise.dosage()))
+                        .toList());
+    }
+
+    /** The names of the interventions applied (MEJ-10, D66), then the text of the activities, if any. */
+    static String activitiesOf(String text, SoapDetails soap) {
+        String interventions = String.join(", ",
+                soap.interventions().stream().map(AppliedIntervention::label).toList());
+        if (interventions.isEmpty()) {
+            return text;
+        }
+        return text == null ? interventions : interventions + ". " + text;
     }
 
     private static SessionSummary summaryOf(TherapySession session) {

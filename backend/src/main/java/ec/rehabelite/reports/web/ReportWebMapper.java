@@ -22,7 +22,8 @@ interface ReportWebMapper {
     default ReportTreatmentResponse toResponse(ReportTreatment listed) {
         PatientTreatment treatment = listed.treatment();
         return new ReportTreatmentResponse(treatment.id(), listed.patientName(),
-                new DiagnosisResponse(treatment.diagnosisCode(), treatment.diagnosisDescription()),
+                treatment.diagnosisCode() == null ? null
+                        : new DiagnosisResponse(treatment.diagnosisCode(), treatment.diagnosisDescription()),
                 listed.responsibleName(), treatment.status(), treatment.startDate());
     }
 

@@ -3,14 +3,14 @@ package ec.rehabelite.clinicalrecords.application;
 import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
 import ec.rehabelite.auth.CurrentUserProvider;
+import ec.rehabelite.clinicalrecords.TreatmentOpened;
 import ec.rehabelite.clinicalrecords.domain.ClinicalHistoryData;
 import ec.rehabelite.clinicalrecords.domain.ClinicalRecord;
 import ec.rehabelite.clinicalrecords.domain.ClinicalRecordRepository;
-import ec.rehabelite.clinicalrecords.domain.Icd10Diagnosis;
-import ec.rehabelite.clinicalrecords.domain.Icd10DiagnosisRepository;
 import ec.rehabelite.clinicalrecords.domain.Treatment;
 import ec.rehabelite.clinicalrecords.domain.TreatmentData;
 import ec.rehabelite.clinicalrecords.domain.TreatmentRepository;
+import ec.rehabelite.patients.PatientConsents;
 import ec.rehabelite.patients.PatientDirectory;
 import ec.rehabelite.shared.domain.BusinessRuleException;
 import ec.rehabelite.shared.domain.ClinicCalendar;
@@ -18,11 +18,11 @@ import ec.rehabelite.shared.domain.ConflictException;
 import ec.rehabelite.shared.domain.ResourceNotFoundException;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,36 +50,39 @@ public class ClinicalRecordService {
 
     private final ClinicalRecordRepository clinicalRecordRepository;
     private final TreatmentRepository treatmentRepository;
-    private final Icd10DiagnosisRepository diagnosisRepository;
     private final PatientDirectory patientDirectory;
+    private final PatientConsents patientConsents;
     private final CurrentUserProvider currentUserProvider;
     private final AuditLogService auditLogService;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     /**
-     * Creates the clinical record and its first ACTIVE treatment, and audits both as CREATE.
+     * Creates the clinical record and its first treatment, IN_ASSESSMENT (MEJ-13), and audits both as CREATE.
+     * Publishes {@link TreatmentOpened} in the same transaction.
      *
      * @throws ResourceNotFoundException if the patient does not exist
      * @throws ConflictException if the patient already has a clinical record (its id in existingClinicalRecordId)
-     * @throws BusinessRuleException if the diagnosis is not in the catalog or a value is out of range
+     * @throws BusinessRuleException if the chief complaint is blank, or the patient has no valid DATA_PROCESSING
+     *         consent or is blocked (MEJ-06)
      */
     @Transactional
-    public ClinicalRecord create(Long patientId, ClinicalHistoryData history, String diagnosisCode,
-            TreatmentData treatment) {
+    public ClinicalRecord create(Long patientId, ClinicalHistoryData history, TreatmentData treatment) {
         if (patientDirectory.find(patientId).isEmpty()) {
             throw new ResourceNotFoundException(PATIENT_NOT_FOUND);
         }
         clinicalRecordRepository.findByPatientId(patientId).ifPresent(existing -> {
             throw new ConflictException(CLINICAL_RECORD_EXISTS, Map.of(EXISTING_CLINICAL_RECORD_ID, existing.getId()));
         });
-        Icd10Diagnosis diagnosis = diagnosis(diagnosisCode);
+        // MEJ-06: a valid consent to process the data, and a patient not blocked by an erasure request
+        patientConsents.checkCareAllowed(patientId);
         Long physiotherapistId = currentPhysiotherapistId();
         Instant now = clock.instant();
 
         ClinicalRecord record = ClinicalRecord.create(patientId, history, physiotherapistId, now);
-        Treatment first = record.openTreatment(diagnosis, treatment, physiotherapistId, ClinicCalendar.today(clock),
-                now);
+        Treatment first = record.openTreatment(treatment, physiotherapistId, ClinicCalendar.today(clock), now);
         clinicalRecordRepository.save(record);
+        events.publishEvent(new TreatmentOpened(patientId, first.getId(), physiotherapistId));
 
         auditLogService.record(AuditAction.CREATE, CLINICAL_RECORD_ENTITY, record.getId());
         auditLogService.record(AuditAction.CREATE, TREATMENT_ENTITY, first.getId());
@@ -89,24 +92,26 @@ public class ClinicalRecordService {
     }
 
     /**
-     * Opens a new ACTIVE treatment on an existing record and audits it as CREATE.
+     * Opens a new treatment IN_ASSESSMENT (MEJ-13) on an existing record and audits it as CREATE. Publishes
+     * {@link TreatmentOpened} in the same transaction.
      *
      * @throws ResourceNotFoundException if the clinical record does not exist
-     * @throws BusinessRuleException if a treatment is still active, the diagnosis is not in the catalog or a value
-     *         is out of range
+     * @throws BusinessRuleException if a treatment is still open (active or in assessment), the chief complaint is
+     *         blank, or the patient has no valid DATA_PROCESSING consent or is blocked (MEJ-06)
      */
     @Transactional
-    public Treatment openTreatment(Long clinicalRecordId, String diagnosisCode, TreatmentData treatment) {
+    public Treatment openTreatment(Long clinicalRecordId, TreatmentData treatment) {
         ClinicalRecord record = clinicalRecordRepository.findById(clinicalRecordId)
                 .orElseThrow(() -> new ResourceNotFoundException(CLINICAL_RECORD_NOT_FOUND));
-        Icd10Diagnosis diagnosis = diagnosis(diagnosisCode);
+        patientConsents.checkCareAllowed(record.getPatientId());
         Long physiotherapistId = currentPhysiotherapistId();
 
-        Treatment opened = record.openTreatment(diagnosis, treatment, physiotherapistId, ClinicCalendar.today(clock),
+        Treatment opened = record.openTreatment(treatment, physiotherapistId, ClinicCalendar.today(clock),
                 clock.instant());
         // The record is already managed: persist the new treatment itself (saving the record would merge it, and
         // merge does not cascade to a new treatment)
         treatmentRepository.save(opened);
+        events.publishEvent(new TreatmentOpened(record.getPatientId(), opened.getId(), physiotherapistId));
 
         auditLogService.record(AuditAction.CREATE, TREATMENT_ENTITY, opened.getId());
         log.info("Treatment opened treatmentId={} clinicalRecordId={} createdBy={}", opened.getId(),
@@ -138,12 +143,6 @@ public class ClinicalRecordService {
         return new ResourceNotFoundException(patientDirectory.find(patientId).isEmpty()
                 ? PATIENT_NOT_FOUND
                 : PATIENT_WITHOUT_CLINICAL_RECORD);
-    }
-
-    private Icd10Diagnosis diagnosis(String code) {
-        String normalized = code == null ? "" : code.strip().toUpperCase(Locale.ROOT);
-        return diagnosisRepository.findById(normalized)
-                .orElseThrow(() -> new BusinessRuleException(DIAGNOSIS_NOT_FOUND));
     }
 
     private Long currentPhysiotherapistId() {

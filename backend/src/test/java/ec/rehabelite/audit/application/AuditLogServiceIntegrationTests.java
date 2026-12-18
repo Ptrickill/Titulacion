@@ -3,6 +3,7 @@ package ec.rehabelite.audit.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ec.rehabelite.AbstractIntegrationTest;
+import ec.rehabelite.TestUnique;
 import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
 import jakarta.persistence.EntityManagerFactory;
@@ -11,7 +12,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.AfterEach;
@@ -107,7 +107,7 @@ class AuditLogServiceIntegrationTests extends AbstractIntegrationTest {
     @Test
     void recordAllWorksWithoutAUserNorARequestAndRecordsNothingForAnEmptyCollection() {
         RequestContextHolder.resetRequestAttributes();
-        long entityId = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
+        long entityId = TestUnique.entityId();
 
         auditLogService.recordAll(AuditAction.READ, "RecordAllTest", List.of());
         auditLogService.recordAll(AuditAction.READ, "RecordAllTest", List.of(entityId));

@@ -2,6 +2,7 @@ package ec.rehabelite.audit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -9,21 +10,28 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import ec.rehabelite.AbstractIntegrationTest;
+import ec.rehabelite.TestClinicalRecords;
+import ec.rehabelite.TestExamFiles;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestSessions;
+import ec.rehabelite.TestStaff;
 import ec.rehabelite.TestTreatments;
+import ec.rehabelite.TestUnique;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
 import ec.rehabelite.auth.domain.UserRepository;
+import ec.rehabelite.shared.domain.ClinicCalendar;
 import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,9 +39,10 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 
 /**
  * HU-18: every operation on clinical data of the patients, clinicalrecords, sessions, portal and reports endpoints
@@ -72,7 +81,7 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
 
     @Test
     void registeringAPatientIsAuditedAsCreate() throws Exception {
-        String nationalId = TestPatients.randomNationalId();
+        String nationalId = TestPatients.uniqueNationalId();
         perform(admin, post("/api/patients").contentType(MediaType.APPLICATION_JSON)
                 .content(patientBody("\"nationalId\":\"%s\",".formatted(nationalId))))
                 .andExpect(status().isCreated());
@@ -87,7 +96,7 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
         Long patientId = TestPatients.insert(jdbc, "Rosa Elena", "Ortiz Vega");
 
         perform(admin, put("/api/patients/{id}", patientId).contentType(MediaType.APPLICATION_JSON)
-                .content(patientBody("\"admissionDate\":\"2026-01-15\",")))
+                .content(patientBody("\"admissionDate\":\"%s\",".formatted(TestPatients.today()))))
                 .andExpect(status().isOk());
 
         assertSingleEntry(admin, "UPDATE", "Patient", patientId);
@@ -97,10 +106,11 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
     void linkingAPortalAccountIsAuditedAsAnUpdateOfThePatient() throws Exception {
         Long patientId = TestPatients.insert(jdbc, "Luis Alberto", "Quishpe Tipán");
 
-        perform(admin, post("/api/users").contentType(MediaType.APPLICATION_JSON).content("""
-                {"email":"portal-%s@rehabelite.test","fullName":"Luis Alberto Quishpe Tipán","role":"PATIENT",
-                 "password":"Clave.Segura2026","patientId":%d}""".formatted(UUID.randomUUID(), patientId)))
-                .andExpect(status().isCreated());
+        jdbc.update("UPDATE patients SET email = ? WHERE id = ?",
+                "portal-" + UUID.randomUUID() + "@rehabelite.test", patientId);
+
+        // MEJ-02: the account is created from the patient's record, without typing its email or name
+        perform(admin, post("/api/patients/{id}/portal-account", patientId)).andExpect(status().isCreated());
 
         assertSingleEntry(admin, "UPDATE", "Patient", patientId);
     }
@@ -111,7 +121,10 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
 
         perform(physio, get("/api/patients/{id}", patientId)).andExpect(status().isOk());
         perform(physio, get("/api/patients").param("q", "mora")).andExpect(status().isOk());
-        perform(admin, get("/api/patients/portal-candidates")).andExpect(status().isOk());
+        // MEJ-02: the people registry and its lookup are personal data too
+        perform(admin, get("/api/people").param("q", "mora")).andExpect(status().isOk());
+        perform(admin, get("/api/people/matches").param("nationalId", TestPatients.nationalIdOf(jdbc, patientId)))
+                .andExpect(status().isOk());
 
         assertThat(entriesOf(physio)).isEmpty();
         assertThat(entriesOf(admin)).isEmpty();
@@ -127,6 +140,102 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
         assertSingleEntry(physio, "CREATE", "Treatment", data.treatmentId());
     }
 
+    /** MEJ-08: reading the assessment is a READ of the treatment; saving each tab, CREATE then UPDATE of its part. */
+    @Test
+    void theStructuredAssessmentIsAuditedByPart() throws Exception {
+        ClinicalData data = createRecord();
+        User reader = createUser(Role.PHYSIOTHERAPIST);
+        perform(reader, get("/api/treatments/{id}/assessment", data.treatmentId())).andExpect(status().isOk());
+        assertSingleEntry(reader, "READ", "Treatment", data.treatmentId());
+
+        User writer = createUser(Role.PHYSIOTHERAPIST);
+        perform(writer, put("/api/patients/{id}/clinical-record/background", data.patientId())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"smoking\":\"NEVER\"}"))
+                .andExpect(status().isOk());
+        perform(writer, put("/api/treatments/{id}/flags", data.treatmentId())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"flags\":[{\"flag\":\"FEVER\",\"positive\":false}]}"))
+                .andExpect(status().isOk());
+        perform(writer, put("/api/treatments/{id}/plan", data.treatmentId()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"diagnosisCode\":\"M54.5\",\"severity\":\"MODERATE\",\"plannedSessions\":10,"
+                        + "\"interventions\":[\"TENS\"]}")).andExpect(status().isOk());
+        assertThat(entriesOf(writer)).extracting(entry -> entry.get("action") + " " + entry.get("entity_type"))
+                .containsExactlyInAnyOrder("CREATE ClinicalBackground", "CREATE Anamnesis", "CREATE TreatmentPlan");
+        // Catalogs are reference values: not audited
+        perform(writer, get("/api/clinical-catalogs")).andExpect(status().isOk());
+        assertThat(entriesOf(writer)).hasSize(3);
+    }
+
+    /**
+     * MEJ-13: in a treatment in assessment, the pain map sets the initial EVA (UPDATE Treatment), "Diagnóstico y plan"
+     * the diagnosis, the severity and the sessions (UPDATE Treatment), and completing it is a STATUS_CHANGE.
+     */
+    @Test
+    void completingTheAssessmentIsAuditedAsUpdatesAndAStatusChangeOfTheTreatment() throws Exception {
+        Long patientId = TestPatients.insert(jdbc, "Juan Carlos", "Pérez Gómez");
+        perform(physio, post("/api/patients/{id}/clinical-record", patientId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"treatment\":{\"chiefComplaint\":\"Dolor lumbar\"}}")).andExpect(status().isCreated());
+        Long treatmentId = jdbc.queryForObject("""
+                SELECT t.id FROM treatments t JOIN clinical_records r ON r.id = t.clinical_record_id
+                WHERE r.patient_id = ?""", Long.class, patientId);
+        User writer = createUser(Role.PHYSIOTHERAPIST);
+
+        perform(writer, put("/api/treatments/{id}/initial-assessment/pain-map", treatmentId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"zones\":[{\"zone\":\"LUMBAR_SPINE\",\"intensity\":6}]}")).andExpect(status().isOk());
+        perform(writer, put("/api/treatments/{id}/plan", treatmentId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"diagnosisCode\":\"M54.5\",\"severity\":\"MODERATE\",\"plannedSessions\":10}"))
+                .andExpect(status().isOk());
+
+        assertThat(entriesOf(writer)).extracting(entry -> entry.get("action") + " " + entry.get("entity_type"))
+                .containsExactlyInAnyOrder("CREATE Assessment", "UPDATE Treatment", "UPDATE Treatment",
+                        "CREATE TreatmentPlan", "STATUS_CHANGE Treatment");
+    }
+
+    /** MEJ-09: the pain map is part of the assessment; reading the body chart is a READ of the treatment. */
+    @Test
+    void theBodyChartIsAuditedAsPartOfTheAssessmentAndAsARead() throws Exception {
+        ClinicalData data = createRecord();
+        User writer = createUser(Role.PHYSIOTHERAPIST);
+        String map = "{\"zones\":[{\"zone\":\"LUMBAR_SPINE\",\"intensity\":6}]}";
+        perform(writer, put("/api/treatments/{id}/initial-assessment/pain-map", data.treatmentId())
+                .contentType(MediaType.APPLICATION_JSON).content(map)).andExpect(status().isOk());
+        perform(writer, put("/api/treatments/{id}/initial-assessment/pain-map", data.treatmentId())
+                .contentType(MediaType.APPLICATION_JSON).content(map)).andExpect(status().isOk());
+        assertThat(entriesOf(writer)).extracting(entry -> entry.get("action") + " " + entry.get("entity_type"))
+                .containsExactly("CREATE Assessment");
+
+        User reader = createUser(Role.PHYSIOTHERAPIST);
+        perform(reader, get("/api/treatments/{id}/body-chart", data.treatmentId())).andExpect(status().isOk());
+        assertSingleEntry(reader, "READ", "Treatment", data.treatmentId());
+    }
+
+    /**
+     * MEJ-10: a reassessment is audited as CREATE Assessment, its comparison as READ Treatment, and "Inicio" as READ
+     * Treatment of each listed treatment (none here: the reader is not the responsible of any).
+     */
+    @Test
+    void theReassessmentIsAuditedAsAnAssessmentAndItsComparisonAsARead() throws Exception {
+        ClinicalData data = createRecord();
+        User writer = createUser(Role.PHYSIOTHERAPIST);
+        String today = ClinicCalendar.today(Clock.systemUTC()).toString();
+        perform(writer, post("/api/treatments/{id}/reassessments", data.treatmentId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"assessedOn\":\"" + today + "\",\"strength\":[{\"muscleGroup\":\"TRUNK_FLEXORS\","
+                        + "\"side\":\"NONE\",\"grade\":4}]}"))
+                .andExpect(status().isCreated());
+        assertThat(entriesOf(writer)).extracting(entry -> entry.get("action") + " " + entry.get("entity_type"))
+                .containsExactly("CREATE Assessment");
+
+        User reader = createUser(Role.PHYSIOTHERAPIST);
+        perform(reader, get("/api/treatments/{id}/assessments/comparison", data.treatmentId()))
+                .andExpect(status().isOk());
+        assertSingleEntry(reader, "READ", "Treatment", data.treatmentId());
+
+        User home = createUser(Role.PHYSIOTHERAPIST);
+        perform(home, get("/api/physio/home")).andExpect(status().isOk());
+        assertThat(entriesOf(home)).isEmpty();
+    }
+
     @Test
     void readingTheClinicalRecordIsAuditedAsRead() throws Exception {
         ClinicalData data = createRecord();
@@ -135,6 +244,46 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
         perform(reader, get("/api/patients/{id}/clinical-record", data.patientId())).andExpect(status().isOk());
 
         assertSingleEntry(reader, "READ", "ClinicalRecord", data.recordId());
+    }
+
+    /** MEJ-06: each export of the clinical record (PDF or JSON) is audited as EXPORT of the record, nothing else. */
+    @Test
+    void exportingTheClinicalRecordIsAuditedAsExport() throws Exception {
+        ClinicalData data = createRecord();
+        User pdfReader = createUser(Role.PHYSIOTHERAPIST);
+        User jsonReader = createUser(Role.PHYSIOTHERAPIST);
+
+        perform(pdfReader, get("/api/patients/{id}/clinical-record/export.pdf", data.patientId()))
+                .andExpect(status().isOk());
+        perform(jsonReader, get("/api/patients/{id}/clinical-record/export.json", data.patientId()))
+                .andExpect(status().isOk());
+
+        assertSingleEntry(pdfReader, "EXPORT", "ClinicalRecord", data.recordId());
+        assertSingleEntry(jsonReader, "EXPORT", "ClinicalRecord", data.recordId());
+        assertThat(entriesOf(pdfReader)).hasSize(1);
+    }
+
+    /**
+     * MEJ-21: the blank reimbursement form carries no data of the patient, but it reveals the insurer: EXPORT of the
+     * patient, nothing else. Without a form (404) nothing is audited.
+     */
+    @Test
+    void printingTheReimbursementFormIsAuditedAsExportOfThePatient() throws Exception {
+        Long patientId = TestPatients.insert(jdbc, "Marta Lucía", "Reembolso Andrade");
+        jdbc.update("UPDATE patients SET has_health_insurance = true, health_insurer_code = 'CONFIAMED' WHERE id = ?",
+                patientId);
+        User printer = createUser(Role.PHYSIOTHERAPIST);
+
+        perform(printer, get("/api/patients/{id}/clinical-record/reimbursement-form", patientId))
+                .andExpect(status().isOk());
+
+        assertSingleEntry(printer, "EXPORT", "Patient", patientId);
+        assertThat(entriesOf(printer)).hasSize(1);
+
+        jdbc.update("UPDATE patients SET health_insurer_code = 'SALUDSA' WHERE id = ?", patientId);
+        perform(printer, get("/api/patients/{id}/clinical-record/reimbursement-form", patientId))
+                .andExpect(status().isNotFound());
+        assertThat(entriesOf(printer)).hasSize(1);
     }
 
     @Test
@@ -160,7 +309,7 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(status().isCreated());
 
         Long opened = jdbc.queryForObject(
-                "SELECT id FROM treatments WHERE clinical_record_id = ? AND status = 'ACTIVE'", Long.class,
+                "SELECT id FROM treatments WHERE clinical_record_id = ? AND status = 'IN_ASSESSMENT'", Long.class,
                 data.recordId());
         assertSingleEntry(other, "CREATE", "Treatment", opened);
     }
@@ -516,6 +665,189 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
                 .containsEntry("entity_id", null));
     }
 
+    // ----- schedules and assignments (MEJ-04) -----
+
+    @Test
+    void theDirectorsTreatmentListIsAuditedAsReadOfEachTreatmentAndTheReassignmentAsUpdate() throws Exception {
+        User director = createUser(Role.OPERATIONS_DIRECTOR);
+        User other = createUser(Role.PHYSIOTHERAPIST);
+        // Starts years ahead, so it is on the first page of a list ordered by the most recent start
+        Long treatmentId = TestTreatments.insert(jdbc, "ACTIVE", LocalDate.now().plusYears(5));
+        TestTreatments.assignResponsible(jdbc, treatmentId, physio.getId());
+
+        String body = perform(director, get("/api/operations/treatments").param("size", "50"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        int listed = JsonPath.<List<?>>read(body, "$.content").size();
+        assertSingleEntry(director, "READ", "Treatment", treatmentId);
+        assertThat(entriesOf(director)).hasSize(listed);
+
+        perform(director, put("/api/operations/treatments/{id}/responsible", treatmentId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"physiotherapistId\":%d}".formatted(other.getId())))
+                .andExpect(status().isOk());
+        assertSingleEntry(director, "UPDATE", "Treatment", treatmentId);
+        assertThat(entriesOf(director)).hasSize(listed + 1);
+    }
+
+    @Test
+    void schedulesBoardAndAvailabilityHoldNoClinicalDataAndAreNotAudited() throws Exception {
+        User director = createUser(Role.OPERATIONS_DIRECTOR);
+
+        perform(director, get("/api/operations/schedules")).andExpect(status().isOk());
+        perform(director, get("/api/operations/availability").param("day", "MONDAY").param("from", "08:00")
+                .param("to", "09:00")).andExpect(status().isOk());
+        perform(physio, get("/api/physio/schedule")).andExpect(status().isNotFound());
+
+        assertThat(entriesOf(director)).isEmpty();
+        assertThat(entriesOf(physio)).isEmpty();
+    }
+
+    /** MEJ-11: an exam and its files; the storage indicator of the director holds only totals. */
+    @Test
+    void examsAreAuditedByExamAndTheirFilesAsReadToViewAndExportToDownload() throws Exception {
+        ClinicalData data = createRecord();
+        String exams = "/api/patients/" + data.patientId() + "/clinical-record/exams";
+        String created = perform(physio, post(exams).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"type\":\"XRAY\",\"examDate\":\"%s\",\"findings\":\"Sin fracturas\"}"
+                        .formatted(ClinicCalendar.today(Clock.systemUTC()))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Long examId = ((Number) JsonPath.read(created, "$.id")).longValue();
+        assertSingleEntry(physio, "CREATE", "Exam", examId);
+
+        String uploaded = perform(physio, multipart(exams + "/{id}/files", examId).file(new MockMultipartFile("file",
+                        "placa.png", "image/png", TestExamFiles.image(16, 16, "png"))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Long fileId = ((Number) JsonPath.read(uploaded, "$.id")).longValue();
+        assertSingleEntry(physio, "CREATE", "ExamFile", fileId);
+
+        perform(physio, get(exams)).andExpect(status().isOk());
+        assertSingleEntry(physio, "READ", "Exam", examId);
+        perform(physio, get(exams + "/{e}/files/{f}", examId, fileId)).andExpect(status().isOk());
+        assertSingleEntry(physio, "READ", "ExamFile", fileId);
+        perform(physio, get(exams + "/{e}/files/{f}", examId, fileId).param("disposition", "attachment"))
+                .andExpect(status().isOk());
+        assertSingleEntry(physio, "EXPORT", "ExamFile", fileId);
+
+        User director = createUser(Role.OPERATIONS_DIRECTOR);
+        perform(director, get("/api/operations/exam-storage")).andExpect(status().isOk());
+        assertThat(entriesOf(director)).isEmpty();
+    }
+
+    /**
+     * MEJ-12: the options of a reservation read the patient's contraindications and its plan, so they are audited as
+     * READ of the clinical record; a reservation and its release are audited by reservation, and the occupancy holds no
+     * patient and is not audited.
+     */
+    @Test
+    void theEquipmentOptionsAreAuditedAsReadOfTheClinicalRecordAndTheReservationByReservation() throws Exception {
+        ClinicalData data = createRecord();
+        Long staffId = TestStaff.insertRecord(jdbc, physio.getId(), "Fisio", "Auditoría "
+                + TestUnique.letters(8));
+        LocalDate monday = ClinicCalendar.today(Clock.systemUTC())
+                .with(TemporalAdjusters.next(DayOfWeek.MONDAY)).plusWeeks(1);
+        Long appointment = jdbc.queryForObject("""
+                INSERT INTO appointments (patient_id, staff_record_id, appointment_date, start_time, end_time,
+                                          appointment_type, status)
+                VALUES (?, ?, ?, TIME '08:00', TIME '08:45', 'FOLLOW_UP', 'SCHEDULED') RETURNING id""", Long.class,
+                data.patientId(), staffId, monday);
+        Long unit = jdbc.queryForObject("""
+                INSERT INTO equipment_units (name, equipment_type, code) VALUES ('Compresero', 'THERMOTHERAPY', ?)
+                RETURNING id""", Long.class, "TER-" + TestUnique.letters(8).toUpperCase());
+
+        perform(physio, get("/api/physio/appointments/{id}/equipment-options", appointment))
+                .andExpect(status().isOk());
+        assertSingleEntry(physio, "READ", "ClinicalRecord", data.recordId());
+        String created = perform(physio, post("/api/physio/appointments/{id}/equipment-reservations", appointment)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"unitId\":%d,\"start\":\"08:00\",\"end\":\"08:20\"}".formatted(unit)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Long reservation = ((Number) JsonPath.read(created, "$.id")).longValue();
+        assertSingleEntry(physio, "CREATE", "EquipmentReservation", reservation);
+        perform(physio, post("/api/physio/equipment-reservations/{id}/release", reservation))
+                .andExpect(status().isOk());
+        assertSingleEntry(physio, "STATUS_CHANGE", "EquipmentReservation", reservation);
+
+        User director = createUser(Role.OPERATIONS_DIRECTOR);
+        perform(director, get("/api/equipment/occupancy")).andExpect(status().isOk());
+        perform(director, get("/api/equipment/usage")).andExpect(status().isOk());
+        assertThat(entriesOf(director)).isEmpty();
+    }
+
+    // ----- AI summaries (HU-16) -----
+
+    @Test
+    void anAiSummaryIsAuditedAsExportOfTheTreatmentAndCreateAndItsReadsAsRead() throws Exception {
+        Long treatmentId = TestTreatments.insertActive(jdbc);
+        registerSession(treatmentId);
+        User reader = createUser(Role.PHYSIOTHERAPIST);
+
+        perform(reader, get("/api/treatments/{id}/ai-summaries/input", treatmentId)).andExpect(status().isOk());
+        assertSingleEntry(reader, "READ", "Treatment", treatmentId);
+
+        String body = perform(reader, post("/api/treatments/{id}/ai-summaries", treatmentId))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        Long summaryId = ((Number) JsonPath.read(body, "$.id")).longValue();
+        // The data leaves for the processor (EXPORT) and the summary is saved (CREATE)
+        assertSingleEntry(reader, "EXPORT", "Treatment", treatmentId);
+        assertSingleEntry(reader, "CREATE", "AiSummary", summaryId);
+
+        User other = createUser(Role.PHYSIOTHERAPIST);
+        perform(other, get("/api/treatments/{id}/ai-summaries", treatmentId)).andExpect(status().isOk());
+        assertSingleEntry(other, "READ", "AiSummary", summaryId);
+        assertThat(entriesOf(other)).hasSize(1);
+
+        // A rejected generation (a summary already pending) audits nothing
+        perform(other, post("/api/treatments/{id}/ai-summaries", treatmentId))
+                .andExpect(status().isUnprocessableContent());
+        assertThat(entriesOf(other)).hasSize(1);
+    }
+
+    @Test
+    void reviewingAnAiSummaryIsAuditedAsAStatusChangeAndAStrangerAsAccessDenied() throws Exception {
+        Long treatmentId = TestTreatments.insertActive(jdbc);
+        registerSession(treatmentId);
+        User author = createUser(Role.PHYSIOTHERAPIST);
+        Long approved = generateSummary(author, treatmentId);
+
+        // Someone who neither wrote it nor is responsible of the treatment: 403, audited
+        User stranger = createUser(Role.PHYSIOTHERAPIST);
+        perform(stranger, post("/api/ai-summaries/{id}/discard", approved)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"INACCURATE\"}"))
+                .andExpect(status().isForbidden());
+        assertSingleEntry(stranger, "ACCESS_DENIED", "ai-summaries", approved);
+
+        perform(author, post("/api/ai-summaries/{id}/approve", approved).contentType(MediaType.APPLICATION_JSON)
+                .content(APPROVED_SECTIONS)).andExpect(status().isOk());
+        assertSingleEntry(author, "STATUS_CHANGE", "AiSummary", approved);
+
+        Long discarded = generateSummary(author, treatmentId);
+        perform(author, post("/api/ai-summaries/{id}/discard", discarded)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"OUTDATED\"}"))
+                .andExpect(status().isNoContent());
+        assertSingleEntry(author, "STATUS_CHANGE", "AiSummary", discarded);
+
+        // A rejected review (already reviewed) audits nothing
+        int before = entriesOf(author).size();
+        perform(author, post("/api/ai-summaries/{id}/discard", approved)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"OUTDATED\"}"))
+                .andExpect(status().isUnprocessableContent());
+        assertThat(entriesOf(author)).hasSize(before);
+    }
+
+    private static final String APPROVED_SECTIONS = """
+            {"painEvolution":"La EVA bajó.","treatmentResponse":"Buena tolerancia.","interventions":"TENS.",
+             "attendance":"Una sesión.","pointsToReview":"Ninguno."}""";
+
+    private Long generateSummary(User author, Long treatmentId) throws Exception {
+        String body = perform(author, post("/api/treatments/{id}/ai-summaries", treatmentId))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return ((Number) JsonPath.read(body, "$.id")).longValue();
+    }
+
     // ----- helpers -----
 
     /** A new patient linked to the portal account; returns the patient id. */
@@ -546,6 +878,7 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(historyBody("No fuma").replace("}", ",\"treatment\":" + treatmentBody() + "}")))
                 .andExpect(status().isCreated());
+        TestClinicalRecords.assessAsBefore(jdbc, patientId, treatmentBody());
         Long recordId = jdbc.queryForObject("SELECT id FROM clinical_records WHERE patient_id = ?", Long.class,
                 patientId);
         Long treatmentId = jdbc.queryForObject("SELECT id FROM treatments WHERE clinical_record_id = ?", Long.class,
@@ -573,7 +906,7 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
     }
 
     private ResultActions perform(User user,
-            MockHttpServletRequestBuilder request) throws Exception {
+            AbstractMockHttpServletRequestBuilder<?> request) throws Exception {
         return mockMvc.perform(request.header(HttpHeaders.AUTHORIZATION,
                 "Bearer " + tokenService.issue(user, Instant.now()).token()));
     }
@@ -585,19 +918,18 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
 
     /** A surname no other test uses, so the search returns only this test's patients. */
     private static String randomSurname() {
-        ThreadLocalRandom random = ThreadLocalRandom.current();
-        StringBuilder surname = new StringBuilder("Audit");
-        for (int i = 0; i < 8; i++) {
-            surname.append((char) ('a' + random.nextInt(26)));
-        }
-        return surname.toString();
+        return "Audit" + TestUnique.letters(8);
     }
 
     private static String patientBody(String extraFields) {
         return """
                 {%s"firstName":"Rosa Elena","lastName":"Ortiz Vega","birthDate":"1985-04-12","sex":"FEMALE",
-                 "phone":"0991112233","email":"rosa.ortiz@correo.ec","address":"Av. 6 de Diciembre N34-12, Quito",
-                 "occupation":"Contadora","educationLevel":"Superior","healthInsurance":"IESS"}"""
+                 "phone":"0991112233","email":"rosa.ortiz@correo.ec",
+                 "address":{"provinceCode":"17","cantonCode":"1701","parishCode":"170112",
+                            "mainStreet":"Av. 6 de Diciembre","streetNumber":"N34-12","crossStreet":"Av. Portugal",
+                            "reference":"Edificio azul"},
+                 "occupation":"ACCOUNTANT_OR_ADMINISTRATOR","educationLevel":"Superior","hasHealthInsurance":true,
+                 "healthInsurer":"SALUDSA"}"""
                 .formatted(extraFields);
     }
 

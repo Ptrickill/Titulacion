@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import ec.rehabelite.AbstractIntegrationTest;
+import ec.rehabelite.TestClinicalText;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestSessions;
 import ec.rehabelite.TestTreatments;
@@ -62,7 +63,8 @@ class PortalSessionsIntegrationTests extends AbstractIntegrationTest {
     private static final String NO_LINKED_PATIENT = "La cuenta no tiene un paciente vinculado.";
     /** The properties of a session in the portal: nothing else may ever appear. */
     private static final Set<String> SESSION_PROPERTIES = Set.of("sequenceNumber", "sessionDate", "sessionTime",
-            "sessionType", "responsibleName", "painScore", "activitiesPerformed", "status", "patientInstructions");
+            "sessionType", "responsibleName", "painScore", "activitiesPerformed", "status", "patientInstructions",
+            "homeExercises");
 
     @Autowired
     private MockMvc mockMvc;
@@ -157,8 +159,10 @@ class PortalSessionsIntegrationTests extends AbstractIntegrationTest {
     void theSessionsInTheDatabaseDoHaveTheFieldsThePortalLeavesOut() {
         // Guards the test above: the data it reads really has observations and a progress status
         assertThat(jdbc.queryForList("""
-                SELECT DISTINCT clinical_observations, progress_status FROM therapy_sessions
-                WHERE treatment_id = ?""", activeTreatment))
+                SELECT clinical_observations, progress_status FROM therapy_sessions
+                WHERE treatment_id = ?""", activeTreatment).stream()
+                .map(row -> TestClinicalText.decryptColumns(row, "clinical_observations"))
+                .distinct())
                 .singleElement()
                 .satisfies(row -> assertThat(row)
                         .containsEntry("clinical_observations", "Observación clínica interna")

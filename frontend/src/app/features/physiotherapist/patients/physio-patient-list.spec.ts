@@ -23,12 +23,15 @@ function patient(
   return {
     id,
     nationalId: '1710034065',
+    identification: 'Cédula 1710034065',
     medicalRecordNumber: '1710034065',
     firstName,
     lastName,
     age: 45,
     clinicalRecordId,
     currentTreatment,
+    pendingAssessment: false,
+    assignedSpecialistName: null,
   };
 }
 
@@ -96,7 +99,7 @@ describe('PhysioPatientList', () => {
     );
     await fixture.whenStable();
 
-    expect(element.querySelector('h1')?.textContent).toContain('Gestión de Pacientes');
+    expect(element.querySelector('h1')?.textContent).toContain('Mis Pacientes');
     const headers = Array.from(element.querySelectorAll('th')).map((th) => th.textContent?.trim());
     expect(headers).toEqual([
       'Paciente',
@@ -108,7 +111,7 @@ describe('PhysioPatientList', () => {
 
     const [active, completed, none] = rows().map((row) => row.textContent!.replace(/\s+/g, ' '));
     expect(active).toContain('Juan Carlos Pérez Gómez');
-    expect(active).toContain('Cédula: 1710034065 • 45 años');
+    expect(active).toContain('Cédula 1710034065 • 45 años');
     expect(active).toContain('Trastorno de disco lumbar y otros, con radiculopatía');
     expect(active).toContain('Severidad: Moderada');
     const sessions = rows()[0].querySelector('.sessions')!;
@@ -132,21 +135,25 @@ describe('PhysioPatientList', () => {
     await fixture.whenStable();
 
     const [active, completed, abandoned] = await menus();
+    // MEJ-10: the patient record first, then its plan, its timeline and the whole history with its export
     expect(await actionsOf(active)).toEqual([
-      ['Ver historial', '/physio/patients/1/clinical-record'],
-      ['Plan y asignación', '/physio/patients/1/treatments/9'],
+      ['Abrir expediente', '/physio/patients/1/treatments/9/summary'],
+      ['Plan y asignación', '/physio/patients/1/treatments/9/plan'],
       ['Línea de tiempo', '/physio/patients/1/treatments/9/timeline'],
+      ['Historial y exportación', '/physio/patients/1/clinical-record'],
     ]);
     expect(await actionsOf(completed)).toEqual([
-      ['Ver historial', '/physio/patients/2/clinical-record'],
-      ['Plan y asignación', '/physio/patients/2/treatments/10'],
+      ['Abrir expediente', '/physio/patients/2/treatments/10/summary'],
+      ['Plan y asignación', '/physio/patients/2/treatments/10/plan'],
       ['Línea de tiempo', '/physio/patients/2/treatments/10/timeline'],
+      ['Historial y exportación', '/physio/patients/2/clinical-record'],
       ['Nuevo tratamiento', '/physio/patients/2/clinical-record/41/treatments/new'],
     ]);
     expect(await actionsOf(abandoned)).toEqual([
-      ['Ver historial', '/physio/patients/3/clinical-record'],
-      ['Plan y asignación', '/physio/patients/3/treatments/11'],
+      ['Abrir expediente', '/physio/patients/3/treatments/11/summary'],
+      ['Plan y asignación', '/physio/patients/3/treatments/11/plan'],
       ['Línea de tiempo', '/physio/patients/3/treatments/11/timeline'],
+      ['Historial y exportación', '/physio/patients/3/clinical-record'],
       ['Nuevo tratamiento', '/physio/patients/3/clinical-record/42/treatments/new'],
     ]);
   });
@@ -157,7 +164,7 @@ describe('PhysioPatientList', () => {
 
     const [withRecord, withoutRecord] = await menus();
     expect(await actionsOf(withRecord)).toEqual([
-      ['Ver historial', '/physio/patients/1/clinical-record'],
+      ['Historial y exportación', '/physio/patients/1/clinical-record'],
       ['Nuevo tratamiento', '/physio/patients/1/clinical-record/42/treatments/new'],
     ]);
     expect(await actionsOf(withoutRecord)).toEqual([
@@ -178,8 +185,13 @@ describe('PhysioPatientList', () => {
       'Acciones de Andrés Cárdenas',
     ]);
     expect(triggers[0][0].getAttribute('aria-haspopup')).toBe('menu');
-    // Closed, the only link of a row is the name
-    expect(rows().map((row) => row.querySelectorAll('a').length)).toEqual([1, 1]);
+    // Closed, the links of a row are the name and, with a treatment, its assessment with one click (MEJ-08)
+    expect(rows().map((row) => row.querySelectorAll('a').length)).toEqual([2, 1]);
+    const assessment = rows()[0].querySelector<HTMLAnchorElement>('a.assessment')!;
+    expect(assessment.getAttribute('aria-label')).toBe('Valoración de Juan Pérez');
+    expect(assessment.getAttribute('href')).toBe(
+      `/physio/patients/1/treatments/${ACTIVE_TREATMENT.id}/assessment`,
+    );
   });
 
   it('moves through the menu with the keyboard and gives the focus back when it closes', async () => {
@@ -196,7 +208,7 @@ describe('PhysioPatientList', () => {
 
     const [first, second] = await menu.getItems();
     await first.focus();
-    expect(focused()).toBe('Ver historial');
+    expect(focused()).toBe('Abrir expediente');
     await (await first.host()).sendKeys(TestKey.DOWN_ARROW);
     expect(focused()).toBe('Plan y asignación');
     await (await second.host()).sendKeys(TestKey.DOWN_ARROW);
@@ -216,8 +228,8 @@ describe('PhysioPatientList', () => {
 
     const [withRecord, withoutRecord] = nameLinks();
     expect(withRecord.textContent?.trim()).toBe('Juan Pérez');
-    expect(withRecord.getAttribute('href')).toBe('/physio/patients/1/clinical-record');
-    expect(withRecord.getAttribute('aria-label')).toBe('Ver historial de Juan Pérez');
+    expect(withRecord.getAttribute('href')).toBe('/physio/patients/1/treatments/9/summary');
+    expect(withRecord.getAttribute('aria-label')).toBe('Abrir expediente de Juan Pérez');
     expect(withoutRecord.textContent?.trim()).toBe('Andrés Cárdenas');
     expect(withoutRecord.getAttribute('href')).toBe('/physio/patients/2/clinical-record/new');
     expect(withoutRecord.getAttribute('aria-label')).toBe('Crear historial de Andrés Cárdenas');
@@ -241,5 +253,61 @@ describe('PhysioPatientList', () => {
     expect(element.querySelector('td.empty')?.textContent?.trim()).toBe(
       'Ningún paciente coincide con la búsqueda.',
     );
+  });
+
+  it('lists the patients assigned to the user by default, and every patient with "Todos" (MEJ-13)', async () => {
+    const first = listRequest();
+    expect(first.request.params.get('assignedToMe')).toBe('true');
+    first.flush(page([]));
+    await fixture.whenStable();
+    expect(element.querySelector('td.empty')?.textContent).toContain(
+      'Aún no tiene pacientes asignados.',
+    );
+
+    const toggles = Array.from(element.querySelectorAll<HTMLButtonElement>('.scope button'));
+    expect(toggles.map((toggle) => toggle.textContent?.trim())).toEqual([
+      'Asignados a mí',
+      'Todos',
+    ]);
+    toggles[1].click();
+    await fixture.whenStable();
+
+    const all = listRequest();
+    expect(all.request.params.has('assignedToMe')).toBe(false);
+    expect(all.request.params.get('page')).toBe('0');
+    all.flush(page([]));
+    await fixture.whenStable();
+  });
+
+  it('marks a patient pending its assessment and a treatment still in assessment (MEJ-13)', async () => {
+    listRequest().flush(
+      page([
+        {
+          ...patient(1, 'Rosa', 'Ortiz'),
+          pendingAssessment: true,
+          assignedSpecialistName: 'Lcda. Valeria Andrade',
+        },
+        patient(2, 'Luis', 'Moreira', 41, {
+          id: 11,
+          diagnosisCode: null,
+          diagnosisDescription: null,
+          severity: null,
+          plannedSessions: null,
+          status: 'IN_ASSESSMENT',
+        }),
+      ]),
+    );
+    await fixture.whenStable();
+
+    const [pending, inAssessment] = rows();
+    expect(pending.textContent).toContain('Pendiente de valoración');
+    expect(pending.textContent).toContain('Evaluación inicial agendada');
+    expect(pending.textContent).toContain('Especialista asignado: Lcda. Valeria Andrade');
+    expect(nameLinks()[0].getAttribute('href')).toBe('/physio/patients/1/clinical-record/new');
+    expect(inAssessment.textContent).toContain('En valoración');
+    expect(inAssessment.textContent).toContain('Diagnóstico por definir en la valoración');
+    // A treatment in assessment is the open one: no "Nuevo tratamiento"
+    const actions = await actionsOf((await menus())[1]);
+    expect(actions.map(([text]) => text)).not.toContain('Nuevo tratamiento');
   });
 });

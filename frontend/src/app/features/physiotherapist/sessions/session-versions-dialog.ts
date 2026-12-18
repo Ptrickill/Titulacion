@@ -5,9 +5,18 @@ import { MAT_DIALOG_DATA, MatDialog, MatDialogModule } from '@angular/material/d
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Observable } from 'rxjs';
 import { problemDetailMessage } from '../../../core/http/problem-detail';
+import { PainZone, zoneLabelWithView } from '../../../shared/body-chart/body-zones';
 import { StatusBadge } from '../../../shared/ui/status-badge';
-import { PROGRESS_STATUS_LABELS, SESSION_STATUS_LABELS } from './session-labels';
-import { TherapySessionApi, TherapySessionVersion } from './therapy-session-api';
+import {
+  COMPARISON_LABELS,
+  hasSoap,
+  interventionText,
+  measurementText,
+  PROGRESS_STATUS_LABELS,
+  SESSION_STATUS_LABELS,
+  TOLERANCE_LABELS,
+} from './session-labels';
+import { SoapDetails, TherapySessionApi, TherapySessionVersion } from './therapy-session-api';
 
 export interface SessionVersionsDialogData {
   sessionId: number;
@@ -36,6 +45,40 @@ export class SessionVersionsDialog {
 
   protected readonly versions = signal<TherapySessionVersion[] | null>(null);
   protected readonly errorMessage = signal<string | null>(null);
+
+  /** MEJ-09: the pain map of the version in one line, e.g. "Columna lumbar (espalda): EVA 6". */
+  protected painMapText(zones: PainZone[]): string {
+    return zones.length === 0
+      ? 'Sin dolor'
+      : zones.map((zone) => `${zoneLabelWithView(zone.zone)}: EVA ${zone.intensity}`).join('; ');
+  }
+
+  /** MEJ-10: the SOAP details of the version that were recorded, as label and text. */
+  protected soapLines(soap: SoapDetails | null | undefined): [string, string][] {
+    if (!hasSoap(soap)) {
+      return [];
+    }
+    const lines: [string, string][] = [];
+    if (soap.comparedToPrevious) {
+      lines.push(['Comparado con la anterior', COMPARISON_LABELS[soap.comparedToPrevious]]);
+    }
+    if (soap.measurements.length > 0) {
+      lines.push(['Mediciones', soap.measurements.map(measurementText).join('; ')]);
+    }
+    if (soap.tolerance) {
+      lines.push(['Tolerancia', TOLERANCE_LABELS[soap.tolerance]]);
+    }
+    if (soap.interventions.length > 0) {
+      lines.push(['Intervenciones', soap.interventions.map(interventionText).join('; ')]);
+    }
+    if (soap.homeExercises.length > 0) {
+      lines.push([
+        'Ejercicios para casa',
+        soap.homeExercises.map((exercise) => `${exercise.label}: ${exercise.dosage}`).join('; '),
+      ]);
+    }
+    return lines;
+  }
 
   constructor() {
     inject(TherapySessionApi)

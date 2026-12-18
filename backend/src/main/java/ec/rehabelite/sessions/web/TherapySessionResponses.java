@@ -3,6 +3,8 @@ package ec.rehabelite.sessions.web;
 import ec.rehabelite.audit.EntityVersion;
 import ec.rehabelite.sessions.domain.ProgressStatus;
 import ec.rehabelite.sessions.domain.SessionStatus;
+import ec.rehabelite.sessions.web.PainMapDtos.PainZoneResponse;
+import ec.rehabelite.sessions.web.SoapDtos.SoapResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -39,7 +41,16 @@ final class TherapySessionResponses {
             @Schema(description = "Fisioterapeuta que registró la sesión; nunca cambia") StaffResponse responsible,
             Instant createdAt,
             @Schema(description = "Usuario de la última corrección") Long updatedBy,
-            @Schema(description = "Fecha de la última corrección") Instant updatedAt) {
+            @Schema(description = "Fecha de la última corrección") Instant updatedAt,
+            @Schema(nullable = true, description = "MEJ-09: las zonas del mapa del dolor (vacía si no hay dolor). Solo "
+                    + "al consultar, registrar o corregir una sesión y en sus versiones; null si no se registró el "
+                    + "mapa, y siempre null en las listas y en la línea de tiempo")
+            List<PainZoneResponse> painMap,
+            @Schema(nullable = true, description = "MEJ-10: cita de \"Mi agenda\" de la que salió la sesión")
+            Long appointmentId,
+            @Schema(nullable = true, description = "MEJ-10: detalles SOAP. Al consultar, registrar o corregir una "
+                    + "sesión, en sus versiones y en la línea de tiempo; null en las listas paginadas")
+            SoapResponse soap) {
 
         @Override
         public String toString() {
@@ -58,11 +69,15 @@ final class TherapySessionResponses {
             Long patientId,
             @Schema(description = "Si el tratamiento está activo (solo entonces se registran sesiones)") boolean active,
             @Schema(description = "Fecha de inicio: la de la evaluación inicial") LocalDate startDate,
-            @Schema(description = "EVA de la evaluación inicial, 0 a 10") int initialPainScore,
-            @Schema(description = "Sesiones del plan terapéutico") int plannedSessions,
+            @Schema(description = "EVA de la evaluación inicial, 0 a 10; MEJ-13: null mientras está en valoración",
+                    nullable = true) Integer initialPainScore,
+            @Schema(description = "Sesiones del plan terapéutico; MEJ-13: null mientras está en valoración",
+                    nullable = true) Integer plannedSessions,
             @Schema(description = "Sesiones COMPLETED de todo el tratamiento, sin importar el filtro")
             long completedSessions,
-            DiagnosisResponse diagnosis) {
+            @Schema(nullable = true, description = "MEJ-13: null mientras está en valoración")
+            DiagnosisResponse diagnosis,
+            @Schema(description = "MEJ-13: el tratamiento está en valoración") boolean inAssessment) {
     }
 
     @Schema(description = "Punto de la curva de EVA")

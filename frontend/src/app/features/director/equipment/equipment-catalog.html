@@ -1,0 +1,117 @@
+<div class="toolbar">
+  <p class="caption">
+    {{ list().length === 1 ? '1 equipo' : list().length + ' equipos' }} · un equipo en
+    mantenimiento o fuera de servicio no se puede reservar.
+  </p>
+  <button mat-flat-button type="button" [disabled]="busy()" (click)="register()">
+    <mat-icon aria-hidden="true">add</mat-icon>
+    Registrar equipo
+  </button>
+</div>
+
+@if (message(); as text) {
+  <p class="message" role="status">
+    <mat-icon aria-hidden="true">check_circle</mat-icon>
+    <span>{{ text }}</span>
+  </p>
+}
+@if (errorMessage(); as text) {
+  <p class="message error" role="alert">
+    <mat-icon aria-hidden="true">error</mat-icon>
+    <span>{{ text }}</span>
+  </p>
+}
+
+@if (units.isLoading() || busy()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Cargando los equipos" />
+}
+
+@if (units.error() && !units.isLoading()) {
+  <app-empty-state
+    icon="cloud_off"
+    title="No se pudieron cargar los equipos"
+    message="Revise su conexión e intente nuevamente."
+  >
+    <button mat-stroked-button type="button" (click)="units.reload()">Reintentar</button>
+  </app-empty-state>
+} @else if (units.hasValue()) {
+  @if (list().length === 0) {
+    <app-empty-state
+      icon="precision_manufacturing"
+      title="Aún no hay equipos"
+      message="Registre los equipos de la clínica para que los fisioterapeutas los reserven en sus citas."
+    />
+  } @else {
+    <ul class="units">
+      @for (unit of list(); track unit.id) {
+        <li class="unit" [attr.aria-label]="unit.name + ' ' + unit.code">
+          <div class="unit-head">
+            <div class="unit-title">
+              <span class="name">{{ unit.name }}</span>
+              <span class="code">{{ unit.code }} · {{ unit.typeLabel }}</span>
+            </div>
+            <app-status-badge [label]="unit.statusLabel" [tone]="statusTones[unit.status]" />
+            <button
+              mat-icon-button
+              type="button"
+              [attr.aria-label]="'Acciones de ' + unit.name"
+              [matMenuTriggerFor]="actions"
+              [disabled]="busy()"
+            >
+              <mat-icon>more_vert</mat-icon>
+            </button>
+            <mat-menu #actions="matMenu">
+              <button mat-menu-item type="button" (click)="edit(unit)">
+                <mat-icon aria-hidden="true">edit</mat-icon>
+                Editar
+              </button>
+              <button mat-menu-item type="button" (click)="planMaintenance(unit)">
+                <mat-icon aria-hidden="true">build</mat-icon>
+                Programar mantenimiento
+              </button>
+              @for (status of statuses; track status) {
+                @if (status !== unit.status) {
+                  <button mat-menu-item type="button" (click)="changeStatus(unit, status)">
+                    <mat-icon aria-hidden="true">swap_horiz</mat-icon>
+                    Marcar "{{ statusLabels[status] }}"
+                  </button>
+                }
+              }
+            </mat-menu>
+          </div>
+          <p class="upcoming">
+            <mat-icon aria-hidden="true">event</mat-icon>
+            @if (unit.upcomingReservations === 0) {
+              Sin reservas próximas
+            } @else {
+              {{ reservationCount(unit.upcomingReservations) }}
+              {{ unit.upcomingReservations === 1 ? 'que aún no termina' : 'que aún no terminan' }}
+            }
+          </p>
+          @if (unit.upcomingBlocks.length > 0) {
+            <ul class="blocks" [attr.aria-label]="'Mantenimientos de ' + unit.name">
+              @for (block of unit.upcomingBlocks; track block.id) {
+                <li class="block">
+                  <mat-icon aria-hidden="true">build</mat-icon>
+                  <span class="block-text"
+                    >{{ longDate(block.date) }}, {{ block.start }}–{{ block.end }} ·
+                    {{ block.reason }}</span
+                  >
+                  <button
+                    mat-button
+                    type="button"
+                    [disabled]="busy()"
+                    [attr.aria-label]="'Cancelar el mantenimiento del ' + longDate(block.date)"
+                    (click)="cancelMaintenance(unit, block)"
+                  >
+                    Cancelar
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        </li>
+      }
+    </ul>
+  }
+}

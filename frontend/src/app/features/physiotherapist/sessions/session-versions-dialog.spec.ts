@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { SessionVersionsDialog, SessionVersionsDialogData } from './session-versions-dialog';
-import { fakeVersions } from './session-testing';
+import { fakeSoap, fakeVersions } from './session-testing';
 
 describe('SessionVersionsDialog', () => {
   let fixture: ComponentFixture<SessionVersionsDialog>;
@@ -48,6 +48,24 @@ describe('SessionVersionsDialog', () => {
     expect(items[1]).toContain('04/11/2026');
     expect(items[1]).toContain('4/10');
     expect(items[1]).toContain('Movilización lumbar y TENS 15 minutos');
+  });
+
+  it('shows the SOAP details of each version (MEJ-10)', async () => {
+    const [current, previous] = fakeVersions();
+    backend.expectOne('/api/therapy-sessions/90/versions').flush([
+      { ...current, session: { ...current.session, soap: fakeSoap({ tolerance: 'FAIR' }) } },
+      { ...previous, session: { ...previous.session, soap: fakeSoap() } },
+    ]);
+    await fixture.whenStable();
+
+    const items = Array.from(element.querySelectorAll('li')).map((li) =>
+      li.textContent!.replace(/\s+/g, ' '),
+    );
+    // The dialog lists each detail as a term and its value
+    expect(items[0]).toContain('ToleranciaRegular');
+    expect(items[1]).toContain('ToleranciaBuena');
+    expect(items[1]).toContain('IntervencionesTerapia manual (15 min)');
+    expect(items[1]).toContain('Ejercicios para casaContracción isométrica de cuádriceps: 3 series');
   });
 
   it('tells when the versions cannot be loaded', async () => {

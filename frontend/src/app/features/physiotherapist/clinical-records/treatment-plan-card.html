@@ -14,7 +14,11 @@
     <div class="full">
       <dt>Diagnóstico principal (CIE-10)</dt>
       <dd>
-        <span class="code">{{ t.diagnosis.code }}</span> {{ t.diagnosis.description }}
+        @if (t.diagnosis; as diagnosis) {
+          <span class="code">{{ diagnosis.code }}</span> {{ diagnosis.description }}
+        } @else {
+          Por definir en la valoración
+        }
       </dd>
     </div>
     <div>

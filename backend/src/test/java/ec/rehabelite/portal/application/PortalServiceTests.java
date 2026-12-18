@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ec.rehabelite.audit.AuditAction;
+import ec.rehabelite.appointments.AppointmentQueries;
 import ec.rehabelite.audit.AuditLogService;
 import ec.rehabelite.auth.CurrentUserProvider;
 import ec.rehabelite.auth.StaffDirectory;
@@ -52,14 +53,16 @@ class PortalServiceTests {
     private final StaffDirectory staffDirectory = mock(StaffDirectory.class);
     private final AuditLogService auditLogService = mock(AuditLogService.class);
 
+    private final AppointmentQueries appointmentQueries = mock(AppointmentQueries.class);
+
     private final PortalService service = new PortalService(currentUserProvider, patientDirectory, treatmentQuery,
-            sessionQuery, staffDirectory, auditLogService);
+            sessionQuery, staffDirectory, auditLogService, appointmentQueries);
 
     @BeforeEach
     void aPatientIsLoggedIn() {
         when(currentUserProvider.currentUserId()).thenReturn(Optional.of(USER_ID));
         when(patientDirectory.findByPortalUser(USER_ID)).thenReturn(Optional.of(
-                new PatientCard(PATIENT_ID, "1750000018", "1750000018", "Rosa Elena", "Ortiz Vega",
+                new PatientCard(PATIENT_ID, "1750000018", "Cédula 1750000018", "1750000018", "Rosa Elena", "Ortiz Vega",
                         LocalDate.of(1985, 4, 12))));
     }
 
@@ -264,7 +267,8 @@ class PortalServiceTests {
     private static PatientSessionView view(int sequenceNumber, Long responsibleId, String status,
             String instructions) {
         return new PatientSessionView(sequenceNumber, START.plusDays(sequenceNumber), LocalTime.of(9, 30),
-                "Fisioterapia lumbar mecánica", responsibleId, 5, "Movilización lumbar", status, instructions);
+                "Fisioterapia lumbar mecánica", responsibleId, 5, "Movilización lumbar", status, instructions,
+                List.of());
     }
 
     private static PatientTreatment listed(Long id, String status, Long responsibleId) {
@@ -273,7 +277,7 @@ class PortalServiceTests {
     }
 
     private static TreatmentSummary summary(Long id, Long patientId) {
-        return new TreatmentSummary(id, patientId, true, START, 7, 12, "M54.5", "Lumbago no especificado");
+        return new TreatmentSummary(id, patientId, true, START, 7, 12, "M54.5", "Lumbago no especificado", false);
     }
 
 }

@@ -2,6 +2,7 @@ package ec.rehabelite.clinicalrecords.web;
 
 import ec.rehabelite.clinicalrecords.domain.Severity;
 import ec.rehabelite.clinicalrecords.domain.TreatmentStatus;
+import ec.rehabelite.patients.ReimbursementOption;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -32,11 +33,12 @@ final class ClinicalRecordResponses {
             Severity severity,
             String painType,
             String painLocation,
-            @Schema(description = "EVA inicial, 0 a 10") int initialPainScore,
+            @Schema(description = "EVA inicial, 0 a 10; MEJ-13: null mientras está en valoración", nullable = true)
+            Integer initialPainScore,
             String painFrequency,
             String sessionFrequency,
             String goal,
-            int plannedSessions,
+            @Schema(nullable = true) Integer plannedSessions,
             TreatmentStatus status,
             LocalDate startDate,
             @Schema(description = "Id del fisioterapeuta responsable vigente") Long responsiblePhysiotherapistId,
@@ -96,6 +98,7 @@ final class ClinicalRecordResponses {
     record PatientProfileResponse(
             Long id,
             String nationalId,
+            String identification,
             String medicalRecordNumber,
             String firstName,
             String lastName,
@@ -104,10 +107,19 @@ final class ClinicalRecordResponses {
             @Schema(allowableValues = {"MALE", "FEMALE"}) String sex,
             String phone,
             String email,
-            String address,
+            @Schema(description = "Dirección compuesta con los nombres del catálogo del INEC (MEJ-03)") String address,
+            @Schema(description = "Si la dirección tiene parroquia, cantón, provincia y calles") boolean addressComplete,
             String occupation,
             String educationLevel,
-            String healthInsurance,
+            @Schema(description = "¿Tiene seguro de salud?; null si se borró por una solicitud de eliminación")
+            Boolean hasHealthInsurance,
+            @Schema(description = "Aseguradora (MEJ-17): su nombre, con el plan si es BMI, o el texto de \"Otra\"; null "
+                    + "sin seguro o si aún no se registró", example = "Saludsa")
+            String healthInsurer,
+            @Schema(description = "Reembolso de la aseguradora (MEJ-21): PRINTABLE_FORM (se imprime su hoja oficial), "
+                    + "ONLINE (Saludsa: lo gestiona en línea) o FROM_INSURER (\"Otra\": el paciente la solicita a su "
+                    + "aseguradora); null sin aseguradora", example = "PRINTABLE_FORM")
+            ReimbursementOption reimbursement,
             LocalDate admissionDate) {
 
         @Override
@@ -128,11 +140,12 @@ final class ClinicalRecordResponses {
             Severity severity,
             String painType,
             String painLocation,
-            @Schema(description = "EVA inicial, 0 a 10") int initialPainScore,
+            @Schema(description = "EVA inicial, 0 a 10; MEJ-13: null mientras está en valoración", nullable = true)
+            Integer initialPainScore,
             String painFrequency,
             String sessionFrequency,
             String goal,
-            int plannedSessions,
+            @Schema(nullable = true) Integer plannedSessions,
             TreatmentStatus status,
             LocalDate startDate,
             @Schema(description = "Responsable vigente; null si no hay") ResponsibleResponse currentResponsible) {
@@ -151,7 +164,7 @@ final class ClinicalRecordResponses {
             Severity severity,
             TreatmentStatus status,
             LocalDate startDate,
-            int plannedSessions,
+            @Schema(nullable = true) Integer plannedSessions,
             @Schema(description = "Último cambio del tratamiento (p. ej. su cierre); null si no cambió")
             Instant updatedAt,
             @Schema(description = "Último responsable; null si no hay") ResponsibleResponse responsible) {
@@ -178,7 +191,7 @@ final class ClinicalRecordResponses {
             @Schema(example = "M54.5") String diagnosisCode,
             @Schema(example = "Lumbago no especificado") String diagnosisDescription,
             Severity severity,
-            int plannedSessions,
+            @Schema(nullable = true) Integer plannedSessions,
             TreatmentStatus status) {
     }
 
@@ -235,13 +248,18 @@ final class ClinicalRecordResponses {
     record PhysioPatientResponse(
             Long id,
             String nationalId,
+            String identification,
             String medicalRecordNumber,
             String firstName,
             String lastName,
             @Schema(description = "Edad calculada desde la fecha de nacimiento") int age,
             @Schema(description = "Id del historial clínico; null si aún no tiene") Long clinicalRecordId,
             @Schema(description = "Tratamiento vigente; null sin historial o sin tratamientos")
-            CurrentTreatmentResponse currentTreatment) {
+            CurrentTreatmentResponse currentTreatment,
+            @Schema(description = "MEJ-13: tiene especialista asignado por una evaluación inicial y aún no tiene un "
+                    + "tratamiento activo ni en valoración (\"Pendiente de valoración\")") boolean pendingAssessment,
+            @Schema(nullable = true, description = "MEJ-13: nombre del especialista asignado, o null")
+            String assignedSpecialistName) {
 
         @Override
         public String toString() {

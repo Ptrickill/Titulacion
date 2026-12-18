@@ -1,0 +1,59 @@
+<header class="header">
+  <div class="icon-tile" aria-hidden="true">
+    <mat-icon>delete_sweep</mat-icon>
+  </div>
+  <div>
+    <h2 mat-dialog-title class="title">Descartar el resumen</h2>
+    <p class="subtitle">Resumen del {{ data.summary.generatedAt | date: 'dd/MM/yyyy HH:mm' }}</p>
+  </div>
+</header>
+
+<form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <mat-dialog-content>
+    <p class="notice" role="status">
+      <mat-icon aria-hidden="true">info</mat-icon>
+      <span>
+        El resumen descartado no se volverá a mostrar ni se anexará a la historia clínica: solo queda en
+        la auditoría. Después podrá generar otro.
+      </span>
+    </p>
+
+    <fieldset class="reasons">
+      <legend id="discard-reason-label">Motivo</legend>
+      <mat-radio-group
+        formControlName="reason"
+        aria-labelledby="discard-reason-label"
+        class="reason-list"
+      >
+        @for (option of reasons; track option.value) {
+          <mat-radio-button [value]="option.value">
+            <span class="reason-label">{{ option.label }}</span>
+            <span class="reason-hint">{{ option.hint }}</span>
+          </mat-radio-button>
+        }
+      </mat-radio-group>
+      @if (reason.touched && reason.hasError('required')) {
+        <p class="field-error" role="alert">Elija el motivo.</p>
+      }
+    </fieldset>
+
+    @if (errorMessage(); as message) {
+      <div class="error" role="alert">
+        <mat-icon aria-hidden="true">error</mat-icon>
+        <span>{{ message }}</span>
+      </div>
+    }
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    <button mat-stroked-button type="button" mat-dialog-close [disabled]="submitting()">
+      Cancelar
+    </button>
+    <button mat-flat-button type="submit" class="danger" [disabled]="submitting()">
+      @if (submitting()) {
+        <mat-spinner diameter="18" aria-label="Descartando" />
+      }
+      Descartar resumen
+    </button>
+  </mat-dialog-actions>
+</form>

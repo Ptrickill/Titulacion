@@ -1,3 +1,4 @@
+import { ExamStorageStatus } from './exam-storage-card';
 import { Page } from '../../../core/http/page';
 import { PhysiotherapistOption, ReportSummary, ReportTreatment } from './report-api';
 
@@ -49,3 +50,16 @@ export const FAKE_PHYSIOTHERAPISTS: PhysiotherapistOption[] = [
   { id: 3, fullName: 'Lcda. Valeria Andrade' },
   { id: 4, fullName: 'Lcdo. Mateo Ríos' },
 ];
+
+/** MEJ-11: the storage of the exam files, under the alert by default. */
+export function fakeExamStorage(overrides: Partial<ExamStorageStatus> = {}): ExamStorageStatus {
+  return {
+    usedBytes: 312 * 1024 * 1024,
+    files: 1204,
+    budgetBytes: 800 * 1024 * 1024,
+    alertPercent: 80,
+    usedPercent: 39,
+    alert: false,
+    ...overrides,
+  };
+}

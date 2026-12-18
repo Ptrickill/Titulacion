@@ -46,7 +46,25 @@ $colors: (
   'purple-border': #e9d5ff,
   'neutral': #475569,
   'neutral-bg': #f1f5f9,
-  'neutral-border': #e2e8f0
+  'neutral-border': #e2e8f0,
+  // Series of the comparison charts (MEJ-10), in fixed order: the initial assessment, then each reassessment.
+  // Validated for color vision deficiency (dataviz skill); below 3:1 on white, so the charts come with a table
+  'series-1': #257de0,
+  'series-2': #f47230,
+  'series-3': #00b894,
+  'series-4': #f2a600,
+  // Body chart of pain (MEJ-09): EVA 0 to 10, from green to red. Navy text reads on 0 to 9, white on 10
+  'pain-0': #dcfce7,
+  'pain-1': #bbf7d0,
+  'pain-2': #86efac,
+  'pain-3': #bef264,
+  'pain-4': #fde047,
+  'pain-5': #facc15,
+  'pain-6': #fdba74,
+  'pain-7': #fb923c,
+  'pain-8': #f87171,
+  'pain-9': #ef4444,
+  'pain-10': #b91c1c
 );
 
 $radii: (
@@ -91,8 +109,20 @@ $spacing: (
   --re-font-sans: 'Plus Jakarta Sans', Roboto, 'Segoe UI', sans-serif;
   --re-font-mono: ui-monospace, 'Cascadia Mono', Consolas, 'Liberation Mono', monospace;
   --re-sidebar-width: 248px;
-  // Content column of the prototype (~840px) plus horizontal padding
-  --re-content-max-width: 900px;
+  // TEC-18: maximum width of the content column by page layout (data: { layout } of the route,
+  // docs/frontend/estandar-de-diseno.md). Centered: on a wide screen the rest stays as margin
+  --re-layout-form: 960px;
+  --re-layout-data: 1280px;
+  --re-layout-board: 1440px;
+  // Readable widths of a field: free text (about 70 characters per line), medium (names, emails, selects
+  // with long options) and short (national ID, dates, times, phone, short selects)
+  --re-field-max-width: 680px;
+  --re-field-medium: 360px;
+  --re-field-short: 200px;
+  // Horizontal padding of the content area
+  --re-page-gutter: 24px;
+  // Height of the sticky header of AppShell: sticky table headers stop below it
+  --re-header-height: 72px;
 
   // Backwards-compatible aliases used since TEC-01
   --re-radius: var(--re-radius-lg);

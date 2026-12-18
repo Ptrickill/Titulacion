@@ -4,9 +4,17 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatSelectHarness } from '@angular/material/select/testing';
+import { provideRouter } from '@angular/router';
 import { logInForTest } from '../../core/auth/auth-testing';
+import { fakeConsents, flushConsentTexts } from '../../shared/legal/legal-testing';
 import { PatientDashboard } from './patient-dashboard';
-import { PortalInstruction, PortalSession, PortalTreatment, TreatmentProgress } from './portal-api';
+import {
+  PortalInstruction,
+  PortalPainMap,
+  PortalSession,
+  PortalTreatment,
+  TreatmentProgress,
+} from './portal-api';
 import {
   fakeCurve,
   fakeInstruction,
@@ -52,8 +60,19 @@ describe('PatientDashboard', () => {
 
   async function settle(): Promise<void> {
     fixture.detectChanges();
+    // MEJ-06: "Mis consentimientos" asks for the consents and their texts once the portal loaded; a pending resource
+    // would keep the fixture from being stable
+    TestBed.tick();
+    answerConsents();
     await fixture.whenStable();
     fixture.detectChanges();
+  }
+
+  function answerConsents(): void {
+    backend.match('/api/portal/consents').forEach((request) => request.flush(fakeConsents()));
+    // MEJ-07: "Mis próximas citas" loads on its own, next to the consents
+    backend.match('/api/portal/appointments').forEach((request) => request.flush([]));
+    flushConsentTexts(backend);
   }
 
   /** Opens the portal; the list of treatments stays pending. */
@@ -70,28 +89,36 @@ describe('PatientDashboard', () => {
     await settle();
   }
 
-  /** Answers the three requests of a treatment: its progress, its sessions and its last instructions. */
+  /**
+   * Answers the four requests of a treatment: its progress, its sessions, its last instructions and the evolution of
+   * its body chart (MEJ-09).
+   */
   async function answerProgress(
     treatmentId: number,
     progress: TreatmentProgress,
     sessions: PortalSession[] = [],
     instruction: PortalInstruction | null = null,
+    painMaps: PortalPainMap[] = [],
   ): Promise<void> {
     const base = `/api/portal/treatments/${treatmentId}`;
     backend.expectOne(`${base}/sessions`).flush(sessions);
     backend.expectOne(`${base}/instructions`).flush(instruction);
+    backend.expectOne(`${base}/body-chart`).flush(painMaps);
     backend.expectOne(`${base}/progress`).flush(progress);
     await settle();
   }
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
     backend = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => backend.verify());
+  afterEach(() => {
+    answerConsents();
+    backend.verify();
+  });
 
   it('greets the patient and shows the diagnosis and who is in charge of the treatment', async () => {
     await open();
@@ -254,11 +281,12 @@ describe('PatientDashboard', () => {
     expect(progressCard()).not.toBeNull();
   });
 
-  it('shows an error if one of the three requests fails and asks for all again with "Reintentar"', async () => {
+  it('shows an error if one of the four requests fails and asks for all again with "Reintentar"', async () => {
     await open();
     await answerTreatments([ACTIVE]);
     backend.expectOne('/api/portal/treatments/30/sessions').flush([fakeSession()]);
     backend.expectOne('/api/portal/treatments/30/instructions').flush(fakeInstruction());
+    backend.expectOne('/api/portal/treatments/30/body-chart').flush([]);
     backend
       .expectOne('/api/portal/treatments/30/progress')
       .flush(null, { status: 500, statusText: 'Server Error' });
@@ -280,28 +308,36 @@ describe('PatientDashboard', () => {
     expect(progressCard()).not.toBeNull();
   });
 
-  it('offers no way to edit: no links nor form fields, and no buttons besides the pager', async () => {
+  it('offers no way to edit the treatment: no links nor form fields, and no buttons besides the pager', async () => {
     await open();
     await answerTreatments([ACTIVE, FINISHED]);
     await answerProgress(30, fakeProgress(), [fakeSession()], fakeInstruction());
 
-    expect(element.querySelectorAll('a, input, textarea')).toHaveLength(0);
-    const buttons = Array.from(element.querySelectorAll('button'));
-    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
+    // MEJ-06: the only changes the portal allows are the patient's own consents, in their card
+    const outsideConsents = (selector: string) =>
+      Array.from(element.querySelectorAll(selector)).filter(
+        (node) => !node.closest('app-portal-consents-card'),
+      );
+    expect(outsideConsents('a, input, textarea')).toHaveLength(0);
+    expect(outsideConsents('button').map((button) => button.getAttribute('aria-label'))).toEqual([
       'Página anterior',
       'Página siguiente',
     ]);
     expect(element.textContent).not.toMatch(/Editar|Corregir|Registrar|Eliminar|Guardar/);
+    expect(element.querySelector('app-portal-consents-card a')?.getAttribute('href')).toBe(
+      '/privacy-notice',
+    );
   });
 
   // ----- HU-13: instructions and sessions -----
 
-  it('asks for the progress, the sessions and the instructions of the treatment, without a patient id', async () => {
+  it('asks for the progress, the sessions, the instructions and the body chart of the treatment, without a patient id', async () => {
     await open();
     await answerTreatments([ACTIVE]);
 
     const calls = backend.match((request) => request.url.startsWith('/api/portal/treatments/30/'));
     expect(calls.map((call) => call.request.url).sort()).toEqual([
+      '/api/portal/treatments/30/body-chart',
       '/api/portal/treatments/30/instructions',
       '/api/portal/treatments/30/progress',
       '/api/portal/treatments/30/sessions',
@@ -312,7 +348,13 @@ describe('PatientDashboard', () => {
     }
     for (const call of calls) {
       const resource = call.request.url.split('/').pop();
-      call.flush(resource === 'progress' ? fakeProgress() : resource === 'sessions' ? [] : null);
+      call.flush(
+        resource === 'progress'
+          ? fakeProgress()
+          : resource === 'sessions' || resource === 'body-chart'
+            ? []
+            : null,
+      );
     }
     await settle();
 

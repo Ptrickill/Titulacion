@@ -16,6 +16,8 @@ import { ClinicalRecordApi, PhysioPatient } from '../clinical-records/clinical-r
 export interface PatientSearchState {
   query: string;
   page: number;
+  /** MEJ-13: only the patients of the authenticated physiotherapist ("Asignados a mí"). */
+  assignedToMe: boolean;
 }
 
 /**
@@ -28,7 +30,11 @@ export interface PatientSearchState {
 export class PhysioPatientSearch {
   private readonly api = inject(ClinicalRecordApi);
 
-  private readonly current = signal<PatientSearchState>({ query: '', page: 0 });
+  private readonly current = signal<PatientSearchState>({
+    query: '',
+    page: 0,
+    assignedToMe: false,
+  });
   private readonly page = signal<Page<PhysioPatient> | null>(null);
   private readonly pending = signal(true);
   private readonly failed = signal(false);
@@ -40,7 +46,12 @@ export class PhysioPatientSearch {
   readonly loading = this.pending.asReadonly();
   readonly loadError = this.failed.asReadonly();
 
-  constructor(readonly pageSize: number) {
+  /** @param assignedToMe MEJ-13: start with "Asignados a mí" (the default of "Mis Pacientes"). */
+  constructor(
+    readonly pageSize: number,
+    assignedToMe = false,
+  ) {
+    this.current.set({ query: '', page: 0, assignedToMe });
     const destroyRef = inject(DestroyRef);
     // A new query starts again from the first page
     this.typed
@@ -50,7 +61,7 @@ export class PhysioPatientSearch {
         distinctUntilChanged(),
         takeUntilDestroyed(destroyRef),
       )
-      .subscribe((query) => this.current.set({ query, page: 0 }));
+      .subscribe((query) => this.current.update((state) => ({ ...state, query, page: 0 })));
 
     toObservable(this.current)
       .pipe(
@@ -71,6 +82,11 @@ export class PhysioPatientSearch {
     this.typed.next((event.target as HTMLInputElement).value);
   }
 
+  /** MEJ-13: "Asignados a mí" or "Todos", from the first page. */
+  setAssignedToMe(assignedToMe: boolean): void {
+    this.current.update((state) => ({ ...state, assignedToMe, page: 0 }));
+  }
+
   goToPage(page: number): void {
     this.current.update((state) => ({ ...state, page }));
   }
@@ -82,7 +98,7 @@ export class PhysioPatientSearch {
   private load(state: PatientSearchState): Observable<Page<PhysioPatient> | null> {
     this.pending.set(true);
     return this.api
-      .listPatients(state.query, state.page, this.pageSize)
+      .listPatients(state.query, state.page, this.pageSize, state.assignedToMe)
       .pipe(catchError(() => of(null)));
   }
 }

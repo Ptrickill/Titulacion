@@ -1,8 +1,10 @@
 package ec.rehabelite.clinicalrecords.domain;
 
+import ec.rehabelite.shared.crypto.EncryptedText;
 import ec.rehabelite.shared.domain.BusinessRuleException;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -20,7 +22,8 @@ import lombok.NoArgsConstructor;
 
 /**
  * The clinical record of a patient (one per patient): habits and medical history, plus its treatments. The
- * patient is referenced by id only; the patients module owns the personal data.
+ * patient is referenced by id only; the patients module owns the personal data. Since MEJ-08 the structured history
+ * lives in clinical_backgrounds; the free text here is kept, optional, as "Notas del registro anterior".
  */
 @Entity
 @Table(name = "clinical_records")
@@ -28,7 +31,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ClinicalRecord {
 
-    public static final String ACTIVE_TREATMENT_EXISTS = "El paciente ya tiene un tratamiento activo.";
+    public static final String ACTIVE_TREATMENT_EXISTS = "El paciente ya tiene un tratamiento activo o en valoración.";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -37,25 +40,30 @@ public class ClinicalRecord {
     @Column(name = "patient_id", nullable = false)
     private Long patientId;
 
-    @Column(nullable = false)
+    @Convert(converter = EncryptedText.class)
     private String habits;
 
-    @Column(name = "physical_activity", nullable = false)
+    @Convert(converter = EncryptedText.class)
+    @Column(name = "physical_activity")
     private String physicalActivity;
 
-    @Column(nullable = false)
+    @Convert(converter = EncryptedText.class)
     private String allergies;
 
-    @Column(name = "current_medication", nullable = false)
+    @Convert(converter = EncryptedText.class)
+    @Column(name = "current_medication")
     private String currentMedication;
 
-    @Column(name = "personal_history", nullable = false)
+    @Convert(converter = EncryptedText.class)
+    @Column(name = "personal_history")
     private String personalHistory;
 
-    @Column(name = "surgical_history", nullable = false)
+    @Convert(converter = EncryptedText.class)
+    @Column(name = "surgical_history")
     private String surgicalHistory;
 
-    @Column(name = "family_history", nullable = false)
+    @Convert(converter = EncryptedText.class)
+    @Column(name = "family_history")
     private String familyHistory;
 
     @Column(name = "created_by")
@@ -115,23 +123,23 @@ public class ClinicalRecord {
     }
 
     /**
-     * Opens a new ACTIVE treatment with the given physiotherapist as current responsible. A record has at most one
-     * active treatment; HU-08 closes them (completed or abandoned).
+     * Opens a new treatment IN_ASSESSMENT (MEJ-13) with the given physiotherapist as current responsible. A record has
+     * at most one open treatment (active or in assessment); HU-08 closes them (completed or abandoned).
      *
-     * @throws BusinessRuleException if a treatment is still active, or the assessment values are out of range
+     * @throws BusinessRuleException if a treatment is still open, or the chief complaint is blank
      */
-    public Treatment openTreatment(Icd10Diagnosis diagnosis, TreatmentData data, Long physiotherapistId,
-            LocalDate startDate, Instant now) {
-        if (hasActiveTreatment()) {
+    public Treatment openTreatment(TreatmentData data, Long physiotherapistId, LocalDate startDate, Instant now) {
+        if (hasOpenTreatment()) {
             throw new BusinessRuleException(ACTIVE_TREATMENT_EXISTS);
         }
-        Treatment treatment = Treatment.open(this, diagnosis, data, physiotherapistId, startDate, now);
+        Treatment treatment = Treatment.open(this, data, physiotherapistId, startDate, now);
         treatments.add(treatment);
         return treatment;
     }
 
-    public boolean hasActiveTreatment() {
-        return treatments.stream().anyMatch(Treatment::isActive);
+    /** MEJ-13: a treatment of the record is active or in assessment. */
+    public boolean hasOpenTreatment() {
+        return treatments.stream().anyMatch(Treatment::isOpen);
     }
 
 }

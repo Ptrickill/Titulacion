@@ -61,7 +61,7 @@ class PatientRegistrationIntegrationTests extends AbstractIntegrationTest {
     void setUp() {
         admin = createUser(Role.ADMINISTRATOR);
         adminToken = tokenOf(admin);
-        nationalId = TestPatients.randomNationalId();
+        nationalId = TestPatients.uniqueNationalId();
     }
 
     @Test
@@ -109,10 +109,11 @@ class PatientRegistrationIntegrationTests extends AbstractIntegrationTest {
 
     @Test
     void theClientCannotChooseTheMedicalRecordNumber() throws Exception {
-        register(adminToken, body(nationalId, Map.of("medicalRecordNumber", "HC-999", "admissionDate", "2026-01-05")))
+        String admission = TestPatients.today().minusDays(5).toString();
+        register(adminToken, body(nationalId, Map.of("medicalRecordNumber", "HC-999", "admissionDate", admission)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.medicalRecordNumber").value(nationalId))
-                .andExpect(jsonPath("$.admissionDate").value("2026-01-05"));
+                .andExpect(jsonPath("$.admissionDate").value(admission));
     }
 
     @Test
@@ -152,8 +153,14 @@ class PatientRegistrationIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.errors[0].field").value("birthDate"));
         register(adminToken, body(nationalId, Map.of("admissionDate", today.plusDays(1).toString())))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("admissionDate"));
-        register(adminToken, body(nationalId, Map.of("admissionDate", "1990-01-01")))
+                .andExpect(jsonPath("$.errors[0].field").value("admissionDate"))
+                .andExpect(jsonPath("$.errors[0].message").value("La fecha de ingreso no puede ser futura."));
+        register(adminToken, body(nationalId, Map.of("admissionDate", today.minusDays(6).toString())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("admissionDate"))
+                .andExpect(jsonPath("$.errors[0].message").value("La fecha de ingreso puede ser de hasta 5 días atrás."));
+        register(adminToken, body(nationalId, Map.of("birthDate", today.minusDays(1).toString(),
+                        "admissionDate", today.minusDays(3).toString())))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value(
                         "La fecha de nacimiento no puede ser posterior a la fecha de ingreso."));
@@ -168,7 +175,8 @@ class PatientRegistrationIntegrationTests extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nationalId\":\"%s\"}".formatted(nationalId)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.length()").value(10));
+                // MEJ-16: neither the email nor a consent is required any more
+                .andExpect(jsonPath("$.errors.length()").value(9));
     }
 
     @Test
@@ -216,7 +224,12 @@ class PatientRegistrationIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/patients/{id}'].get.responses['404']").exists());
     }
 
-    /** A valid registration; {@code overrides} replace or add fields (strings only). */
+    /** Structured address (MEJ-03): Conocoto, Distrito Metropolitano de Quito, Pichincha. */
+    static final String ADDRESS = """
+            {"provinceCode":"17","cantonCode":"1701","parishCode":"170156","mainStreet":"Av. Ilaló",\
+            "streetNumber":"N12-34","crossStreet":"Río Pita","reference":"Frente al parque central"}""";
+
+    /** A valid registration; {@code overrides} replace or add fields (JSON objects and booleans as they are). */
     private static String body(String nationalId, Map<String, String> overrides) {
         Map<String, String> fields = new LinkedHashMap<>(Map.ofEntries(
                 Map.entry("nationalId", nationalId),
@@ -224,15 +237,19 @@ class PatientRegistrationIntegrationTests extends AbstractIntegrationTest {
                 Map.entry("lastName", "Pérez Gómez"),
                 Map.entry("birthDate", BIRTH_DATE.toString()),
                 Map.entry("sex", "MALE"),
-                Map.entry("phone", "+593 98 765 4321"),
+                Map.entry("phone", "0987654321"),
                 Map.entry("email", "Juan.Perez@correo.ec"),
-                Map.entry("address", "Av. Ilaló y Río Pita, Valle de los Chillos"),
-                Map.entry("occupation", "Ingeniero civil"),
+                Map.entry("address", ADDRESS),
+                Map.entry("occupation", "ENGINEER_OR_ARCHITECT"),
                 Map.entry("educationLevel", "Superior"),
-                Map.entry("healthInsurance", "IESS")));
+                Map.entry("hasHealthInsurance", "true"),
+                Map.entry("healthInsurer", "SALUDSA")));
         fields.putAll(overrides);
+        // Objects and booleans go as they are; everything else as a JSON string
         return fields.entrySet().stream()
-                .map(e -> "\"%s\":\"%s\"".formatted(e.getKey(), e.getValue()))
+                .map(e -> e.getValue().startsWith("{") || e.getValue().equals("true") || e.getValue().equals("false")
+                        ? "\"%s\":%s".formatted(e.getKey(), e.getValue())
+                        : "\"%s\":\"%s\"".formatted(e.getKey(), e.getValue()))
                 .collect(Collectors.joining(",", "{", "}"));
     }
 

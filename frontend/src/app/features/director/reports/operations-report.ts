@@ -30,6 +30,7 @@ import {
   ReportSummary,
   ReportTreatment,
 } from './report-api';
+import { ExamStorageCard } from './exam-storage-card';
 import { ReportTreatmentList } from './report-treatment-list';
 import { SessionsByPhysiotherapistCard } from './sessions-by-physiotherapist-card';
 
@@ -79,6 +80,7 @@ interface TreatmentsQuery extends SummaryQuery {
     StatCard,
     SessionsByPhysiotherapistCard,
     ReportTreatmentList,
+    ExamStorageCard,
   ],
   templateUrl: './operations-report.html',
   styleUrl: './operations-report.scss',

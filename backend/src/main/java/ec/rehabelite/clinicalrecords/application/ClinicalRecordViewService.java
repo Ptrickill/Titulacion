@@ -49,7 +49,7 @@ public class ClinicalRecordViewService {
     /**
      * The record as the physiotherapist reads it.
      *
-     * @param activeTreatment     the ACTIVE treatment, or null when there is none
+     * @param activeTreatment     the open treatment (ACTIVE or, since MEJ-13, IN_ASSESSMENT), or null when there is none
      * @param previousTreatments  the other treatments, the most recent first
      * @param currentResponsibles current assignment by treatment id
      * @param userNames           full names of the responsible physiotherapists by user id
@@ -89,9 +89,9 @@ public class ClinicalRecordViewService {
                 .distinct()
                 .toList());
 
-        Treatment active = treatments.stream().filter(Treatment::isActive).findFirst().orElse(null);
+        Treatment active = treatments.stream().filter(Treatment::isOpen).findFirst().orElse(null);
         List<Treatment> previous = treatments.stream()
-                .filter(treatment -> !treatment.isActive())
+                .filter(treatment -> !treatment.isOpen())
                 .sorted(MOST_RECENT_FIRST)
                 .toList();
 

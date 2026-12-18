@@ -64,7 +64,7 @@ describe('ClinicalRecordApi', () => {
   });
 
   it('opens a treatment on an existing record', () => {
-    const body = { diagnosisCode: 'M54.5' } as TreatmentRequest;
+    const body: TreatmentRequest = { chiefComplaint: 'Dolor de hombro', referringPhysician: null };
     api.openTreatment(40, body).subscribe();
 
     const request = backend.expectOne('/api/clinical-records/40/treatments');

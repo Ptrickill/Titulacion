@@ -1,0 +1,104 @@
+// MEJ-10: the editable lists of a SOAP session (measurements, interventions and home exercises)
+:host {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+// TEC-18: each column at least as wide as its label ("Fuerza (Daniels)", "Sin lado", "Repeticiones"); the code
+// takes the rest and its value wraps (re-wrap-select) instead of being cut
+.row {
+  display: grid;
+  grid-template-columns:
+    minmax(168px, 0.9fr) minmax(0, 2fr) minmax(112px, 0.8fr) minmax(88px, 0.6fr)
+    auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+}
+
+:host(app-session-exercises) .row {
+  grid-template-columns: minmax(0, 2.4fr) repeat(3, minmax(128px, 0.8fr)) auto;
+}
+
+.problem,
+.hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+}
+
+.problem {
+  color: var(--re-danger);
+}
+
+.hint {
+  color: var(--re-text-muted);
+}
+
+mat-chip-listbox {
+  max-width: 100%;
+}
+
+// MEJ-18: the interventions by group, each on its own line with its label
+.chip-group {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.chip-group-label {
+  flex: 1 1 100%;
+  color: var(--re-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.durations {
+  display: grid;
+  // 260 px fits "Equipo usado (opcional)" and a unit's name and code (MEJ-12)
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+// MEJ-12: the duration and, for an intervention with equipment, the unit used below it
+.intervention {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+// In a narrow SOAP block (the main column of "Registrar sesión" beside its side panel) the exercise takes its own
+// line and the dose goes below it, so a long name ("Flexión y extensión de espalda en cuatro apoyos") is read whole
+@container (max-width: 819.98px) {
+  :host(app-session-exercises) .row {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  }
+
+  :host(app-session-exercises) .code {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+}
+
+// On a phone each row stacks: the code on its own line, then two fields per line and the delete button last
+@media (max-width: 719.98px) {
+  .row,
+  :host(app-session-exercises) .row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .code {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .row > button {
+    justify-self: start;
+  }
+}

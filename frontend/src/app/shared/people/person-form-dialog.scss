@@ -1,0 +1,314 @@
+.header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 16px 16px 24px;
+  background: var(--re-navy);
+}
+
+.icon-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--re-navy);
+  background: var(--re-teal);
+  border-radius: var(--re-radius-sm);
+}
+
+.heading {
+  flex: 1;
+}
+
+.title {
+  margin: 0;
+  padding: 0;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 700;
+
+  &::before {
+    display: none;
+  }
+}
+
+.subtitle {
+  margin: 2px 0 0;
+  color: var(--re-teal);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.close {
+  color: var(--re-gray-300);
+}
+
+mat-dialog-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  // The content scrolls; the actions stay fixed at the bottom of the dialog
+  max-height: min(68vh, 640px);
+  padding-top: 8px !important;
+}
+
+// TEC-18: a 12-column grid. Names, email and the optional data take half the row; the short fields (national
+// ID, record number, admission date and education level) a third, the occupation (MEJ-14: its long labels and
+// "¿Cuál?") two thirds, and the sex and the phone a quarter (next to the birth date and the age); one column
+// on narrow screens
+.step-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 4px 16px;
+  padding-top: 8px;
+
+  > * {
+    grid-column: span 6;
+  }
+
+  > .short {
+    grid-column: span 4;
+  }
+
+  > .birth-age {
+    grid-column: span 6;
+  }
+
+  > .sex {
+    grid-column: span 3;
+  }
+
+  // The phone starts the next row, next to the email (its value and its icon need four columns)
+  > .phone {
+    grid-column: 1 / span 4;
+  }
+
+  > .email {
+    grid-column: span 8;
+  }
+
+  > .occupation {
+    grid-column: span 8;
+  }
+
+  > .full {
+    grid-column: 1 / -1;
+  }
+
+  // MEJ-15: the country of the passport is a selector of the medium width (TEC-18), next to the number
+  > .country {
+    grid-column: 1 / span 6;
+  }
+}
+
+// MEJ-15: "Cédula / Pasaporte", above the fields of the chosen identification
+.identification-type {
+  margin-bottom: 8px;
+
+  .question {
+    margin: 0 0 6px;
+    color: var(--re-gray-700);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .type-note {
+    margin: 4px 0 0;
+    color: var(--re-gray-600);
+    font-size: 12px;
+  }
+}
+
+.passport-number {
+  text-transform: uppercase;
+}
+
+mat-form-field {
+  align-self: start;
+  width: 100%;
+}
+
+.block-title,
+.summary h3 {
+  color: var(--re-text-teal);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.block-title {
+  margin: 16px 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--re-teal-100);
+}
+
+.record-number {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+// Birth date and calculated age side by side, as in the prototype
+.birth-age {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px;
+  gap: 8px;
+  align-self: start;
+}
+
+.age {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 56px;
+  padding: 0 12px;
+  background: var(--re-teal-50);
+  border-radius: var(--re-radius-sm);
+}
+
+.age-label {
+  color: var(--re-text-teal);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.age-value {
+  color: var(--re-navy);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.optional {
+  margin-top: 8px;
+  box-shadow: none !important;
+  border: 1px solid var(--re-gray-200);
+}
+
+.optional-note {
+  margin: 0 0 4px;
+  color: var(--re-text-muted);
+  font-size: 13px;
+}
+
+.duplicate,
+.error,
+.completion,
+.shared-email,
+.email-change,
+.account-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--re-radius-sm);
+  font-size: 13px;
+
+  mat-icon {
+    flex-shrink: 0;
+  }
+}
+
+.duplicate {
+  margin-top: 8px;
+  color: var(--re-warning);
+  background: var(--re-warning-bg);
+  border: 1px solid var(--re-warning-border);
+
+  span {
+    flex: 1 1 200px;
+    font-weight: 600;
+  }
+}
+
+.completion,
+.shared-email,
+.email-change,
+.account-note {
+  color: var(--re-info);
+  background: var(--re-info-bg);
+  border: 1px solid var(--re-info-border);
+
+  span {
+    flex: 1 1 240px;
+  }
+}
+
+.shared-email,
+.email-change {
+  margin-top: 8px;
+}
+
+.account-note {
+  margin-top: 12px;
+}
+
+.existing-link {
+  color: var(--re-text);
+  background: var(--re-card);
+}
+
+.error {
+  color: var(--re-danger);
+  background: var(--re-danger-bg);
+  border: 1px solid var(--re-danger-border);
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  padding: 12px 24px !important;
+  border-top: 1px solid var(--re-gray-200);
+}
+
+.spacer {
+  flex: 1;
+}
+
+@media (max-width: 719.98px) {
+  .step-grid {
+    grid-template-columns: minmax(0, 1fr);
+
+    > *,
+    > .short,
+    > .birth-age,
+    > .sex,
+    > .phone,
+    > .email,
+    > .occupation,
+    > .country {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .birth-age {
+    grid-template-columns: minmax(0, 1fr) 80px;
+  }
+
+  // Compact class: the age goes under the field, so the label "Fecha de nacimiento" never gets cut
+  @media (max-width: 599.98px) {
+    .birth-age {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+
+    .age {
+      flex-direction: row;
+      align-items: baseline;
+      justify-content: flex-start;
+      gap: 8px;
+      height: auto;
+      margin-top: 4px;
+      padding: 6px 12px;
+    }
+  }
+
+  .actions {
+    padding: 12px 16px !important;
+  }
+}

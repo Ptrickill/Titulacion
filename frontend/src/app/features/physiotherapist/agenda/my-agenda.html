@@ -1,0 +1,256 @@
+<app-page-header
+  title="Mi Agenda"
+  subtitle="Sus citas de hoy y de la semana, de lunes a sábado, y su horario"
+/>
+
+<mat-tab-group
+  mat-stretch-tabs="false"
+  animationDuration="0ms"
+  [selectedIndex]="selectedTab()"
+  (selectedIndexChange)="selectedTab.set($event)"
+>
+  <mat-tab label="Agenda">
+    <div class="tab">
+      @if (agenda.hasValue()) {
+        <div class="toolbar">
+          <app-week-navigator
+            [weekStart]="agenda.value().weekStart"
+            [weekEnd]="agenda.value().weekEnd"
+            [today]="agenda.value().today"
+            [disabled]="agenda.isLoading()"
+            (previous)="previousWeek()"
+            (next)="nextWeek()"
+            (current)="currentWeek()"
+          />
+        </div>
+      }
+
+      @if (message(); as text) {
+        <p class="message" role="status">
+          <mat-icon aria-hidden="true">check_circle</mat-icon>
+          <span>{{ text }}</span>
+        </p>
+      }
+      @if (errorMessage(); as text) {
+        <p class="message error" role="alert">
+          <mat-icon aria-hidden="true">error</mat-icon>
+          <span>{{ text }}</span>
+        </p>
+      }
+
+      @if (agenda.isLoading()) {
+        <mat-progress-bar mode="indeterminate" aria-label="Cargando su agenda" />
+      }
+
+      @if (agenda.error() && !agenda.isLoading()) {
+        @if (notFound()) {
+          <app-empty-state
+            icon="event_busy"
+            title="Su cuenta no tiene un registro del personal"
+            message="Pida a la dirección operativa que revise su registro en la Gestión de Personal."
+          />
+        } @else {
+          <app-empty-state
+            icon="cloud_off"
+            title="No se pudo cargar su agenda"
+            message="Revise su conexión e intente nuevamente."
+          >
+            <button mat-stroked-button type="button" (click)="agenda.reload()">Reintentar</button>
+          </app-empty-state>
+        }
+      } @else if (agenda.hasValue()) {
+        @if (todayAppointments(); as today) {
+          <section class="card today" aria-labelledby="today-title">
+            <h2 id="today-title" class="card-title">Hoy · {{ todayHeading() }}</h2>
+            @if (today.length === 0) {
+              <p class="nothing">No tiene citas hoy.</p>
+            } @else {
+              <ul class="appointments">
+                @for (appointment of today; track appointment.id) {
+                  <li>
+                    <ng-container
+                      [ngTemplateOutlet]="row"
+                      [ngTemplateOutletContext]="{ $implicit: appointment }"
+                    />
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+        }
+
+        <section class="card" aria-labelledby="week-title">
+          <h2 id="week-title" class="card-title">Semana</h2>
+          @if (agenda.value().appointments.length === 0) {
+            <p class="nothing">No tiene citas esta semana.</p>
+          } @else {
+            <div class="week">
+              @for (day of days(); track day.date) {
+                @if (day.appointments.length > 0) {
+                  <div class="day">
+                    <h3 class="day-heading">{{ day.heading }}</h3>
+                    <ul class="appointments">
+                      @for (appointment of day.appointments; track appointment.id) {
+                        <li>
+                          <ng-container
+                            [ngTemplateOutlet]="row"
+                            [ngTemplateOutletContext]="{ $implicit: appointment }"
+                          />
+                        </li>
+                      }
+                    </ul>
+                  </div>
+                }
+              }
+            </div>
+          }
+        </section>
+      }
+    </div>
+  </mat-tab>
+  <mat-tab label="Mi horario">
+    <ng-template matTabContent>
+      <div class="tab">
+        <app-my-schedule [embedded]="true" />
+      </div>
+    </ng-template>
+  </mat-tab>
+</mat-tab-group>
+
+<ng-template #row let-appointment>
+  <article
+    class="appointment"
+    [attr.aria-label]="appointment.start + ' ' + appointment.patientName"
+  >
+    <span class="time">{{ appointment.start }} – {{ appointment.end }}</span>
+    <div class="who">
+      <span class="patient">{{ appointment.patientName }}</span>
+      <span class="meta">
+        <span class="type">{{ typeLabel(appointment) }}</span>
+        <app-status-badge [label]="statusLabel(appointment)" [tone]="statusTone(appointment)" />
+        @if (appointment.consentPending) {
+          <app-status-badge label="Consentimiento pendiente" tone="warning" />
+        }
+      </span>
+    </div>
+    <div class="actions">
+      @if (appointment.canRecordAttendance) {
+        <button
+          mat-flat-button
+          type="button"
+          [disabled]="saving() !== null"
+          (click)="record(appointment, 'ATTENDED')"
+        >
+          Atendida
+        </button>
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="saving() !== null"
+          (click)="record(appointment, 'NO_SHOW')"
+        >
+          No asistió
+        </button>
+      }
+      @if (offersNewRecord(appointment)) {
+        <a
+          mat-stroked-button
+          [routerLink]="['/physio/patients', appointment.patientId, 'clinical-record', 'new']"
+        >
+          <mat-icon aria-hidden="true">note_add</mat-icon>
+          Crear historial
+        </a>
+      } @else if (appointment.hasClinicalRecord) {
+        @if (offersNewTreatment(appointment)) {
+          <!-- MEJ-13: a returning patient without an open treatment -->
+          <a
+            mat-stroked-button
+            [routerLink]="['/physio/patients', appointment.patientId, 'clinical-record']"
+          >
+            <mat-icon aria-hidden="true">note_add</mat-icon>
+            Nuevo tratamiento
+          </a>
+        }
+        @if (sessionLink(appointment); as session) {
+          <a mat-flat-button [routerLink]="session.link" [queryParams]="session.queryParams">
+            <mat-icon aria-hidden="true">edit_note</mat-icon>
+            Registrar sesión
+          </a>
+        } @else if (appointment.sessionId && appointment.activeTreatmentId) {
+          <a
+            mat-stroked-button
+            [routerLink]="[
+              '/physio/patients',
+              appointment.patientId,
+              'treatments',
+              appointment.activeTreatmentId,
+              'timeline',
+            ]"
+          >
+            <mat-icon aria-hidden="true">task_alt</mat-icon>
+            Ver sesión
+          </a>
+        }
+        @if (appointment.activeTreatmentId) {
+          <a
+            mat-stroked-button
+            [routerLink]="[
+              '/physio/patients',
+              appointment.patientId,
+              'treatments',
+              appointment.activeTreatmentId,
+              'assessment',
+            ]"
+          >
+            <mat-icon aria-hidden="true">assignment</mat-icon>
+            {{ appointment.treatmentInAssessment ? 'Completar valoración' : 'Valoración' }}
+          </a>
+        }
+        <a mat-button [routerLink]="recordOf(appointment)">Expediente</a>
+      }
+      @if (offersReservation(appointment)) {
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="saving() !== null"
+          (click)="reserveEquipment(appointment)"
+        >
+          <mat-icon aria-hidden="true">precision_manufacturing</mat-icon>
+          Reservar equipo
+        </button>
+      }
+    </div>
+    @if (reservationsOf(appointment); as reservations) {
+      @if (reservations.length > 0) {
+        <ul
+          class="reservations"
+          [attr.aria-label]="'Equipos de la cita de ' + appointment.patientName"
+        >
+          @for (reservation of reservations; track reservation.id) {
+            <li class="reservation" [class.released]="reservation.status === 'RELEASED'">
+              <mat-icon aria-hidden="true">precision_manufacturing</mat-icon>
+              <span class="reservation-text">
+                <span class="unit">{{ reservation.unitName }} · {{ reservation.unitCode }}</span>
+                {{ reservation.start }}–{{ reservation.end }}
+                @if (reservation.status === 'RELEASED') {
+                  · Liberada: {{ reservation.releaseReasonLabel }}
+                }
+              </span>
+              @if (reservation.status === 'ACTIVE' && offersReservation(appointment)) {
+                <button
+                  mat-button
+                  type="button"
+                  [disabled]="saving() !== null"
+                  [attr.aria-label]="'Liberar ' + reservation.unitName"
+                  (click)="releaseReservation(appointment, reservation)"
+                >
+                  Liberar
+                </button>
+              }
+            </li>
+          }
+        </ul>
+      }
+    }
+  </article>
+</ng-template>

@@ -9,9 +9,9 @@
     <app-empty-state
       icon="person_off"
       title="El paciente no existe"
-      message="Revise el enlace o vuelva al registro de pacientes."
+      message="Revise el enlace o vuelva al Registro de Pacientes."
     >
-      <a mat-stroked-button routerLink="/admin/patients">Volver a pacientes</a>
+      <a mat-stroked-button routerLink="/admin/patients">Volver al registro</a>
     </app-empty-state>
   }
   @case ('error') {
@@ -29,14 +29,93 @@
       [subtitle]="'Historia clínica N.º ' + patient.medicalRecordNumber"
       backLink="/admin/patients"
     >
-      <button mat-flat-button actions type="button" (click)="edit(patient)">
-        <mat-icon aria-hidden="true">edit</mat-icon>
-        Editar datos
-      </button>
+      <div actions class="header-actions">
+        <button
+          mat-stroked-button
+          type="button"
+          [matMenuTriggerFor]="exportMenu"
+          [disabled]="exporting()"
+          aria-label="Exportar datos del paciente"
+        >
+          <mat-icon aria-hidden="true">download</mat-icon>
+          {{ exporting() ? 'Exportando…' : 'Exportar datos' }}
+        </button>
+        <mat-menu #exportMenu="matMenu">
+          <button mat-menu-item type="button" (click)="exportData(patient, 'pdf')">
+            <mat-icon aria-hidden="true">picture_as_pdf</mat-icon>
+            PDF
+          </button>
+          <button mat-menu-item type="button" (click)="exportData(patient, 'json')">
+            <mat-icon aria-hidden="true">data_object</mat-icon>
+            JSON (portabilidad)
+          </button>
+        </mat-menu>
+        @if (!patient.blocked) {
+          <button mat-flat-button type="button" (click)="edit(patient)">
+            <mat-icon aria-hidden="true">edit</mat-icon>
+            Editar datos
+          </button>
+        }
+      </div>
     </app-page-header>
 
+    @if (patient.blocked) {
+      <div class="banner danger" role="status">
+        <mat-icon aria-hidden="true">lock</mat-icon>
+        <span>
+          Datos bloqueados por una solicitud de eliminación aceptada el
+          {{ patient.blockedAt | date: 'dd/MM/yyyy' }}: nadie los edita y sus datos de contacto se
+          borraron. La historia clínica se conserva.
+        </span>
+      </div>
+    } @else if (patient.consentPending) {
+      <div class="banner warning" role="status">
+        <mat-icon aria-hidden="true">assignment_late</mat-icon>
+        <span>
+          {{ pendingLabel(patient.consentPendingDays) }}:
+          @if (patient.email) {
+            el paciente acepta el consentimiento para el tratamiento de sus datos con el código o el
+            enlace que recibe en su correo.
+          } @else {
+            el paciente no tiene correo; registre la firma física del consentimiento con su motivo.
+          }
+          Puede agendar citas, pero no recibe atenciones nuevas ni acceso al portal hasta aceptarlo.
+        </span>
+      </div>
+    } @else if (patient.consentRevoked) {
+      <div class="banner danger" role="status">
+        <mat-icon aria-hidden="true">block</mat-icon>
+        <span>
+          El paciente revocó el consentimiento para el tratamiento de sus datos: no recibe atenciones
+          ni citas nuevas. Lo ya registrado se conserva.
+        </span>
+      </div>
+    }
+    @if (!patient.blocked && patient.needsRepresentative && !patient.legalRepresentative) {
+      <div class="banner warning" role="status">
+        <mat-icon aria-hidden="true">family_restroom</mat-icon>
+        <span>
+          El paciente tiene menos de 15 años: registre a su representante legal con "Editar datos".
+        </span>
+      </div>
+    }
+
+    <!-- MEJ-06: a blocked patient gets no portal access; its account, if any, was anonymized -->
+    @if (!patient.blocked) {
+      <app-person-account-card
+        type="PATIENT"
+        [account]="patient.portalAccount"
+        [email]="patient.email ?? ''"
+        [busy]="accountBusy()"
+        (create)="createPortalAccount(patient)"
+        [lastLoginAt]="patient.portalAccount?.lastLoginAt ?? null"
+        (resend)="resend(patient)"
+        (toggleStatus)="toggleStatus(patient)"
+      />
+    }
+
     <section class="record" aria-label="Datos del paciente">
-      <app-form-section [step]="1" title="Datos de admisión">
+      <app-form-section [step]="1" title="Datos de admisión" [columns]="4">
         <div class="item">
           <span class="label">N.º de historia clínica</span>
           <span class="value mono">{{ patient.medicalRecordNumber }}</span>
@@ -59,10 +138,10 @@
         </div>
       </app-form-section>
 
-      <app-form-section [step]="2" title="Datos personales">
+      <app-form-section [step]="2" title="Datos personales" [columns]="3">
         <div class="item">
-          <span class="label">Cédula</span>
-          <span class="value mono">{{ patient.nationalId }}</span>
+          <span class="label">Identificación</span>
+          <span class="value mono">{{ patient.identification }}</span>
         </div>
         <div class="item">
           <span class="label">Nombres</span>
@@ -85,28 +164,61 @@
         </div>
         <div class="item">
           <span class="label">Teléfono</span>
-          <span class="value">{{ patient.phone }}</span>
+          @if (patient.phone) {
+            <span class="value">{{ patient.phone }}</span>
+          } @else {
+            <span class="value empty">Sin teléfono</span>
+          }
         </div>
         <div class="item">
           <span class="label">Correo electrónico</span>
-          <span class="value">{{ patient.email }}</span>
+          @if (patient.email) {
+            <span class="value">{{ patient.email }}</span>
+          } @else {
+            <span class="value empty">Sin correo</span>
+          }
         </div>
-        <div class="item">
+        <div class="item wide">
           <span class="label">Dirección</span>
-          <span class="value">{{ patient.address }}</span>
+          <span class="value">{{ patient.address.formatted || 'Sin dirección' }}</span>
+          @if (!patient.address.complete && !patient.blocked) {
+            <span class="incomplete">Dirección incompleta: complétela con "Editar datos".</span>
+          }
         </div>
         <div class="item">
           <span class="label">Ocupación</span>
-          <span class="value">{{ patient.occupation }}</span>
+          @if (patient.occupation) {
+            <span class="value">{{ patient.occupation }}</span>
+          } @else {
+            <span class="value empty">Sin dato</span>
+          }
         </div>
         <div class="item">
           <span class="label">Nivel de instrucción</span>
-          <span class="value">{{ patient.educationLevel }}</span>
+          @if (patient.educationLevel) {
+            <span class="value">{{ patient.educationLevel }}</span>
+          } @else {
+            <span class="value empty">Sin dato</span>
+          }
         </div>
         <div class="item">
           <span class="label">Seguro de salud</span>
-          <span class="value">{{ patient.healthInsurance }}</span>
+          @if (patient.hasHealthInsurance === null) {
+            <span class="value empty">Sin dato</span>
+          } @else {
+            <span class="value">{{ patient.hasHealthInsurance ? 'Sí' : 'No' }}</span>
+          }
         </div>
+        @if (patient.hasHealthInsurance) {
+          <div class="item">
+            <span class="label">Aseguradora</span>
+            @if (patient.healthInsurerName) {
+              <span class="value">{{ patient.healthInsurerName }}</span>
+            } @else {
+              <span class="value empty">Por registrar</span>
+            }
+          </div>
+        }
         <div class="item">
           <span class="label">Autoidentificación étnica</span>
           @if (patient.ethnicSelfIdentification) {
@@ -123,6 +235,47 @@
             <span class="value empty">No especificada</span>
           }
         </div>
+      </app-form-section>
+
+      @if (patient.legalRepresentative; as representative) {
+        <app-form-section [step]="3" title="Representante legal" [columns]="3">
+          <div class="item">
+            <span class="label">Nombres y apellidos</span>
+            <span class="value">{{ representative.firstName }} {{ representative.lastName }}</span>
+          </div>
+          <div class="item">
+            <span class="label">Identificación</span>
+            <span class="value mono">{{ representative.identification }}</span>
+          </div>
+          <div class="item">
+            <span class="label">Parentesco</span>
+            <span class="value">{{ relationshipLabels[representative.relationship] }}</span>
+          </div>
+          @if (patient.needsRepresentative) {
+            <p class="note wide">
+              El paciente tiene menos de 15 años: su representante da y revoca sus consentimientos
+              (LOPDP, art. 21).
+            </p>
+          }
+        </app-form-section>
+      }
+
+      <app-form-section [step]="patient.legalRepresentative ? 4 : 3" title="Consentimientos">
+        <app-patient-consents-panel
+          class="full"
+          [patientId]="patient.id"
+          [patientName]="patient.firstName + ' ' + patient.lastName"
+          [blocked]="patient.blocked"
+          [hasEmail]="!!patient.email"
+          (changed)="refresh(patient)"
+        />
+      </app-form-section>
+
+      <app-form-section
+        [step]="patient.legalRepresentative ? 5 : 4"
+        title="Solicitudes del titular"
+      >
+        <app-data-requests-panel class="full" [patientId]="patient.id" />
       </app-form-section>
     </section>
   }

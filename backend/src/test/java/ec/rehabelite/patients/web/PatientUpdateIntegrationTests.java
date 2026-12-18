@@ -51,6 +51,9 @@ class PatientUpdateIntegrationTests extends AbstractIntegrationTest {
     private Long patientId;
     private String nationalId;
 
+    /** A corrected admission date, two days before the registration day (today): accepted (MEJ-14). */
+    private static final String ADMISSION = TestPatients.today().minusDays(2).toString();
+
     @BeforeEach
     void setUp() {
         admin = createUser(Role.ADMINISTRATOR);
@@ -61,35 +64,41 @@ class PatientUpdateIntegrationTests extends AbstractIntegrationTest {
 
     @Test
     void updatesPersonalDataRecordsWhoAndWhenAndAuditsIt() throws Exception {
-        update(adminToken, patientId, body(Map.of("phone", "+593 99 111 2233", "religion", "Católica")))
+        update(adminToken, patientId, body(Map.of("phone", "0991112233", "religion", "Católica")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(patientId))
                 .andExpect(jsonPath("$.firstName").value("Rosa Elena"))
                 .andExpect(jsonPath("$.lastName").value("Ortiz Vega"))
-                .andExpect(jsonPath("$.phone").value("+593 99 111 2233"))
-                .andExpect(jsonPath("$.address").value("Av. 6 de Diciembre N34-12, Quito"))
+                .andExpect(jsonPath("$.phone").value("0991112233"))
+                .andExpect(jsonPath("$.address.formatted").value("Av. 6 de Diciembre N34-12 y Av. Portugal, Iñaquito, "
+                        + "Distrito Metropolitano de Quito, Pichincha. Referencia: Edificio azul"))
+                .andExpect(jsonPath("$.address.complete").value(true))
+                .andExpect(jsonPath("$.hasHealthInsurance").value(true))
+                .andExpect(jsonPath("$.needsCompletion").value(false))
                 .andExpect(jsonPath("$.religion").value("Católica"))
-                .andExpect(jsonPath("$.admissionDate").value("2026-01-15"))
+                .andExpect(jsonPath("$.admissionDate").value(ADMISSION))
                 .andExpect(jsonPath("$.age").isNumber())
                 .andExpect(jsonPath("$.updatedAt").isNotEmpty())
                 .andExpect(jsonPath("$.nationalId").value(nationalId));
 
         Map<String, Object> row = jdbc.queryForMap("""
-                SELECT phone, address, admission_date, updated_by, updated_at, national_id, medical_record_number
+                SELECT phone, parish_code, address_reference, admission_date, updated_by, updated_at, national_id,
+                       medical_record_number
                 FROM patients WHERE id = ?""", patientId);
-        assertThat(row).containsEntry("phone", "+593 99 111 2233")
-                .containsEntry("address", "Av. 6 de Diciembre N34-12, Quito")
+        assertThat(row).containsEntry("phone", "0991112233")
+                .containsEntry("parish_code", "170112")
+                .containsEntry("address_reference", "Edificio azul")
                 .containsEntry("updated_by", admin.getId())
                 .containsEntry("national_id", nationalId)
                 .containsEntry("medical_record_number", nationalId);
         assertThat(row.get("updated_at")).isNotNull();
-        assertThat(row.get("admission_date").toString()).isEqualTo("2026-01-15");
+        assertThat(row.get("admission_date").toString()).isEqualTo(ADMISSION);
         assertThat(auditAuthors(patientId)).containsExactly(admin.getId());
     }
 
     @Test
     void nationalIdAndMedicalRecordNumberCannotBeChanged() throws Exception {
-        String otherNationalId = TestPatients.randomNationalId();
+        String otherNationalId = TestPatients.uniqueNationalId();
 
         update(adminToken, patientId, body(Map.of("nationalId", otherNationalId, "medicalRecordNumber", "HC-999")))
                 .andExpect(status().isOk())
@@ -120,16 +129,26 @@ class PatientUpdateIntegrationTests extends AbstractIntegrationTest {
 
     @Test
     void invalidDataIsRejectedWithoutChanges() throws Exception {
-        update(adminToken, patientId, body(Map.of("admissionDate", "1980-01-01")))
+        // MEJ-16: a newborn comes with its legal representative, so only the dates are wrong
+        update(adminToken, patientId, body(Map.of("birthDate", TestPatients.today().minusDays(1).toString(),
+                "admissionDate", TestPatients.today().minusDays(3).toString(), "legalRepresentative", """
+                        {"firstName":"Rosa","lastName":"Vega","identificationType":"NATIONAL_ID",\
+                        "nationalId":"%s","relationship":"MOTHER"}""".formatted(TestPatients.uniqueNationalId()))))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value(
                         "La fecha de nacimiento no puede ser posterior a la fecha de ingreso."));
+        // MEJ-14: a corrected admission date stays within 5 days before the registration day
+        update(adminToken, patientId, body(Map.of("admissionDate", "1980-01-01")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(
+                        "La fecha de ingreso puede ser de hasta 5 días antes del registro del paciente."));
         update(adminToken, patientId, body(Map.of("email", "no-es-correo")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("email"));
+        // MEJ-16: the email is optional (D32)
         update(adminToken, patientId, "{}")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.length()").value(11));
+                .andExpect(jsonPath("$.errors.length()").value(10));
         update(adminToken, 999_999_999L, body(Map.of()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("El paciente no existe."));
@@ -161,20 +180,27 @@ class PatientUpdateIntegrationTests extends AbstractIntegrationTest {
     /** Valid update with the patient's names; {@code overrides} replace or add fields (strings only). */
     private static String body(Map<String, String> overrides) {
         Map<String, String> fields = new LinkedHashMap<>(Map.ofEntries(
-                Map.entry("admissionDate", "2026-01-15"),
+                Map.entry("admissionDate", ADMISSION),
                 Map.entry("firstName", "Rosa Elena"),
                 Map.entry("lastName", "Ortiz Vega"),
                 Map.entry("birthDate", "1985-04-12"),
                 Map.entry("sex", "FEMALE"),
                 Map.entry("phone", "0990000000"),
                 Map.entry("email", "rosa.ortiz@correo.ec"),
-                Map.entry("address", "Av. 6 de Diciembre N34-12, Quito"),
-                Map.entry("occupation", "Contadora"),
+                Map.entry("address", """
+                        {"provinceCode":"17","cantonCode":"1701","parishCode":"170112",\
+                        "mainStreet":"Av. 6 de Diciembre","streetNumber":"N34-12","crossStreet":"Av. Portugal",\
+                        "reference":"Edificio azul"}"""),
+                Map.entry("occupation", "ACCOUNTANT_OR_ADMINISTRATOR"),
                 Map.entry("educationLevel", "Superior"),
-                Map.entry("healthInsurance", "IESS")));
+                Map.entry("hasHealthInsurance", "true"),
+                Map.entry("healthInsurer", "SALUDSA")));
         fields.putAll(overrides);
+        // Objects and booleans go as they are; everything else as a JSON string
         return fields.entrySet().stream()
-                .map(e -> "\"%s\":\"%s\"".formatted(e.getKey(), e.getValue()))
+                .map(e -> e.getValue().startsWith("{") || e.getValue().equals("true") || e.getValue().equals("false")
+                        ? "\"%s\":%s".formatted(e.getKey(), e.getValue())
+                        : "\"%s\":\"%s\"".formatted(e.getKey(), e.getValue()))
                 .collect(Collectors.joining(",", "{", "}"));
     }
 

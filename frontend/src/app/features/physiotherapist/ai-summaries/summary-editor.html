@@ -1,0 +1,37 @@
+<form class="editor" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <p class="hint">
+    <mat-icon aria-hidden="true">edit_note</mat-icon>
+    <span>
+      Corrija el texto con su criterio antes de validarlo. Se guarda como texto plano; el texto original
+      del asistente queda en el registro.
+    </span>
+  </p>
+
+  @for (section of sectionList; track section.key) {
+    <mat-form-field appearance="fill" subscriptSizing="dynamic">
+      <mat-label>{{ section.label }}</mat-label>
+      <textarea
+        matInput
+        [formControlName]="section.key"
+        cdkTextareaAutosize
+        cdkAutosizeMinRows="2"
+        cdkAutosizeMaxRows="12"
+        [maxlength]="maxLength"
+      ></textarea>
+      <mat-hint align="end">{{ form.controls[section.key].value.length }}/{{ maxLength }}</mat-hint>
+      @if (form.controls[section.key].hasError('required')) {
+        <mat-error>Escriba el texto de la sección.</mat-error>
+      }
+    </mat-form-field>
+  }
+
+  <div class="actions">
+    <button mat-stroked-button type="button" [disabled]="saving()" (click)="cancelled.emit()">
+      Cancelar
+    </button>
+    <button mat-flat-button type="submit" [disabled]="saving()">
+      <mat-icon aria-hidden="true">task_alt</mat-icon>
+      Validar con estos cambios
+    </button>
+  </div>
+</form>

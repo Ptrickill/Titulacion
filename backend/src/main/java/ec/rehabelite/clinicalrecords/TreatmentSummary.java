@@ -9,11 +9,13 @@ import java.time.LocalDate;
  *
  * @param active               whether the status is ACTIVE (sessions are only registered on active treatments)
  * @param startDate            first day of the treatment (no session can be dated before it)
- * @param initialPainScore     EVA of the initial evaluation, 0 to 10
- * @param plannedSessions      number of sessions of the therapeutic plan
- * @param diagnosisCode        ICD-10 code of the diagnosis
- * @param diagnosisDescription Spanish description of the diagnosis in the catalog
+ * @param initialPainScore     EVA of the initial evaluation, 0 to 10; null while it is being assessed (MEJ-13) or if
+ *                             it was abandoned during the assessment
+ * @param plannedSessions      number of sessions of the therapeutic plan; null as the initial EVA
+ * @param diagnosisCode        ICD-10 code of the diagnosis; null as the initial EVA
+ * @param diagnosisDescription Spanish description of the diagnosis in the catalog; null without diagnosis
+ * @param inAssessment         MEJ-13: the treatment is still being assessed (IN_ASSESSMENT)
  */
-public record TreatmentSummary(Long id, Long patientId, boolean active, LocalDate startDate, int initialPainScore,
-        int plannedSessions, String diagnosisCode, String diagnosisDescription) {
+public record TreatmentSummary(Long id, Long patientId, boolean active, LocalDate startDate, Integer initialPainScore,
+        Integer plannedSessions, String diagnosisCode, String diagnosisDescription, boolean inAssessment) {
 }

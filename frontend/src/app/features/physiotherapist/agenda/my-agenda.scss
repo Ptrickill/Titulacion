@@ -1,0 +1,235 @@
+@use 'breakpoints' as bp;
+
+:host {
+  display: block;
+}
+
+.toolbar {
+  margin-bottom: 12px;
+}
+
+.message {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  color: var(--re-success);
+  font-size: 13px;
+  background: var(--re-success-bg);
+  border: 1px solid var(--re-success-border);
+  border-radius: var(--re-radius-sm);
+
+  &.error {
+    color: var(--re-danger);
+    background: var(--re-danger-bg);
+    border-color: var(--re-danger-border);
+  }
+
+  mat-icon {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+  }
+}
+
+.card {
+  margin-bottom: 12px;
+  padding: 14px 18px;
+  background: var(--re-card);
+  border: 1px solid var(--re-gray-200);
+  border-radius: var(--re-radius-lg);
+  box-shadow: var(--re-shadow-sm);
+
+  &.today {
+    border-left: 4px solid var(--re-teal);
+  }
+}
+
+.card-title {
+  margin: 0 0 10px;
+  color: var(--re-text);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+// TEC-18: the days of the week share the width of the board
+.week {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px 20px;
+
+  @include bp.from(large) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.day {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.day-heading {
+  margin: 0 0 6px;
+  color: var(--re-text-muted);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+
+  &:first-of-type {
+    margin-top: 0;
+  }
+}
+
+.nothing {
+  margin: 0;
+  color: var(--re-text-muted);
+  font-size: 13px;
+}
+
+.appointments {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.appointment {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+  gap: 6px 16px;
+  align-items: center;
+  padding: 8px 12px;
+  background: var(--re-field);
+  border-radius: var(--re-radius-sm);
+}
+
+.time {
+  color: var(--re-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.patient {
+  color: var(--re-text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+}
+
+.type {
+  color: var(--re-text-muted);
+  font-size: 12px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+// MEJ-12: the equipment reservations of an appointment, under it
+.reservations {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reservation {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 2px 4px 2px 8px;
+  color: var(--re-navy);
+  font-size: 12px;
+  background: var(--re-teal-50);
+  border: 1px solid var(--re-teal-100);
+  border-radius: var(--re-radius-sm);
+
+  mat-icon {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    color: var(--re-text-teal);
+    font-size: 16px;
+  }
+
+  .unit {
+    font-weight: 700;
+  }
+
+  &.released {
+    padding-right: 8px;
+    color: var(--re-gray-600);
+    background: var(--re-field);
+    border-color: var(--re-gray-200);
+
+    mat-icon {
+      color: var(--re-gray-500);
+    }
+
+    .unit {
+      text-decoration: line-through;
+    }
+  }
+}
+
+.reservation-text {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 719.98px) {
+  .card {
+    padding: 14px;
+  }
+
+  .appointment {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .actions {
+    justify-content: flex-start;
+  }
+}
+
+// MEJ-10: "Agenda" and "Mi horario" are tabs; each tab keeps the spacing of the page
+.tab {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 16px;
+}
+
+// In a narrow day column the actions take their own row, so the name never collapses
+@container (min-width: 480px) and (max-width: 759.98px) {
+  .appointment {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+
+  .actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}

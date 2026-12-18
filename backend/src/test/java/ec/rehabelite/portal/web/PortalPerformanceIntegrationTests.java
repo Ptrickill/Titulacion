@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import ec.rehabelite.AbstractIntegrationTest;
+import ec.rehabelite.TestClinicalText;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.TestTreatments;
 import ec.rehabelite.auth.Role;
@@ -50,8 +51,11 @@ class PortalPerformanceIntegrationTests extends AbstractIntegrationTest {
     private static final long LIST_AUDIT_INSERTS = 1;
     /** Token check, patient of the account, treatment, sessions and the READ audit entry. */
     private static final long PROGRESS_STATEMENTS = 5;
-    /** Token check, patient of the account, treatment, sessions, names of the responsibles and the audit entry. */
-    private static final long SESSIONS_STATEMENTS = 6;
+    /**
+     * Token check, patient of the account, treatment, sessions, since MEJ-10 the interventions (the activities name
+     * them) and the home exercises of every session, one statement each, names of the responsibles and the audit entry.
+     */
+    private static final long SESSIONS_STATEMENTS = 8;
     /** Token check, patient of the account, treatment, one session, the name of its responsible and the audit. */
     private static final long INSTRUCTIONS_STATEMENTS = 6;
 
@@ -153,7 +157,7 @@ class PortalPerformanceIntegrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void theSessionsOfATreatmentWithOneHundredSessionsNeedSixStatements() throws Exception {
+    void theSessionsOfATreatmentWithOneHundredSessionsNeedEightStatements() throws Exception {
         Statistics statistics = statistics();
         read(tokenWithFive, treatmentWith100, "sessions");
 
@@ -238,10 +242,11 @@ class PortalPerformanceIntegrationTests extends AbstractIntegrationTest {
                                               session_type, activities_performed, clinical_observations,
                                               patient_instructions, pain_score, progress_status, status)
                 SELECT t.id, ?, n, t.start_date + n, TIME '09:30', 'Fisioterapia lumbar mecánica',
-                       'Movilización lumbar', 'Buena tolerancia', 'Calor local 15 minutos', 10 - n % 11, 'IMPROVING',
-                       CASE WHEN n % 10 = 0 THEN 'RESCHEDULED' ELSE 'COMPLETED' END
+                       ?, ?, ?, 10 - n % 11, 'IMPROVING', CASE WHEN n % 10 = 0 THEN 'RESCHEDULED' ELSE 'COMPLETED' END
                 FROM treatments t, generate_series(1, ?) AS n
-                WHERE t.id = ?""", physiotherapistId, sessions, treatmentId);
+                WHERE t.id = ?""", physiotherapistId, TestClinicalText.encrypt("Movilización lumbar"),
+                TestClinicalText.encrypt("Buena tolerancia"), TestClinicalText.encrypt("Calor local 15 minutos"),
+                sessions, treatmentId);
     }
 
     /** READ entries of the patient with five treatments. */

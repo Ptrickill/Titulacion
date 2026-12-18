@@ -23,8 +23,12 @@
   @if (treatment(); as t) {
     <section class="treatment" aria-label="Tratamiento">
       <div>
-        <span class="code">{{ t.diagnosis.code }}</span>
-        <span class="diagnosis">{{ t.diagnosis.description }}</span>
+        @if (t.diagnosis; as diagnosis) {
+          <span class="code">{{ diagnosis.code }}</span>
+          <span class="diagnosis">{{ diagnosis.description }}</span>
+        } @else {
+          <span class="diagnosis">Diagnóstico por definir</span>
+        }
       </div>
       <div class="meta">
         Inicio: {{ t.startDate | date: 'dd/MM/yyyy' }} · {{ t.plannedSessions }} sesiones

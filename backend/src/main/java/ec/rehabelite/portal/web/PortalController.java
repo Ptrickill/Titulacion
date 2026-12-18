@@ -2,6 +2,7 @@ package ec.rehabelite.portal.web;
 
 import ec.rehabelite.portal.application.PortalService;
 import ec.rehabelite.portal.web.PortalResponses.PortalInstructionResponse;
+import ec.rehabelite.portal.web.PortalResponses.PortalPainMapResponse;
 import ec.rehabelite.portal.web.PortalResponses.PortalSessionResponse;
 import ec.rehabelite.portal.web.PortalResponses.PortalTreatmentResponse;
 import ec.rehabelite.portal.web.PortalResponses.TreatmentProgressResponse;
@@ -81,6 +82,23 @@ class PortalController {
             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
     List<PortalSessionResponse> sessions(@PathVariable Long treatmentId) {
         return mapper.toSessionResponses(portalService.sessions(treatmentId));
+    }
+
+    @GetMapping(path = "/api/portal/treatments/{treatmentId}/body-chart", produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Mapa del dolor de un tratamiento del paciente autenticado",
+            description = "MEJ-09: la versión simplificada de la evolución del mapa corporal: el mapa de la evaluación "
+                    + "inicial, si se registró, y el de cada sesión que lo registró, en orden cronológico, solo con el "
+                    + "código de cada zona con dolor y su intensidad (EVA). Nunca los tipos de dolor ni la irradiación. "
+                    + "Cada consulta queda auditada como READ del tratamiento.")
+    @ApiResponse(responseCode = "200", description = "Evolución del mapa del dolor; vacía si no hay mapas")
+    @ApiResponse(responseCode = "403", description = "El rol no es paciente, o el tratamiento no es del paciente "
+            + "autenticado. Un tratamiento inexistente responde igual. Queda auditado como ACCESS_DENIED",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "404", description = "La cuenta no tiene un paciente vinculado", content = @Content(
+            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
+    List<PortalPainMapResponse> bodyChart(@PathVariable Long treatmentId) {
+        return mapper.toPainMapResponses(portalService.bodyChart(treatmentId));
     }
 
     @GetMapping(path = "/api/portal/treatments/{treatmentId}/instructions",

@@ -38,3 +38,9 @@
 .tone-danger {
   color: var(--re-danger);
 }
+
+// MEJ-13: the longest status may break in two lines, so the actions keep their width
+.pending-badge {
+  max-width: 112px;
+  white-space: normal;
+}

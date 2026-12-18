@@ -94,7 +94,7 @@ class TherapySessionQueryPortIntegrationTests extends AbstractIntegrationTest {
                 .containsExactly("COMPLETED", "COMPLETED", "RESCHEDULED", "NO_SHOW");
         assertThat(sessions.getFirst()).isEqualTo(new PatientSessionView(3, start.plusDays(2), LocalTime.of(8, 0),
                 "Fisioterapia lumbar mecánica", physioId, 5, "Movilización lumbar", "COMPLETED",
-                "Calor local 15 minutos"));
+                "Calor local 15 minutos", List.of()));
         assertThat(sessionQuery.patientView(TestTreatments.insertActive(jdbc))).isEmpty();
     }
 

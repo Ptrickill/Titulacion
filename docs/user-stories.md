@@ -1,6 +1,6 @@
 # Historias de usuario — Rehab Elite
 
-> El sprint 3 incorpora las historias de PB-03, PB-04, PB-05 y HU-18, planificadas originalmente para el sprint 4; por eso PB-06 y PB-07 pasan al sprint 4 y PB-08 al sprint 5. El sprint 6 se dedica a TEC-07 (despliegue en Render) y a las pruebas con Playwright; los sprints 7 y 8, a las pruebas no funcionales, la aceptación y el cierre.
+> El sprint 3 incorpora las historias de PB-03, PB-04, PB-05 y HU-18, planificadas originalmente para el sprint 4; por eso PB-06 y PB-07 pasan al sprint 4 y PB-08 al sprint 5. El sprint 6 se dedica a TEC-07 (despliegue en Render) y a las pruebas con Playwright; los sprints 7 y 8, a las pruebas no funcionales, la aceptación y el cierre. El sprint 5 entregó PB-08 y, además, las mejoras pedidas por la clínica (MEJ-01 a MEJ-21) y las tareas técnicas TEC-14, TEC-16, TEC-17 y TEC-18, registradas en la sección PB-09; todo forma parte de la versión v0.7.0.
 
 Formato: Como <rol>, quiero <acción>, para <propósito>. Criterios en Dado/Cuando/Entonces. Puntos en Fibonacci. Anexo 18 del documento.
 
@@ -80,3 +80,54 @@ Formato: Como <rol>, quiero <acción>, para <propósito>. Criterios en Dado/Cuan
   - Dado un fallo del servicio de IA, entonces el sistema muestra un aviso y el resto de funciones sigue operativo.
 - HU-17 (3 pts) Como fisioterapeuta, quiero validar, editar o descartar el resumen, para conservar mi criterio profesional.
   - Solo el resumen validado se anexa al historial con usuario y fecha; el descartado queda únicamente en la auditoría.
+  - Lo descarta quien lo generó o el responsable vigente del tratamiento.
+
+## PB-09 Mejoras de la clínica y tareas técnicas (Sprint 5)
+
+Mejoras (MEJ) y tareas técnicas (TEC) que pidió la clínica o que exigió el despliegue, cada una con su clave de Jira. No tienen puntos de historia; su detalle está en `CLAUDE.md` y en [la evidencia del sprint 5](evidence/sprint-5/README.md).
+
+### Cuentas y personas
+- MEJ-01 (RHE-84) Como persona registrada, quiero activar mi cuenta y restablecer mi contraseña con un enlace en mi correo, para que nadie defina mi contraseña por mí.
+  - El enlace es de un solo uso y vence (48 h la activación, 1 h el restablecimiento); "Olvidé mi contraseña" responde lo mismo exista o no la cuenta.
+- MEJ-02 (RHE-85) Como recepción o dirección, quiero registrar pacientes y personal con los mismos datos personales y crear su cuenta desde ese registro, para no ingresar dos veces el nombre ni el correo.
+  - La cédula es única entre pacientes y personal; cambiar el correo de una cuenta activa exige confirmarlo desde el correo nuevo.
+- MEJ-03 (RHE-86) Como recepción, quiero registrar al paciente por pasos con la dirección del catálogo del INEC, un teléfono válido y si tiene seguro, para tener datos de admisión completos.
+- MEJ-05 (RHE-89) Como dirección operativa, quiero que la recepción gestione solo pacientes y la dirección solo el personal, para separar funciones.
+- MEJ-14 (RHE-101) Como recepción, quiero que el formulario valide nombres, edad, correo, dirección, fecha de ingreso y ocupación con las mismas reglas que el servidor, para registrar datos correctos.
+- MEJ-15 (RHE-102) Como recepción, quiero registrar a un paciente extranjero con su pasaporte, para atenderlo aunque no tenga cédula.
+  - El N.º de historia es `EXT` y un correlativo; el pasaporte es único por país y número.
+- MEJ-20 (RHE-107) Como paciente o miembro del personal, quiero revisar y completar mis propios datos de contacto, para mantenerlos al día sin pasar por la recepción.
+  - Se ofrece al ingresar y se puede dejar para más tarde; la identificación, los nombres, la fecha de nacimiento, la aseguradora y el rol son de solo lectura; cambiar el correo exige la contraseña actual.
+
+### Cumplimiento de la LOPDP
+- MEJ-06 (RHE-90) Como dirección operativa, quiero registrar consentimientos, solicitudes del titular y eliminaciones, exportar los datos del paciente y cifrar los textos clínicos, para cumplir la LOPDP.
+  - Una eliminación aceptada bloquea al paciente y borra sus datos de contacto, nunca su historia clínica.
+- MEJ-16 (RHE-103) Como paciente, quiero dar y revocar yo mismo mi consentimiento con un código o un enlace en mi correo, para que nadie lo firme por mí.
+  - Un menor de 15 años necesita a su representante legal; sin correo, la recepción registra la firma física con un motivo.
+
+### Agenda, horarios y equipos
+- MEJ-04 (RHE-87) Como dirección operativa, quiero registrar el horario semanal de cada fisioterapeuta y reasignar tratamientos según su disponibilidad y su carga, para repartir el trabajo.
+- MEJ-07 (RHE-91) Como recepción, quiero agendar, reprogramar y cancelar citas dentro del horario de cada fisioterapeuta, para organizar la atención.
+  - El fisioterapeuta ve "Mi agenda" y registra la asistencia; el paciente ve sus próximas citas.
+- MEJ-12 (RHE-98) Como fisioterapeuta, quiero reservar los equipos para mis citas con el aviso de contraindicaciones, y como dirección, gestionar su catálogo, mantenimiento y uso, para no cruzar reservas.
+- MEJ-13 (RHE-99) Como fisioterapeuta, quiero valorar al paciente antes de diagnosticarlo y planificar, y como recepción, agendar con el especialista sugerido, para seguir el flujo de admisión de la clínica.
+- MEJ-18 (RHE-105) Como fisioterapeuta, quiero registrar las intervenciones, los equipos y el material que pidió la clínica, con sus contraindicaciones, para documentar la técnica aplicada.
+
+### Valoración y sesiones
+- MEJ-08 (RHE-94) Como fisioterapeuta, quiero una valoración estructurada (antecedentes, anamnesis, banderas, exploración, escalas, plan con la CIF y objetivos SMART), para reemplazar el texto libre.
+- MEJ-09 (RHE-95) Como fisioterapeuta, quiero marcar el dolor en un mapa corporal y ver su evolución por sesión, para comparar con la evaluación inicial.
+  - El portal muestra solo las zonas y su intensidad.
+- MEJ-10 (RHE-96) Como fisioterapeuta, quiero registrar las sesiones en formato SOAP desde la cita y reevaluar cada cierto número de sesiones, para medir el progreso frente a los objetivos.
+- MEJ-11 (RHE-97) Como fisioterapeuta, quiero adjuntar exámenes complementarios (PDF, JPG o PNG) al historial, cifrados y sin metadatos, para tenerlos con la historia clínica.
+- MEJ-19 (RHE-106) Como fisioterapeuta, quiero un catálogo CIE-10 de fisioterapia con las descripciones oficiales de la OPS, para elegir el diagnóstico correcto.
+
+### Aseguradoras
+- MEJ-17 (RHE-104) Como recepción, quiero registrar la aseguradora privada del paciente de una lista cerrada, para conocer su cobertura.
+- MEJ-21 (RHE-108) Como fisioterapeuta, quiero imprimir la hoja de reembolso oficial en blanco de la aseguradora del paciente, para llenarla a mano.
+  - Nada se llena ni se envía; el trámite del reembolso queda fuera del alcance.
+
+### Tareas técnicas
+- TEC-14 (RHE-57) Cobertura con JaCoCo (mínimo 70 % de líneas en el backend) y análisis estático en SonarQube Cloud en cada PR.
+- TEC-16 (RHE-88) Envío de los correos de las cuentas por la API HTTP de Brevo en producción, donde Render no permite SMTP.
+- TEC-17 (RHE-92) Cancelación automática de las citas futuras de un fisioterapeuta desactivado y de un paciente que revocó su consentimiento o fue bloqueado.
+- TEC-18 (RHE-100) Estándar de diseño (anchos por tipo de página, reflujo sin desplazamiento horizontal) y menú del usuario.

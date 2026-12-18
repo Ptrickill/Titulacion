@@ -7,11 +7,13 @@ Angular 22 + Angular Material single-page app. The user interface is in Spanish;
 ```powershell
 npm install          # first time only
 npm start            # dev server on http://localhost:4200, proxies /api to http://localhost:8080
-npx ng build         # production build into dist/rehab-elite
+npx ng build         # production build into dist/rehab-elite (index.prod.html, with the Content-Security-Policy)
 npx ng test --watch=false   # unit tests (Vitest)
 ```
 
 Requires Node.js `^22.22.3` (Angular CLI 22).
+
+The production build uses `src/index.prod.html`, which carries the Content-Security-Policy in a `<meta>` tag (MEJ-06); the development server uses `src/index.html` without it. A session closes after 15 minutes without activity, with a warning 2 minutes before (the login response brings both values).
 
 ## Structure
 
@@ -23,26 +25,34 @@ src/
     ├── core/              AuthService (login + session), guards, HTTP interceptor, roles, es-EC locale,
     │                      problemDetailMessage() for the Spanish "detail" of API errors
     ├── shared/layout/     AppShell (sidebar per role, header with user/role/date), nav-items, PlaceholderPage
+    │                      (no route uses it since MEJ-10)
     ├── shared/ui/         reusable standalone components (see below)
     ├── shared/validation/ form validators shared by features (Ecuadorian national ID, same rules as the backend)
+    ├── shared/body-chart/ own SVG silhouette of the body chart (51 zones, front and back), EVA colours (MEJ-09)
     └── features/
         ├── auth/login/       /login
-        ├── physiotherapist/  /physio, /physio/patients (patients/: list with the treatment summary, HU-07),
-        │                     /physio/patients/:id/clinical-record/new and .../treatments/new
-        │                     (clinical-records/: initial assessment form + ICD-10 picker, HU-07),
-        │                     /physio/patients/:id/clinical-record (read-only full record, HU-09) and
-        │                     .../clinical-record/edit (habits and medical history, HU-09),
-        │                     /physio/patients/:id/treatments/:treatmentId (therapy plan card with the
-        │                     responsible and status changes and their history, HU-08),
-        │                     /physio/clinical-records, /physio/timeline, /physio/ai-assistant
+        ├── physiotherapist/  menu (MEJ-10): /physio ("Inicio", home/: appointments of today, reassessments due,
+        │                     red flags and quick links), /physio/agenda ("Mi Agenda": attendance, "Registrar
+        │                     sesión" from an appointment, "Crear historial", with "Mi horario" as a tab) and
+        │                     /physio/patients ("Mis Pacientes", patients/: list with the treatment summary, HU-07).
+        │                     The patient record (record/) is /physio/patients/:id/treatments/:treatmentId with the
+        │                     tabs "Resumen" (summary), "Valoración" (assessment and reassessment with the comparison
+        │                     charts, MEJ-08/10), "Mapa del dolor" (body-chart, MEJ-09) and "Sesiones y línea de
+        │                     tiempo" (timeline, sessions, the SOAP session form, MEJ-10), plus "plan" (HU-08).
+        │                     /physio/patients/:id/clinical-record (whole history and export, HU-09) and its forms
+        │                     (clinical-records/, HU-07). /physio/schedule goes to the agenda; /physio/clinical-records
+        │                     and /physio/timeline go to the patients
         ├── admin/            /admin, /admin/users (users/: list + create dialog, HU-02; activate/deactivate, HU-03),
         │                     /admin/patients and /admin/patients/:id (patients/: search with server-side pagination,
         │                     register/edit form dialog and patient record, HU-05 and HU-06),
-        │                     /admin/reports, /admin/audit
+        │                     /admin/agenda (weekly agenda: book, reschedule and cancel appointments, MEJ-07;
+        │                     "Canceladas por el sistema" and rebooking, TEC-17),
+        │                     /admin/audit
         ├── director/         /director/reports, /director/audit
         ├── audit/            audit log page shared by /admin/audit and /director/audit (filters by user, action,
         │                     entity and dates; metadata only, HU-18)
-        ├── patient/          /patient
+        ├── patient/          /patient (treatment progress, "Mapa del dolor" (MEJ-09), "Mis próximas citas" (MEJ-07)
+        │                     and consents)
         └── dev/              /ui-kit (development only)
 ```
 
@@ -92,4 +102,4 @@ Status colors (`--re-success`, `--re-warning`, `--re-danger`, `--re-info`, `--re
 - **Requests:** `authInterceptor` adds `Authorization: Bearer <token>` to `/api` calls; a 401 from any endpoint other than the login ends the session and redirects to `/login`.
 - **Redirects:** after login, and when opening `/` or `/login` with a valid session, the user goes to the panel of their role (`ROLE_HOME`).
 
-To log in locally, start the backend: the first start creates the administrator from `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env`. In unit tests, use `logInForTest(role, fullName?, id?)` from `core/auth/auth-testing.ts`.
+To log in locally, start the backend: if no active operations director exists, the start creates one from `INITIAL_DIRECTOR_EMAIL` / `INITIAL_DIRECTOR_PASSWORD` in `.env` (MEJ-05); it registers the rest of the staff, including the reception. In unit tests, use `logInForTest(role, fullName?, id?)` from `core/auth/auth-testing.ts`.

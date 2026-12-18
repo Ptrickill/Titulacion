@@ -18,12 +18,15 @@ public record PainPoint(String label, LocalDate date, int painScore, Long sessio
     public static final String INITIAL_EVALUATION = "Evaluación inicial";
 
     /**
-     * The pain curve: always starts with the initial evaluation of the treatment, followed by the COMPLETED sessions
-     * in the given (chronological) order. RESCHEDULED and NO_SHOW sessions are not points: no therapy took place.
+     * The pain curve: starts with the initial evaluation of the treatment, followed by the COMPLETED sessions in the
+     * given (chronological) order. RESCHEDULED and NO_SHOW sessions are not points: no therapy took place. Without an
+     * initial EVA (MEJ-13: the initial pain map was not recorded), the curve starts with the first session.
      */
-    public static List<PainPoint> curveOf(LocalDate startDate, int initialPainScore, List<TherapySession> sessions) {
+    public static List<PainPoint> curveOf(LocalDate startDate, Integer initialPainScore, List<TherapySession> sessions) {
         List<PainPoint> curve = new ArrayList<>();
-        curve.add(new PainPoint(INITIAL_EVALUATION, startDate, initialPainScore, null, null));
+        if (initialPainScore != null) {
+            curve.add(new PainPoint(INITIAL_EVALUATION, startDate, initialPainScore, null, null));
+        }
         sessions.stream()
                 .filter(session -> session.getStatus() == SessionStatus.COMPLETED)
                 .map(session -> new PainPoint("Sesión " + session.getSequenceNumber(), session.getSessionDate(),

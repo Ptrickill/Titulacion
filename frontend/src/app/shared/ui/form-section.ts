@@ -2,7 +2,8 @@ import { Component, input } from '@angular/core';
 
 /**
  * Numbered block of a form ("1. DATOS DE ADMISIÓN") that lays its fields out in a responsive
- * two-column grid. Add the class "full" to a projected field to make it span both columns.
+ * two-column grid. Add the class "full" to a projected field to make it span all the columns, or "wide" to span two.
+ * TEC-18: `columns` (3 or 4) widens the grid from the expanded window class, for the long records of a person.
  */
 @Component({
   selector: 'app-form-section',
@@ -20,7 +21,10 @@ import { Component, input } from '@angular/core';
       <ng-content />
     </div>
   `,
+  host: { '[style.--form-columns]': 'columns()' },
   styles: `
+    @use 'breakpoints' as bp;
+
     :host {
       display: block;
     }
@@ -50,6 +54,14 @@ import { Component, input } from '@angular/core';
     .grid > ::ng-deep .full {
       grid-column: 1 / -1;
     }
+    @include bp.from(expanded) {
+      .grid {
+        grid-template-columns: repeat(var(--form-columns, 2), minmax(0, 1fr));
+      }
+      .grid > ::ng-deep .wide {
+        grid-column: span 2;
+      }
+    }
     @media (max-width: 719.98px) {
       .grid {
         grid-template-columns: minmax(0, 1fr);
@@ -61,4 +73,6 @@ export class FormSection {
   readonly title = input.required<string>();
   readonly step = input<number>();
   readonly description = input<string>();
+  /** TEC-18: columns of the grid from the expanded window class (2 below it). */
+  readonly columns = input<2 | 3 | 4>(2);
 }

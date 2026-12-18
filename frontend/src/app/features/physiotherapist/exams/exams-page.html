@@ -1,0 +1,188 @@
+@if (!inRecord) {
+  <app-page-header
+    title="Exámenes complementarios"
+    subtitle="Radiografías, resonancias, informes y otros exámenes del paciente, guardados cifrados"
+    [backLink]="recordLink"
+  >
+    <a actions mat-stroked-button [routerLink]="recordLink">
+      <mat-icon aria-hidden="true">folder_shared</mat-icon>
+      Expediente
+    </a>
+  </app-page-header>
+}
+
+@if (resource.isLoading() && !list()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Cargando los exámenes" />
+}
+
+@if (resource.error() && !resource.isLoading()) {
+  <app-empty-state
+    icon="cloud_off"
+    title="No se pudieron cargar los exámenes"
+    message="El paciente no tiene historial o no se pudo conectar. Intente nuevamente."
+  >
+    <button mat-stroked-button type="button" (click)="resource.reload()">Reintentar</button>
+  </app-empty-state>
+} @else if (list(); as l) {
+  <section class="toolbar">
+    <div>
+      <h2 class="title">Exámenes complementarios ({{ l.exams.length }})</h2>
+      <p class="subtitle">
+        PDF, JPG o PNG de hasta {{ formatSize(l.maxFileBytes) }}. Se les quitan los metadatos y se
+        guardan cifrados; cada consulta y descarga queda registrada.
+      </p>
+    </div>
+    @if (editable()) {
+      <button mat-flat-button type="button" (click)="register()">
+        <mat-icon aria-hidden="true">add</mat-icon>
+        Registrar examen
+      </button>
+    }
+  </section>
+
+  @if (l.editBlocked; as reason) {
+    <p class="blocked" role="status">
+      <mat-icon aria-hidden="true">lock</mat-icon>
+      <span>Exámenes de solo lectura: {{ reason }}</span>
+    </p>
+  }
+
+  @if (l.exams.length === 0) {
+    <app-empty-state
+      icon="attach_file"
+      title="Aún no hay exámenes"
+      message="Registre una radiografía, una resonancia, un informe médico u otro examen y adjunte sus archivos."
+    >
+      @if (editable()) {
+        <button mat-stroked-button type="button" (click)="register()">Registrar examen</button>
+      }
+    </app-empty-state>
+  }
+
+  <div class="exams">
+    @for (exam of l.exams; track exam.id) {
+      <article
+        class="exam"
+        [attr.aria-label]="exam.typeLabel + ' del ' + (exam.examDate | date: 'dd/MM/yyyy')"
+      >
+        <header class="exam-header">
+          <div class="icon-tile" aria-hidden="true"><mat-icon>description</mat-icon></div>
+          <div class="exam-heading">
+            <h3>{{ exam.typeLabel }}</h3>
+            <p class="meta">
+              {{ exam.examDate | date: 'dd/MM/yyyy' }} · {{ treatmentLabel(exam) }}
+              @if (exam.zoneLabel) {
+                · {{ exam.zoneLabel }}
+              }
+            </p>
+          </div>
+          @if (editable()) {
+            <button
+              mat-icon-button
+              type="button"
+              (click)="edit(exam)"
+              [attr.aria-label]="'Editar ' + exam.typeLabel"
+              matTooltip="Editar examen"
+            >
+              <mat-icon>edit</mat-icon>
+            </button>
+          }
+        </header>
+
+        @if (exam.findings) {
+          <p class="findings"><strong>Hallazgos:</strong> {{ exam.findings }}</p>
+        }
+
+        @if (exam.files.length > 0) {
+          <ul class="files" [attr.aria-label]="'Archivos de ' + exam.typeLabel">
+            @for (file of exam.files; track file.id; let i = $index) {
+              <li class="file">
+                <mat-icon class="file-icon" aria-hidden="true">
+                  {{ isImage(file) ? 'image' : 'picture_as_pdf' }}
+                </mat-icon>
+                <span class="file-name" [title]="file.originalName">{{ file.originalName }}</span>
+                <span class="file-size">{{ formatSize(file.sizeBytes) }}</span>
+                <span class="file-actions">
+                  @if (isImage(file)) {
+                    <button
+                      mat-icon-button
+                      type="button"
+                      (click)="view(exam, file)"
+                      [attr.aria-label]="'Ver ' + file.originalName"
+                      matTooltip="Ver"
+                    >
+                      <mat-icon>visibility</mat-icon>
+                    </button>
+                  }
+                  <button
+                    mat-icon-button
+                    type="button"
+                    (click)="download(exam, file, i)"
+                    [attr.aria-label]="'Descargar ' + file.originalName"
+                    matTooltip="Descargar"
+                  >
+                    <mat-icon>download</mat-icon>
+                  </button>
+                </span>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="no-files">Sin archivos adjuntos.</p>
+        }
+
+        @for (item of uploads()[exam.id] ?? []; track item.key) {
+          <div class="upload" [class.failed]="item.error">
+            @if (item.error) {
+              <mat-icon aria-hidden="true">error</mat-icon>
+              <span class="upload-text" role="alert">{{ item.error }}</span>
+              <button
+                mat-icon-button
+                type="button"
+                (click)="dismiss(exam.id, item.key)"
+                [attr.aria-label]="'Quitar el aviso de ' + item.name"
+              >
+                <mat-icon>close</mat-icon>
+              </button>
+            } @else {
+              <mat-icon aria-hidden="true">upload</mat-icon>
+              <span class="upload-text">{{ item.name }} · {{ item.percent }} %</span>
+              <mat-progress-bar
+                mode="determinate"
+                [value]="item.percent"
+                [attr.aria-label]="'Subiendo ' + item.name"
+              />
+            }
+          </div>
+        }
+
+        @if (canAttach(exam)) {
+          <label
+            class="drop"
+            [class.over]="dragOver() === exam.id"
+            (dragover)="onDragOver($event, exam)"
+            (dragleave)="onDragLeave(exam)"
+            (drop)="onDrop($event, exam)"
+          >
+            <mat-icon aria-hidden="true">cloud_upload</mat-icon>
+            <span>
+              Arrastre aquí los archivos o <span class="link">elíjalos</span>
+              <span class="hint"
+                >PDF, JPG o PNG · hasta {{ formatSize(l.maxFileBytes) }} cada uno</span
+              >
+            </span>
+            <input
+              #picker
+              type="file"
+              class="re-visually-hidden"
+              multiple
+              [accept]="accept"
+              [attr.aria-label]="'Adjuntar archivos a ' + exam.typeLabel"
+              (change)="onChosen(picker, exam)"
+            />
+          </label>
+        }
+      </article>
+    }
+  </div>
+}

@@ -1,84 +1,106 @@
 <app-page-header
-  title="Registro y Control de Pacientes"
-  subtitle="Admisión de pacientes, datos personales y actualización de expedientes"
+  title="Registro de Pacientes"
+  subtitle="Pacientes: datos personales, contacto y acceso al portal"
 >
-  <button mat-flat-button actions type="button" (click)="openRegisterDialog()">
-    <mat-icon aria-hidden="true">add</mat-icon>
-    Registrar Nuevo Paciente
+  <button mat-flat-button actions type="button" class="register" (click)="openRegisterDialog()">
+    <mat-icon aria-hidden="true">person_add</mat-icon>
+    Registrar paciente
   </button>
 </app-page-header>
 
-<section class="filters" aria-label="Búsqueda de pacientes">
-  <mat-form-field appearance="fill" subscriptSizing="dynamic" class="search">
-    <mat-icon matPrefix aria-hidden="true">search</mat-icon>
-    <input
-      matInput
-      type="search"
-      placeholder="Buscar por nombres o cédula..."
-      aria-label="Buscar por nombres o cédula"
-      autocomplete="off"
-      (input)="onSearch($event)"
+<!-- TEC-18: the indicators, then the toolbar and the table close together -->
+<div class="layout">
+  <section class="stats" aria-label="Indicadores de los pacientes">
+    <app-stat-card
+      compact
+      label="Pacientes registrados"
+      [value]="stats()?.patients ?? '—'"
+      icon="group"
+      tone="info"
     />
-  </mat-form-field>
-</section>
+    <app-stat-card
+      compact
+      label="Portal activo"
+      [value]="stats()?.portalActive ?? '—'"
+      icon="how_to_reg"
+      tone="teal"
+    />
+    <app-stat-card
+      compact
+      label="Portal pendiente"
+      [value]="stats()?.portalPending ?? '—'"
+      icon="schedule_send"
+      tone="warning"
+    />
+    <app-stat-card
+      compact
+      label="Sin acceso al portal"
+      [value]="stats()?.withoutPortal ?? '—'"
+      icon="person_off"
+      tone="purple"
+    />
+  </section>
 
-@if (loading()) {
-  <mat-progress-bar mode="indeterminate" aria-label="Cargando pacientes" />
-}
+  <div class="list">
+    <section class="filters" aria-label="Búsqueda y filtros del registro">
+      <mat-form-field appearance="fill" subscriptSizing="dynamic" class="search">
+        <mat-icon matPrefix aria-hidden="true">search</mat-icon>
+        <input
+          matInput
+          type="search"
+          placeholder="Buscar por nombres o cédula..."
+          aria-label="Buscar por nombres o cédula"
+          autocomplete="off"
+          (input)="onSearch($event)"
+        />
+      </mat-form-field>
 
-@if (loadError()) {
-  <app-empty-state
-    icon="cloud_off"
-    title="No se pudieron cargar los pacientes"
-    message="Revise su conexión e intente nuevamente."
-  >
-    <button mat-stroked-button type="button" (click)="reload()">Reintentar</button>
-  </app-empty-state>
-} @else if (results(); as page) {
-  <app-data-table
-    [columns]="columns"
-    [rows]="page.content"
-    [totalItems]="page.totalElements"
-    [pageSize]="pageSize"
-    [pageIndex]="search().page"
-    (pageIndexChange)="goToPage($event)"
-    caption="Pacientes registrados"
-    itemLabel="pacientes"
-    [emptyMessage]="
-      search().query
-        ? 'Ningún paciente coincide con la búsqueda.'
-        : 'Aún no hay pacientes registrados.'
-    "
-  >
-    <ng-template appDataTableCell="lastName" [appDataTableCellOf]="page.content" let-patient>
-      <div class="patient">
-        <span class="avatar" aria-hidden="true">{{ initials(patient) }}</span>
-        <div>
-          <div class="name">{{ patient.firstName }} {{ patient.lastName }}</div>
-          <div class="meta">Cédula: {{ patient.nationalId }} • {{ formatAge(patient.age) }}</div>
-        </div>
-      </div>
-    </ng-template>
-    <ng-template appDataTableCell="phone" [appDataTableCellOf]="page.content" let-patient>
-      <div class="phone">{{ patient.phone }}</div>
-      <div class="email">{{ patient.email }}</div>
-    </ng-template>
-    <ng-template appDataTableCell="id" [appDataTableCellOf]="page.content" let-patient>
-      <button
-        mat-stroked-button
-        type="button"
-        class="edit"
-        [disabled]="openingId() === patient.id"
-        [attr.aria-label]="'Editar datos de ' + patient.firstName + ' ' + patient.lastName"
-        (click)="edit(patient)"
+      <mat-form-field appearance="fill" subscriptSizing="dynamic" class="filter">
+        <mat-label>Acceso al portal</mat-label>
+        <mat-select
+          id="patients-account-filter"
+          [value]="search().accountStatus ?? ''"
+          (selectionChange)="onAccountStatusChange($event.value)"
+        >
+          <mat-option value="">Todos</mat-option>
+          <mat-option value="NONE">Sin cuenta</mat-option>
+          <mat-option value="PENDING_ACTIVATION">Pendiente de activación</mat-option>
+          <mat-option value="ACTIVE">Activa</mat-option>
+          <mat-option value="INACTIVE">Inactiva</mat-option>
+        </mat-select>
+      </mat-form-field>
+    </section>
+
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" aria-label="Cargando el registro" />
+    }
+
+    @if (loadError()) {
+      <app-empty-state
+        icon="cloud_off"
+        title="No se pudo cargar el registro"
+        message="Revise su conexión e intente nuevamente."
       >
-        @if (openingId() === patient.id) {
-          <mat-spinner diameter="16" aria-hidden="true" />
-        } @else {
-          <mat-icon aria-hidden="true">edit</mat-icon>
-        }
-        Editar datos
-      </button>
-    </ng-template>
-  </app-data-table>
-}
+        <button mat-stroked-button type="button" (click)="reload()">Reintentar</button>
+      </app-empty-state>
+    } @else if (results(); as page) {
+      <app-people-table
+        [page]="page"
+        [pageSize]="pageSize"
+        [pageIndex]="search().page"
+        (pageIndexChange)="goToPage($event)"
+        caption="Pacientes registrados"
+        [showSpecialist]="true"
+        itemLabel="pacientes"
+        [emptyMessage]="
+          search().query || search().accountStatus
+            ? 'Ningún paciente coincide con la búsqueda.'
+            : 'Aún no hay pacientes registrados.'
+        "
+        [openingKey]="openingKey()"
+        (edit)="edit($event)"
+        (accountChanged)="loadStats()"
+      />
+    }
+  </div>
+</div>

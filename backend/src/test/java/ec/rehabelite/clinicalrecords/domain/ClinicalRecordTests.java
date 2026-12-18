@@ -19,18 +19,24 @@ class ClinicalRecordTests {
     private static final LocalDate TODAY = LocalDate.of(2026, 10, 30);
 
     @Test
-    void firstTreatmentIsActiveWithTheOpeningPhysiotherapistAsCurrentResponsible() {
+    void firstTreatmentStartsInAssessmentWithOnlyItsComplaintAndTheOpeningPhysiotherapistAsResponsible() {
         ClinicalRecord record = ClinicalRecord.create(15L, history(), PHYSIO_ID, NOW);
 
-        Treatment treatment = record.openTreatment(diagnosis(), treatment(7, 12), PHYSIO_ID, TODAY, NOW);
+        Treatment treatment = record.openTreatment(treatment(), PHYSIO_ID, TODAY, NOW);
 
         assertThat(record.getTreatments()).containsExactly(treatment);
         assertThat(record.getPatientId()).isEqualTo(15L);
         assertThat(record.getHabits()).isEqualTo("No fuma");
-        assertThat(treatment.getStatus()).isEqualTo(TreatmentStatus.ACTIVE);
+        assertThat(treatment.getStatus()).isEqualTo(TreatmentStatus.IN_ASSESSMENT);
+        assertThat(treatment.isOpen()).isTrue();
+        assertThat(treatment.isAssessed()).isFalse();
         assertThat(treatment.getStartDate()).isEqualTo(TODAY);
-        assertThat(treatment.getInitialPainScore()).isEqualTo((short) 7);
         assertThat(treatment.getChiefComplaint()).isEqualTo("Dolor lumbar");
+        assertThat(treatment.getReferringPhysician()).isNull();
+        assertThat(treatment.getDiagnosis()).isNull();
+        assertThat(treatment.getSeverity()).isNull();
+        assertThat(treatment.getInitialPainScore()).isNull();
+        assertThat(treatment.getPlannedSessions()).isNull();
         assertThat(treatment.getCreatedBy()).isEqualTo(PHYSIO_ID);
         assertThat(treatment.currentResponsible()).hasValueSatisfying(assignment -> {
             assertThat(assignment.getPhysiotherapistId()).isEqualTo(PHYSIO_ID);
@@ -40,11 +46,31 @@ class ClinicalRecordTests {
     }
 
     @Test
+    void theChiefComplaintIsRequired() {
+        ClinicalRecord record = ClinicalRecord.create(15L, history(), PHYSIO_ID, NOW);
+
+        assertThatThrownBy(() -> record.openTreatment(new TreatmentData("  ", "Dr. Andrade"), PHYSIO_ID, TODAY, NOW))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(Treatment.CHIEF_COMPLAINT_REQUIRED);
+    }
+
+    @Test
+    void onlyOneTreatmentCanBeOpenAlsoWhileItIsBeingAssessed() {
+        ClinicalRecord record = ClinicalRecord.create(15L, history(), PHYSIO_ID, NOW);
+        record.openTreatment(treatment(), PHYSIO_ID, TODAY, NOW);
+
+        assertThatThrownBy(() -> record.openTreatment(treatment(), PHYSIO_ID, TODAY, NOW))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(ClinicalRecord.ACTIVE_TREATMENT_EXISTS);
+        assertThat(record.getTreatments()).hasSize(1);
+    }
+
+    @Test
     void onlyOneTreatmentCanBeActive() {
         ClinicalRecord record = ClinicalRecord.create(15L, history(), PHYSIO_ID, NOW);
-        record.openTreatment(diagnosis(), treatment(5, 10), PHYSIO_ID, TODAY, NOW);
+        AssessedTreatments.open(record, diagnosis(), 5, 10, PHYSIO_ID, TODAY, NOW);
 
-        assertThatThrownBy(() -> record.openTreatment(diagnosis(), treatment(5, 10), PHYSIO_ID, TODAY, NOW))
+        assertThatThrownBy(() -> record.openTreatment(treatment(), PHYSIO_ID, TODAY, NOW))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage(ClinicalRecord.ACTIVE_TREATMENT_EXISTS);
         assertThat(record.getTreatments()).hasSize(1);
@@ -53,10 +79,10 @@ class ClinicalRecordTests {
     @Test
     void aNewTreatmentCanStartOnceThePreviousOneIsClosed() {
         ClinicalRecord record = ClinicalRecord.create(15L, history(), PHYSIO_ID, NOW);
-        Treatment first = record.openTreatment(diagnosis(), treatment(5, 10), PHYSIO_ID, TODAY, NOW);
+        Treatment first = AssessedTreatments.open(record, diagnosis(), 5, 10, PHYSIO_ID, TODAY, NOW);
         ReflectionTestUtils.setField(first, "status", TreatmentStatus.COMPLETED);
 
-        Treatment second = record.openTreatment(diagnosis(), treatment(3, 6), 8L, TODAY, NOW);
+        Treatment second = record.openTreatment(treatment(), 8L, TODAY, NOW);
 
         assertThat(record.getTreatments()).containsExactly(first, second);
         assertThat(second.currentResponsible()).hasValueSatisfying(
@@ -67,8 +93,9 @@ class ClinicalRecordTests {
     @ValueSource(ints = {-1, 11})
     void painScoreMustBeBetweenZeroAndTen(int painScore) {
         ClinicalRecord record = ClinicalRecord.create(15L, history(), PHYSIO_ID, NOW);
+        Treatment treatment = record.openTreatment(treatment(), PHYSIO_ID, TODAY, NOW);
 
-        assertThatThrownBy(() -> record.openTreatment(diagnosis(), treatment(painScore, 10), PHYSIO_ID, TODAY, NOW))
+        assertThatThrownBy(() -> treatment.changeInitialPainScore(painScore, PHYSIO_ID, NOW))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage(Treatment.PAIN_SCORE_OUT_OF_RANGE);
     }
@@ -77,9 +104,9 @@ class ClinicalRecordTests {
     @ValueSource(ints = {0, -3})
     void plannedSessionsMustBePositive(int plannedSessions) {
         ClinicalRecord record = ClinicalRecord.create(15L, history(), PHYSIO_ID, NOW);
+        Treatment treatment = record.openTreatment(treatment(), PHYSIO_ID, TODAY, NOW);
 
-        assertThatThrownBy(() -> record.openTreatment(diagnosis(), treatment(5, plannedSessions), PHYSIO_ID, TODAY,
-                NOW))
+        assertThatThrownBy(() -> treatment.changePlannedSessions(plannedSessions, PHYSIO_ID, NOW))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage(Treatment.PLANNED_SESSIONS_NOT_POSITIVE);
     }
@@ -87,7 +114,7 @@ class ClinicalRecordTests {
     @Test
     void updateReplacesTheHistoryAndRecordsWhoAndWhenWithoutTouchingTheTreatments() {
         ClinicalRecord record = ClinicalRecord.create(15L, history(), PHYSIO_ID, NOW);
-        Treatment treatment = record.openTreatment(diagnosis(), treatment(5, 10), PHYSIO_ID, TODAY, NOW);
+        Treatment treatment = AssessedTreatments.open(record, diagnosis(), 5, 10, PHYSIO_ID, TODAY, NOW);
         Instant later = NOW.plusSeconds(3600);
         ClinicalHistoryData edited = new ClinicalHistoryData("Fuma 2 cigarrillos al día ", "Natación", "Penicilina",
                 "Paracetamol", "Diabetes tipo 2", "Ninguno", "Padre hipertenso");
@@ -121,10 +148,9 @@ class ClinicalRecordTests {
                 "Ninguno");
     }
 
-    static TreatmentData treatment(int painScore, int plannedSessions) {
-        return new TreatmentData(" Dolor lumbar ", "Tres semanas", "Dr. Andrade", "Radiografía",
-                Severity.MODERATE, "Punzante", "Lumbar", painScore, "Intermitente", "3 por semana",
-                "Reducir el dolor", plannedSessions);
+    /** MEJ-13: a new treatment only has its chief complaint; the referring physician is optional. */
+    static TreatmentData treatment() {
+        return new TreatmentData(" Dolor lumbar ", "  ");
     }
 
     static Icd10Diagnosis diagnosis() {

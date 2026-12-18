@@ -1,3 +1,5 @@
+@use 'breakpoints' as bp;
+
 :host {
   display: block;
 }
@@ -19,8 +21,49 @@ mat-progress-bar {
   align-items: stretch;
 }
 
+// TEC-18: under the three cards, a 12-column grid: the pain map in 8 columns and the appointments and the
+// consents in a side column of 4 (one column under the large window class); the sessions below, full width
 .sessions {
-  margin-top: 24px;
+  display: block;
+  margin-top: var(--re-space-6);
+}
+
+.lower {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--re-space-5);
+  align-items: start;
+  margin-top: var(--re-space-6);
+}
+
+.main,
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--re-space-5);
+  min-width: 0;
+}
+
+@include bp.from(large) {
+  .lower {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .main {
+    grid-column: span 8;
+  }
+
+  .side {
+    grid-column: span 4;
+  }
+
+  // Without a treatment the appointments and the consents share the row
+  .side:only-child {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
 }
 
 .load-error {

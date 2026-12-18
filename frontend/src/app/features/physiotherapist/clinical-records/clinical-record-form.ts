@@ -17,26 +17,24 @@ import { EmptyState } from '../../../shared/ui/empty-state';
 import { FormSection } from '../../../shared/ui/form-section';
 import { PageHeader } from '../../../shared/ui/page-header';
 // GET /api/patients/{id} is shared by the administrator and the physiotherapist (personal data only)
-import { PatientApi } from '../../admin/patients/patient-api';
-import { CLINICAL_HISTORY_FIELDS, SEVERITIES, SEVERITY_LABELS } from './clinical-labels';
+import { PatientApi } from '../../../shared/people/patient-api';
+import { CLINICAL_HISTORY_FIELDS } from './clinical-labels';
 import {
   ClinicalHistoryRequest,
+  ClinicalRecord,
   ClinicalRecordApi,
   EXISTING_CLINICAL_RECORD_ID,
-  Icd10Diagnosis,
-  Severity,
+  Treatment,
   TreatmentRequest,
 } from './clinical-record-api';
-import { Icd10Picker } from './icd10-picker';
 import { PatientSummaryCard, SummaryCardPatient } from './patient-summary-card';
 
 /** Same limit as the backend for the free-text columns. */
 const TEXT_MAX = 4000;
-const WHOLE_NUMBER = /^\d+$/;
 
 const SAVED_MESSAGES: Record<FormMode, string> = {
-  record: 'Historial clínico creado correctamente.',
-  treatment: 'Tratamiento creado correctamente.',
+  record: 'Historial clínico creado. Complete la valoración.',
+  treatment: 'Tratamiento creado. Complete la valoración.',
   edit: 'Historial clínico actualizado correctamente.',
 };
 
@@ -51,16 +49,19 @@ type FormMode = 'record' | 'treatment' | 'edit';
 /**
  * Clinical record form of the physiotherapist (HU-07 and HU-09, sections of prototype 04).
  *
- * - `/physio/patients/:patientId/clinical-record/new` creates the clinical record (habits and medical history) with
- *   its first treatment.
+ * - `/physio/patients/:patientId/clinical-record/new` creates the clinical record with its first treatment.
  * - `/physio/patients/:patientId/clinical-record/:recordId/treatments/new` opens a new treatment on an existing
- *   record (diagnostic information, pain assessment and therapy plan only).
+ *   record.
+ *
+ * Since MEJ-13 (the clinical order: first the assessment, then the diagnosis and the plan) both ask only for the chief
+ * complaint and, optionally, the referring physician; the treatment starts "En valoración" and the form opens its
+ * structured assessment, where the ICD-10 diagnosis, the severity, the plan and the pain map (the initial EVA) are
+ * recorded.
  * - `/physio/patients/:patientId/clinical-record/edit` edits the habits and medical history only, preloaded from the
  *   record (HU-09); the treatments are not touched.
  *
- * The ICD-10 diagnosis must be chosen from the catalog, the initial EVA is 0–10 and the planned sessions are above 0;
- * the authenticated physiotherapist becomes the current responsible of the treatment. After saving, the form goes to
- * the clinical record view.
+ * The authenticated physiotherapist becomes the current responsible of the treatment. After saving a record or a
+ * treatment the form opens its assessment; after editing the history, the clinical record view.
  */
 @Component({
   selector: 'app-clinical-record-form',
@@ -73,11 +74,9 @@ type FormMode = 'record' | 'treatment' | 'edit';
     MatIconModule,
     MatInputModule,
     MatProgressSpinnerModule,
-    MatSelectModule,
     PageHeader,
     FormSection,
     EmptyState,
-    Icd10Picker,
     PatientSummaryCard,
   ],
   templateUrl: './clinical-record-form.html',
@@ -108,8 +107,6 @@ export class ClinicalRecordForm {
   protected readonly backLink = this.isEdit ? this.recordView : '/physio/patients';
 
   protected readonly textMax = TEXT_MAX;
-  protected readonly severities = SEVERITIES;
-  protected readonly severityLabels = SEVERITY_LABELS;
   protected readonly historyFields = CLINICAL_HISTORY_FIELDS;
   protected readonly submitLabels: Record<FormMode, string> = {
     record: 'Guardar historial',
@@ -131,30 +128,9 @@ export class ClinicalRecordForm {
       familyHistory: ['', this.text],
     }),
     treatment: this.fb.group({
-      chiefComplaint: ['', this.text],
-      currentIllness: ['', this.text],
-      diagnosis: [null as Icd10Diagnosis | null, Validators.required],
-      referringPhysician: ['', [Validators.required, Validators.maxLength(150)]],
-      complementaryTests: ['', this.text],
-      severity: [null as Severity | null, Validators.required],
-      painType: ['', [Validators.required, Validators.maxLength(50)]],
-      painLocation: ['', [Validators.required, Validators.maxLength(100)]],
-      initialPainScore: [
-        null as number | null,
-        [
-          Validators.required,
-          Validators.min(0),
-          Validators.max(10),
-          Validators.pattern(WHOLE_NUMBER),
-        ],
-      ],
-      painFrequency: ['', [Validators.required, Validators.maxLength(50)]],
-      sessionFrequency: ['', [Validators.required, Validators.maxLength(50)]],
-      goal: ['', this.text],
-      plannedSessions: [
-        null as number | null,
-        [Validators.required, Validators.min(1), Validators.pattern(WHOLE_NUMBER)],
-      ],
+      chiefComplaint: ['', [Validators.required, Validators.maxLength(200)]],
+      // MEJ-13: optional
+      referringPhysician: ['', Validators.maxLength(150)],
     }),
   });
   protected readonly treatment = this.form.controls.treatment;
@@ -169,8 +145,8 @@ export class ClinicalRecordForm {
   protected readonly responsibleName = computed(() => this.auth.user()?.fullName ?? '');
 
   constructor() {
-    if (this.mode === 'treatment') {
-      // A new treatment does not touch the habits and medical history of the record
+    if (this.mode !== 'edit') {
+      // MEJ-08: the history is recorded in the assessment ("Antecedentes"), not in this form
       this.form.controls.history.disable();
     }
     if (this.isEdit) {
@@ -178,7 +154,11 @@ export class ClinicalRecordForm {
       this.treatment.disable();
       this.api.findRecord(this.patientId).subscribe({
         next: (record) => {
-          this.form.controls.history.patchValue(record.clinicalRecord);
+          // The free text recorded before MEJ-08 may be empty (null)
+          const history = record.clinicalRecord;
+          for (const field of this.historyFields) {
+            this.form.controls.history.controls[field.name].setValue(history[field.name] ?? '');
+          }
           this.patient.set(record.patient);
         },
         error: (error: unknown) =>
@@ -206,9 +186,14 @@ export class ClinicalRecordForm {
     this.errorMessage.set(null);
 
     this.request().subscribe({
-      next: () => {
+      next: (saved) => {
         this.snackBar.open(SAVED_MESSAGES[this.mode], 'Cerrar', { duration: 5000 });
-        void this.router.navigateByUrl(this.recordView);
+        const treatmentId = this.savedTreatmentId(saved);
+        void this.router.navigateByUrl(
+          treatmentId === null
+            ? this.recordView
+            : `/physio/patients/${this.patientId}/treatments/${treatmentId}/assessment`,
+        );
       },
       error: (error: unknown) => {
         this.submitting.set(false);
@@ -217,15 +202,24 @@ export class ClinicalRecordForm {
     });
   }
 
+  /** The treatment just created (MEJ-08: its assessment opens next), or null when the history was edited. */
+  private savedTreatmentId(saved: unknown): number | null {
+    switch (this.mode) {
+      case 'record':
+        return (saved as ClinicalRecord).treatments[0]?.id ?? null;
+      case 'treatment':
+        return (saved as Treatment).id;
+      default:
+        return null;
+    }
+  }
+
   private request(): Observable<unknown> {
     switch (this.mode) {
       case 'edit':
         return this.api.updateHistory(this.patientId, this.historyRequest());
       case 'record':
-        return this.api.createRecord(this.patientId, {
-          ...this.historyRequest(),
-          treatment: this.treatmentRequest(),
-        });
+        return this.api.createRecord(this.patientId, { treatment: this.treatmentRequest() });
       case 'treatment':
         return this.api.openTreatment(this.recordId!, this.treatmentRequest());
     }
@@ -247,19 +241,8 @@ export class ClinicalRecordForm {
   private treatmentRequest(): TreatmentRequest {
     const value = this.treatment.getRawValue();
     return {
-      diagnosisCode: value.diagnosis!.code,
       chiefComplaint: value.chiefComplaint.trim(),
-      currentIllness: value.currentIllness.trim(),
-      referringPhysician: value.referringPhysician.trim(),
-      complementaryTests: value.complementaryTests.trim(),
-      severity: value.severity!,
-      painType: value.painType.trim(),
-      painLocation: value.painLocation.trim(),
-      initialPainScore: Number(value.initialPainScore),
-      painFrequency: value.painFrequency.trim(),
-      sessionFrequency: value.sessionFrequency.trim(),
-      goal: value.goal.trim(),
-      plannedSessions: Number(value.plannedSessions),
+      referringPhysician: value.referringPhysician.trim() || null,
     };
   }
 

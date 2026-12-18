@@ -15,6 +15,9 @@ import org.springframework.data.domain.Pageable;
 /**
  * Builds the JPQL of {@link TreatmentReportQueries} with only the criteria that were sent: PostgreSQL cannot type a
  * null parameter in {@code :param IS NULL}. Values are always bind parameters, never concatenated into the query.
+ * <p>
+ * MEJ-13: the reports never count nor list a treatment IN_ASSESSMENT, and a treatment abandoned during its
+ * assessment has no diagnosis, so the diagnosis is a left join (the list shows it "Sin diagnóstico").
  */
 class TreatmentReportQueriesImpl implements TreatmentReportQueries {
 
@@ -25,7 +28,7 @@ class TreatmentReportQueriesImpl implements TreatmentReportQueries {
     private static final String ROW = """
             SELECT new ec.rehabelite.clinicalrecords.domain.TreatmentListRow(t.id, r.patientId, t.status,
                    t.startDate, t.initialPainScore, t.plannedSessions, d.code, d.description, a.physiotherapistId)
-            FROM Treatment t JOIN t.clinicalRecord r JOIN t.diagnosis d""" + CURRENT_RESPONSIBLE;
+            FROM Treatment t JOIN t.clinicalRecord r LEFT JOIN t.diagnosis d""" + CURRENT_RESPONSIBLE;
 
     private static final String ORDER = " ORDER BY t.startDate DESC, t.id DESC";
 
@@ -86,6 +89,7 @@ class TreatmentReportQueriesImpl implements TreatmentReportQueries {
      */
     private static String where(ReportCriteria criteria) {
         List<String> conditions = new ArrayList<>();
+        conditions.add("t.status <> :inAssessment");
         if (criteria.status() != null) {
             conditions.add("t.status = :status");
         }
@@ -100,10 +104,11 @@ class TreatmentReportQueriesImpl implements TreatmentReportQueries {
                     (t.status = :active OR t.startDate >= :from OR EXISTS (SELECT c.id FROM TreatmentStatusChange c
                      WHERE c.treatment = t AND c.changedAt >= :fromInstant))""");
         }
-        return conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
+        return " WHERE " + String.join(" AND ", conditions);
     }
 
     private static void bind(Query query, ReportCriteria criteria) {
+        query.setParameter("inAssessment", TreatmentStatus.IN_ASSESSMENT);
         if (criteria.status() != null) {
             query.setParameter("status", criteria.status());
         }

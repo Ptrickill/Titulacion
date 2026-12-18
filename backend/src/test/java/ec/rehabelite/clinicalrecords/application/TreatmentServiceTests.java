@@ -19,14 +19,13 @@ import ec.rehabelite.auth.CurrentUserProvider;
 import ec.rehabelite.auth.StaffDirectory;
 import ec.rehabelite.auth.StaffMember;
 import ec.rehabelite.clinicalrecords.application.TreatmentService.TreatmentHistory;
+import ec.rehabelite.clinicalrecords.domain.AssessedTreatments;
 import ec.rehabelite.clinicalrecords.domain.ClinicalHistoryData;
 import ec.rehabelite.clinicalrecords.domain.ClinicalRecord;
 import ec.rehabelite.clinicalrecords.domain.Icd10Diagnosis;
 import ec.rehabelite.clinicalrecords.domain.ResponsibleAssignment;
 import ec.rehabelite.clinicalrecords.domain.ResponsibleAssignmentRepository;
-import ec.rehabelite.clinicalrecords.domain.Severity;
 import ec.rehabelite.clinicalrecords.domain.Treatment;
-import ec.rehabelite.clinicalrecords.domain.TreatmentData;
 import ec.rehabelite.clinicalrecords.domain.TreatmentRepository;
 import ec.rehabelite.clinicalrecords.domain.TreatmentStatus;
 import ec.rehabelite.clinicalrecords.domain.TreatmentStatusChange;
@@ -72,9 +71,8 @@ class TreatmentServiceTests {
     void setUp() {
         ClinicalRecord record = ClinicalRecord.create(15L, new ClinicalHistoryData("No fuma", "Camina", "Ninguna",
                 "Ninguna", "Ninguno", "Ninguno", "Ninguno"), PHYSIO_ID, OPENED_AT);
-        treatment = record.openTreatment(diagnosis(), new TreatmentData("Dolor lumbar", "Tres semanas",
-                "Dr. Andrade", "Radiografía", Severity.MODERATE, "Punzante", "Lumbar", 7, "Intermitente",
-                "3 por semana", "Reducir el dolor", 12), PHYSIO_ID, LocalDate.of(2026, 10, 1), OPENED_AT);
+        treatment = AssessedTreatments.open(record, diagnosis(), 7, 12, PHYSIO_ID, LocalDate.of(2026, 10, 1),
+                OPENED_AT);
         ReflectionTestUtils.setField(treatment, "id", TREATMENT_ID);
         when(treatmentRepository.findForUpdate(TREATMENT_ID)).thenReturn(Optional.of(treatment));
         when(currentUserProvider.currentUserId()).thenReturn(Optional.of(OTHER_PHYSIO_ID));

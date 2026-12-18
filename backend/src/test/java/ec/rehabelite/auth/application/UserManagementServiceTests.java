@@ -11,148 +11,131 @@ import static org.mockito.Mockito.when;
 
 import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
+import ec.rehabelite.auth.AccountDeactivated;
+import ec.rehabelite.auth.CurrentUser;
 import ec.rehabelite.auth.CurrentUserProvider;
-import ec.rehabelite.auth.PortalAccountCreated;
+import ec.rehabelite.auth.PortalAccessPolicy;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.domain.User;
 import ec.rehabelite.auth.domain.UserRepository;
 import ec.rehabelite.shared.domain.BusinessRuleException;
+import ec.rehabelite.shared.domain.ForbiddenOperationException;
 import ec.rehabelite.shared.domain.ResourceNotFoundException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class UserManagementServiceTests {
 
     private static final Long ADMIN_ID = 1L;
-    private static final Long NEW_USER_ID = 40L;
+    private static final Long USER_ID = 40L;
     private static final Instant NOW = Instant.parse("2026-10-29T14:00:00Z");
-    private static final String PASSWORD = "Clave.Inicial2026";
 
     private final UserRepository userRepository = mock(UserRepository.class);
-    private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
+    private final AccountLinkSender linkSender = mock(AccountLinkSender.class);
     private final CurrentUserProvider currentUserProvider = mock(CurrentUserProvider.class);
     private final AuditLogService auditLogService = mock(AuditLogService.class);
+
+    private final PortalAccessPolicy portalAccessPolicy = mock(PortalAccessPolicy.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final UserManagementService service = new UserManagementService(userRepository, linkSender,
+            currentUserProvider, auditLogService, portalAccessPolicy, events, Clock.fixed(NOW, ZoneOffset.UTC));
 
-    private final UserManagementService service = new UserManagementService(userRepository, passwordEncoder,
-            currentUserProvider, auditLogService, events, Clock.fixed(NOW, ZoneOffset.UTC));
-
+    /** The operations director acts by default (MEJ-05: staff accounts); the tests of patients act as the reception. */
     @BeforeEach
     void setUp() {
-        when(currentUserProvider.currentUserId()).thenReturn(Optional.of(ADMIN_ID));
-        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
-            User user = invocation.getArgument(0);
-            ReflectionTestUtils.setField(user, "id", NEW_USER_ID);
-            return user;
-        });
+        actAs(Role.OPERATIONS_DIRECTOR);
     }
 
     @Test
-    void createsAnActiveAccountWithABcryptPasswordAndAuditsIt() {
-        User user = service.create(new CreateUserCommand(" Lucia.Mora@RehabElite.test ", " Lucía Mora ",
-                Role.PHYSIOTHERAPIST, PASSWORD, null));
+    void resendsTheInvitationOfAPendingAccount() {
+        User pending = pendingUser(USER_ID);
 
-        assertThat(user.getEmail()).isEqualTo("lucia.mora@rehabelite.test");
-        assertThat(user.getFullName()).isEqualTo("Lucía Mora");
-        assertThat(user.isActive()).isTrue();
-        assertThat(user.getFailedAttempts()).isZero();
-        assertThat(user.getCreatedBy()).isEqualTo(ADMIN_ID);
-        assertThat(user.getCreatedAt()).isEqualTo(NOW);
-        assertThat(user.getPasswordHash()).startsWith("$2").isNotEqualTo(PASSWORD);
-        assertThat(passwordEncoder.matches(PASSWORD, user.getPasswordHash())).isTrue();
-        verify(auditLogService).record(AuditAction.CREATE, UserManagementService.AUDITED_ENTITY, NEW_USER_ID);
-        verifyNoInteractions(events);
+        service.resendInvitation(USER_ID);
+
+        verify(auditLogService)
+                .record(AuditAction.INVITATION_RESENT, UserManagementService.AUDITED_ENTITY, USER_ID);
+        verify(linkSender).sendActivation(pending, NOW);
     }
 
     @Test
-    void rejectsAnEmailThatIsAlreadyRegistered() {
-        when(userRepository.existsByEmail("ana@rehabelite.test")).thenReturn(true);
+    void resendsTheConfirmationOfAPendingEmailChange() {
+        User user = existingUser(USER_ID, Role.PHYSIOTHERAPIST);
+        user.requestEmailChange("nuevo@rehabelite.test", ADMIN_ID, NOW);
 
-        assertThatThrownBy(() -> service.create(
-                new CreateUserCommand("ANA@rehabelite.test", "Ana", Role.ADMINISTRATOR, PASSWORD, null)))
+        service.resendInvitation(USER_ID);
+
+        verify(auditLogService)
+                .record(AuditAction.INVITATION_RESENT, UserManagementService.AUDITED_ENTITY, USER_ID);
+        verify(linkSender).sendEmailChange(user, NOW);
+    }
+
+    @Test
+    void onlyAnEnabledAccountThatWaitsForItsOwnerGetsALinkAgain() {
+        existingUser(USER_ID, Role.PHYSIOTHERAPIST);
+        User deactivated = pendingUser(41L);
+        deactivated.deactivate(ADMIN_ID, NOW);
+
+        assertThatThrownBy(() -> service.resendInvitation(USER_ID))
                 .isInstanceOf(BusinessRuleException.class)
-                .hasMessage(UserManagementService.DUPLICATE_EMAIL);
-        verify(userRepository, never()).save(any());
-        verifyNoInteractions(auditLogService);
-    }
-
-    @Test
-    void patientAccountRequiresAPatient() {
-        assertThatThrownBy(() -> service.create(
-                new CreateUserCommand("rosa@rehabelite.test", "Rosa", Role.PATIENT, PASSWORD, null)))
+                .hasMessage(UserManagementService.NOT_PENDING);
+        assertThatThrownBy(() -> service.resendInvitation(41L))
                 .isInstanceOf(BusinessRuleException.class)
-                .hasMessage(UserManagementService.PATIENT_REQUIRED);
-        verify(userRepository, never()).save(any());
+                .hasMessage(UserManagementService.NOT_PENDING);
+        verifyNoInteractions(auditLogService, linkSender);
     }
 
     @Test
-    void onlyPatientAccountsCanBeLinkedToAPatient() {
-        assertThatThrownBy(() -> service.create(
-                new CreateUserCommand("rosa@rehabelite.test", "Rosa", Role.PHYSIOTHERAPIST, PASSWORD, 15L)))
-                .isInstanceOf(BusinessRuleException.class)
-                .hasMessage(UserManagementService.PATIENT_NOT_ALLOWED);
-    }
+    void resendingToAnUnknownAccountIsNotFound() {
+        when(userRepository.findById(99L)).thenReturn(Optional.empty());
 
-    @Test
-    void patientAccountAsksThePatientsModuleToLinkIt() {
-        User user = service.create(new CreateUserCommand("rosa@rehabelite.test", "Rosa Ortiz", Role.PATIENT,
-                PASSWORD, 15L));
-
-        assertThat(user.getRole()).isEqualTo(Role.PATIENT);
-        verify(events).publishEvent(new PortalAccountCreated(NEW_USER_ID, 15L));
-        verify(auditLogService).record(AuditAction.CREATE, UserManagementService.AUDITED_ENTITY, NEW_USER_ID);
-    }
-
-    @Test
-    void rejectsPasswordsLongerThanBcryptAllows() {
-        String longPassword = "ñ".repeat(37) + "1"; // 75 bytes in UTF-8 but only 38 characters
-
-        assertThatThrownBy(() -> service.create(
-                new CreateUserCommand("ana@rehabelite.test", "Ana", Role.ADMINISTRATOR, longPassword, null)))
-                .isInstanceOf(BusinessRuleException.class)
-                .hasMessage(UserManagementService.PASSWORD_TOO_LONG);
+        assertThatThrownBy(() -> service.resendInvitation(99L))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage(UserManagementService.USER_NOT_FOUND);
     }
 
     @Test
     void deactivatesAnAccountAndAuditsTheStatusChange() {
-        User user = existingUser(NEW_USER_ID, Role.PHYSIOTHERAPIST);
+        User user = existingUser(USER_ID, Role.PHYSIOTHERAPIST);
 
-        User result = service.changeStatus(NEW_USER_ID, false);
+        User result = service.changeStatus(USER_ID, false);
 
         assertThat(result.isActive()).isFalse();
         assertThat(result.getUpdatedBy()).isEqualTo(ADMIN_ID);
         assertThat(result.getUpdatedAt()).isEqualTo(NOW);
         assertThat(result).isSameAs(user);
-        verify(auditLogService).record(AuditAction.STATUS_CHANGE, UserManagementService.AUDITED_ENTITY, NEW_USER_ID);
+        verify(auditLogService).record(AuditAction.STATUS_CHANGE, UserManagementService.AUDITED_ENTITY, USER_ID);
+        // TEC-17: appointments hears about it and cancels the physiotherapist's future appointments
+        verify(events).publishEvent(new AccountDeactivated(USER_ID, Role.PHYSIOTHERAPIST));
     }
 
     @Test
     void reactivatesAnAccountWithoutFailedAttemptsOrLock() {
-        User user = existingUser(NEW_USER_ID, Role.PATIENT);
+        actAs(Role.ADMINISTRATOR);
+        User user = existingUser(USER_ID, Role.PATIENT);
         for (int attempt = 0; attempt < User.MAX_FAILED_ATTEMPTS; attempt++) {
             user.registerFailedAttempt(NOW);
         }
         user.deactivate(ADMIN_ID, NOW);
 
-        User result = service.changeStatus(NEW_USER_ID, true);
+        User result = service.changeStatus(USER_ID, true);
 
         assertThat(result.isActive()).isTrue();
         assertThat(result.getFailedAttempts()).isZero();
         assertThat(result.isLocked(NOW)).isFalse();
-        verify(auditLogService).record(AuditAction.STATUS_CHANGE, UserManagementService.AUDITED_ENTITY, NEW_USER_ID);
+        verify(auditLogService).record(AuditAction.STATUS_CHANGE, UserManagementService.AUDITED_ENTITY, USER_ID);
+        verify(events, never()).publishEvent(any(Object.class));
     }
 
     @Test
-    void administratorsCannotDeactivateTheirOwnAccount() {
-        User self = existingUser(ADMIN_ID, Role.ADMINISTRATOR);
+    void directorsCannotDeactivateTheirOwnAccount() {
+        User self = existingUser(ADMIN_ID, Role.OPERATIONS_DIRECTOR);
 
         assertThatThrownBy(() -> service.changeStatus(ADMIN_ID, false))
                 .isInstanceOf(BusinessRuleException.class)
@@ -163,14 +146,15 @@ class UserManagementServiceTests {
 
     @Test
     void askingForTheCurrentStatusChangesNothing() {
-        User user = existingUser(NEW_USER_ID, Role.OPERATIONS_DIRECTOR);
+        User user = existingUser(USER_ID, Role.OPERATIONS_DIRECTOR);
+        when(userRepository.lockActiveDirectors()).thenReturn(List.of(user));
 
-        User result = service.changeStatus(NEW_USER_ID, true);
+        User result = service.changeStatus(USER_ID, true);
 
         assertThat(result.isActive()).isTrue();
         assertThat(result.getUpdatedAt()).isNull();
         assertThat(result).isSameAs(user);
-        verifyNoInteractions(auditLogService);
+        verifyNoInteractions(auditLogService, events);
     }
 
     @Test
@@ -181,6 +165,69 @@ class UserManagementServiceTests {
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage(UserManagementService.USER_NOT_FOUND);
         verifyNoInteractions(auditLogService);
+    }
+
+    @Test
+    void theReceptionManagesOnlyPatientAccountsAndTheDirectorOnlyStaffAccounts() {
+        existingUser(USER_ID, Role.PHYSIOTHERAPIST);
+        existingUser(41L, Role.PATIENT);
+
+        actAs(Role.ADMINISTRATOR);
+        assertThatThrownBy(() -> service.changeStatus(USER_ID, false))
+                .isInstanceOf(ForbiddenOperationException.class)
+                .hasMessage(UserManagementService.NOT_MANAGED);
+        assertThatThrownBy(() -> service.resendInvitation(USER_ID))
+                .isInstanceOf(ForbiddenOperationException.class);
+
+        actAs(Role.OPERATIONS_DIRECTOR);
+        assertThatThrownBy(() -> service.changeStatus(41L, false))
+                .isInstanceOf(ForbiddenOperationException.class)
+                .hasMessage(UserManagementService.NOT_MANAGED);
+        assertThatThrownBy(() -> service.resendInvitation(41L))
+                .isInstanceOf(ForbiddenOperationException.class);
+
+        for (Role role : List.of(Role.PHYSIOTHERAPIST, Role.PATIENT)) {
+            actAs(role);
+            assertThatThrownBy(() -> service.changeStatus(41L, false))
+                    .isInstanceOf(ForbiddenOperationException.class);
+        }
+        verifyNoInteractions(auditLogService, linkSender);
+    }
+
+    @Test
+    void theLastActiveOperationsDirectorIsNeverDeactivated() {
+        User lastDirector = existingUser(USER_ID, Role.OPERATIONS_DIRECTOR);
+        when(userRepository.lockActiveDirectors()).thenReturn(List.of(lastDirector));
+
+        assertThatThrownBy(() -> service.changeStatus(USER_ID, false))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(UserManagementService.LAST_ACTIVE_DIRECTOR);
+        assertThat(lastDirector.isActive()).isTrue();
+        verifyNoInteractions(auditLogService);
+    }
+
+    @Test
+    void aDirectorIsDeactivatedWhileAnotherOneStaysActive() {
+        User director = existingUser(USER_ID, Role.OPERATIONS_DIRECTOR);
+        User other = existingUser(42L, Role.OPERATIONS_DIRECTOR);
+        when(userRepository.lockActiveDirectors()).thenReturn(List.of(director, other));
+
+        assertThat(service.changeStatus(USER_ID, false).isActive()).isFalse();
+        verify(userRepository).lockActiveDirectors();
+    }
+
+    private void actAs(Role role) {
+        when(currentUserProvider.currentUser())
+                .thenReturn(Optional.of(new CurrentUser(ADMIN_ID, "actor@rehabelite.test", "Actor", role)));
+        when(currentUserProvider.currentUserId()).thenReturn(Optional.of(ADMIN_ID));
+    }
+
+    private User pendingUser(Long id) {
+        User user = User.invite("pendiente" + id + "@rehabelite.test", "Pendiente " + id, Role.PHYSIOTHERAPIST,
+                ADMIN_ID, NOW.minusSeconds(3600));
+        ReflectionTestUtils.setField(user, "id", id);
+        when(userRepository.findById(id)).thenReturn(Optional.of(user));
+        return user;
     }
 
     private User existingUser(Long id, Role role) {

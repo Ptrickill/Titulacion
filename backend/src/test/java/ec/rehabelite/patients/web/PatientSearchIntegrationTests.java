@@ -10,13 +10,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import ec.rehabelite.AbstractIntegrationTest;
 import ec.rehabelite.TestPatients;
+import ec.rehabelite.TestUnique;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
 import ec.rehabelite.auth.domain.UserRepository;
 import java.time.Instant;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,8 +53,7 @@ class PatientSearchIntegrationTests extends AbstractIntegrationTest {
     @BeforeEach
     void setUp() {
         adminToken = tokenOf(Role.ADMINISTRATOR);
-        tag = "Zq" + ThreadLocalRandom.current().ints(8, 'a', 'z' + 1)
-                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append);
+        tag = "Zq" + TestUnique.letters(8);
     }
 
     @Test
@@ -145,7 +144,13 @@ class PatientSearchIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.content[0].age").isNumber())
                 .andExpect(jsonPath("$.content[0].phone").exists())
                 .andExpect(jsonPath("$.content[0].email").exists())
-                .andExpect(jsonPath("$.content[0].length()").value(8))
+                // MEJ-03 adds needsCompletion ("Datos por completar"), which is not clinical data either
+                .andExpect(jsonPath("$.content[0].needsCompletion").value(false))
+                // MEJ-15 adds identification ("Cédula …" or "Pasaporte (…) …")
+                .andExpect(jsonPath("$.content[0].identification").value(startsWith("Cédula ")))
+                // MEJ-16 adds consentPending (the booking wizard shows it)
+                .andExpect(jsonPath("$.content[0].consentPending").value(false))
+                .andExpect(jsonPath("$.content[0].length()").value(11))
                 .andExpect(jsonPath("$.content[0].diagnosis").doesNotExist())
                 .andExpect(jsonPath("$.content[0].treatments").doesNotExist());
     }

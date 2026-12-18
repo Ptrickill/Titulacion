@@ -1,0 +1,61 @@
+:host {
+  display: block;
+}
+
+// TEC-18: a 12-column grid: the province, the canton and the parish in four columns each; the main street in
+// five, the number, a short field, in three and the cross street in four
+.address {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 4px 16px;
+
+  > * {
+    grid-column: span 4;
+  }
+
+  > .main-street {
+    grid-column: span 5;
+  }
+
+  > .number {
+    grid-column: span 3;
+  }
+}
+
+.address > .full {
+  grid-column: 1 / -1;
+}
+
+mat-form-field {
+  align-self: start;
+}
+
+.load-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  color: var(--re-danger);
+  background: var(--re-danger-bg);
+  border: 1px solid var(--re-danger-border);
+  border-radius: var(--re-radius-sm);
+  font-size: 13px;
+
+  span {
+    flex: 1 1 220px;
+  }
+}
+
+@media (max-width: 719.98px) {
+  .address {
+    grid-template-columns: minmax(0, 1fr);
+
+    > *,
+    > .main-street,
+    > .number {
+      grid-column: 1 / -1;
+    }
+  }
+}

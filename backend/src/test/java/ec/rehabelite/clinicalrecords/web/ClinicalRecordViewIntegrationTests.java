@@ -11,6 +11,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import ec.rehabelite.AbstractIntegrationTest;
+import ec.rehabelite.TestClinicalText;
+import ec.rehabelite.TestClinicalRecords;
 import ec.rehabelite.TestPatients;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
@@ -71,9 +73,46 @@ class ClinicalRecordViewIntegrationTests extends AbstractIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, bearer(physioToken))
                         .contentType(MediaType.APPLICATION_JSON).content(recordBody(treatmentBody(6, 12, "M54.5"))))
                 .andExpect(status().isCreated());
+        TestClinicalRecords.assessAsBefore(jdbc, patientId, treatmentBody(6, 12, "M54.5"));
         recordId = jdbc.queryForObject("SELECT id FROM clinical_records WHERE patient_id = ?", Long.class, patientId);
         firstTreatmentId = jdbc.queryForObject("SELECT id FROM treatments WHERE clinical_record_id = ?", Long.class,
                 recordId);
+    }
+
+    @Test
+    void showsThePhysiotherapistTheNameOfThePatientsInsurerWithThePlanOfBmi() throws Exception {
+        jdbc.update("""
+                UPDATE patients SET has_health_insurance = true, health_insurer_code = 'BMI_IGUALAS',
+                                    health_plan_type = 'CORPORATE'
+                WHERE id = ?""", patientId);
+
+        view(physioToken, patientId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.patient.hasHealthInsurance").value(true))
+                .andExpect(jsonPath("$.patient.healthInsurer").value("BMI Igualas Médicas (Corporativo)"))
+                // MEJ-21: its official form can be printed
+                .andExpect(jsonPath("$.patient.reimbursement").value("PRINTABLE_FORM"));
+
+        // "Otra (especifique)" shows its text; the patient asks the insurer for its form
+        jdbc.update("""
+                UPDATE patients SET health_insurer_code = 'OTHER', health_plan_type = NULL,
+                                    health_insurer_other = 'Aseguradora de Prueba'
+                WHERE id = ?""", patientId);
+        view(physioToken, patientId)
+                .andExpect(jsonPath("$.patient.healthInsurer").value("Aseguradora de Prueba"))
+                .andExpect(jsonPath("$.patient.reimbursement").value("FROM_INSURER"));
+
+        // MEJ-21: Saludsa handles the reimbursement online
+        jdbc.update("""
+                UPDATE patients SET health_insurer_code = 'SALUDSA', health_insurer_other = NULL WHERE id = ?""",
+                patientId);
+        view(physioToken, patientId).andExpect(jsonPath("$.patient.reimbursement").value("ONLINE"));
+
+        // With insurance but no insurer recorded yet, and without insurance: nothing about the reimbursement
+        jdbc.update("UPDATE patients SET health_insurer_code = NULL WHERE id = ?", patientId);
+        view(physioToken, patientId).andExpect(jsonPath("$.patient.reimbursement").isEmpty());
+        jdbc.update("UPDATE patients SET has_health_insurance = false WHERE id = ?", patientId);
+        view(physioToken, patientId).andExpect(jsonPath("$.patient.reimbursement").isEmpty());
     }
 
     @Test
@@ -90,6 +129,7 @@ class ClinicalRecordViewIntegrationTests extends AbstractIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, bearer(physioToken))
                         .contentType(MediaType.APPLICATION_JSON).content(treatmentBody(8, 10, "M75.1")))
                 .andExpect(status().isCreated());
+        TestClinicalRecords.assessAsBefore(jdbc, patientId, treatmentBody(8, 10, "M75.1"));
         Long activeId = jdbc.queryForObject(
                 "SELECT id FROM treatments WHERE clinical_record_id = ? AND status = 'ACTIVE'", Long.class, recordId);
         mockMvc.perform(put("/api/treatments/{id}/responsible", activeId)
@@ -108,7 +148,11 @@ class ClinicalRecordViewIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.patient.age").isNumber())
                 .andExpect(jsonPath("$.patient.sex").value("FEMALE"))
                 .andExpect(jsonPath("$.patient.email").value("paciente@rehabelite.test"))
-                .andExpect(jsonPath("$.patient.healthInsurance").value("Ninguno"))
+                .andExpect(jsonPath("$.patient.hasHealthInsurance").value(false))
+                .andExpect(jsonPath("$.patient.address").value(
+                        "Calle de prueba y Calle secundaria de prueba, Conocoto, Distrito Metropolitano de Quito, "
+                                + "Pichincha. Referencia: Referencia de prueba"))
+                .andExpect(jsonPath("$.patient.addressComplete").value(true))
                 .andExpect(jsonPath("$.patient.ethnicSelfIdentification").doesNotExist())
                 .andExpect(jsonPath("$.clinicalRecord.id").value(recordId))
                 .andExpect(jsonPath("$.clinicalRecord.habits").value("No fuma; café diario"))
@@ -188,10 +232,11 @@ class ClinicalRecordViewIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.familyHistory").value("Padre hipertenso"))
                 .andExpect(jsonPath("$.updatedAt").isNotEmpty());
 
-        Map<String, Object> row = jdbc.queryForMap("""
+        Map<String, Object> row = TestClinicalText.decryptColumns(jdbc.queryForMap("""
                 SELECT habits, physical_activity, current_medication, personal_history, created_by, updated_by,
                        updated_at
-                FROM clinical_records WHERE id = ?""", recordId);
+                FROM clinical_records WHERE id = ?""", recordId), "habits", "physical_activity",
+                "current_medication", "personal_history");
         assertThat(row)
                 .containsEntry("habits", "Fuma 2 cigarrillos al día")
                 .containsEntry("physical_activity", "Natación")
@@ -200,8 +245,9 @@ class ClinicalRecordViewIntegrationTests extends AbstractIntegrationTest {
                 .containsEntry("created_by", physio.getId())
                 .containsEntry("updated_by", editor.getId());
         assertThat(((Timestamp) row.get("updated_at")).toInstant()).isAfterOrEqualTo(before.minusSeconds(1));
-        assertThat(jdbc.queryForMap("SELECT status, updated_at, chief_complaint FROM treatments WHERE id = ?",
-                firstTreatmentId))
+        assertThat(TestClinicalText.decryptColumns(jdbc.queryForMap(
+                "SELECT status, updated_at, chief_complaint FROM treatments WHERE id = ?", firstTreatmentId),
+                "chief_complaint"))
                 .containsEntry("status", "ACTIVE")
                 .containsEntry("updated_at", null)
                 .containsEntry("chief_complaint", "Dolor lumbar al levantar peso");
@@ -240,7 +286,8 @@ class ClinicalRecordViewIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("El paciente no existe."));
 
-        assertThat(jdbc.queryForObject("SELECT habits FROM clinical_records WHERE id = ?", String.class, recordId))
+        assertThat(TestClinicalText.decrypt(
+                jdbc.queryForObject("SELECT habits FROM clinical_records WHERE id = ?", String.class, recordId)))
                 .isEqualTo("No fuma; café diario");
         assertThat(audit("UPDATE")).isEmpty();
     }
@@ -264,7 +311,8 @@ class ClinicalRecordViewIntegrationTests extends AbstractIntegrationTest {
 
         assertThat(audit("READ")).isEmpty();
         assertThat(audit("UPDATE")).isEmpty();
-        assertThat(jdbc.queryForObject("SELECT habits FROM clinical_records WHERE id = ?", String.class, recordId))
+        assertThat(TestClinicalText.decrypt(
+                jdbc.queryForObject("SELECT habits FROM clinical_records WHERE id = ?", String.class, recordId)))
                 .isEqualTo("No fuma; café diario");
     }
 

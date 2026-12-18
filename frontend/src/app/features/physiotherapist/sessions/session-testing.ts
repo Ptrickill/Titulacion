@@ -1,6 +1,7 @@
 import { Page } from '../../../core/http/page';
 import {
   PainPoint,
+  SoapDetails,
   TherapySession,
   TherapySessionVersion,
   TherapyTimeline,
@@ -137,6 +138,29 @@ export function fakeSession(id: number, overrides: Partial<TherapySession> = {})
     createdAt: '2026-11-04T14:40:00Z',
     updatedBy: null,
     updatedAt: null,
+    ...overrides,
+  };
+}
+
+/** MEJ-10: the SOAP details of a session, as the API answers them. */
+export function fakeSoap(overrides: Partial<SoapDetails> = {}): SoapDetails {
+  return {
+    comparedToPrevious: 'BETTER',
+    tolerance: 'GOOD',
+    measurements: [
+      { kind: 'ROM', code: 'KNEE_FLEXION', label: 'Rodilla · Flexión', side: 'LEFT', value: 110 },
+    ],
+    interventions: [{ code: 'MANUAL_THERAPY', label: 'Terapia manual', durationMinutes: 15 }],
+    homeExercises: [
+      {
+        code: 'QUADRICEPS_SET',
+        label: 'Contracción isométrica de cuádriceps',
+        sets: 3,
+        repetitions: 10,
+        timesPerDay: 2,
+        dosage: '3 series de 10 repeticiones, 2 veces al día',
+      },
+    ],
     ...overrides,
   };
 }

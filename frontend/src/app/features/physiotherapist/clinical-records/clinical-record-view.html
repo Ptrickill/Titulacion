@@ -5,13 +5,13 @@
 >
   <a
     actions
-    mat-stroked-button
-    class="edit"
-    [routerLink]="['/physio/patients', patientId, 'clinical-record', 'edit']"
-    [disabled]="!record()"
+    mat-flat-button
+    class="assessment"
+    [routerLink]="assessmentLink()"
+    [disabled]="!assessmentLink()"
   >
-    <mat-icon aria-hidden="true">edit</mat-icon>
-    Editar historial
+    <mat-icon aria-hidden="true">assignment</mat-icon>
+    Valoración
   </a>
   <a
     actions
@@ -33,6 +33,27 @@
     <mat-icon aria-hidden="true">timeline</mat-icon>
     Línea de tiempo
   </a>
+  <button
+    actions
+    mat-stroked-button
+    type="button"
+    class="export"
+    [matMenuTriggerFor]="exportMenu"
+    [disabled]="!record() || exporting()"
+  >
+    <mat-icon aria-hidden="true">download</mat-icon>
+    {{ exporting() ? 'Exportando…' : 'Exportar historia clínica' }}
+  </button>
+  <mat-menu #exportMenu="matMenu">
+    <button mat-menu-item type="button" (click)="exportRecord('pdf')">
+      <mat-icon aria-hidden="true">picture_as_pdf</mat-icon>
+      PDF
+    </button>
+    <button mat-menu-item type="button" (click)="exportRecord('json')">
+      <mat-icon aria-hidden="true">data_object</mat-icon>
+      JSON (portabilidad)
+    </button>
+  </mat-menu>
 </app-page-header>
 
 @if (loadError(); as error) {
@@ -57,10 +78,11 @@
         <header class="card-header">
           <span class="icon-tile" aria-hidden="true"><mat-icon>stethoscope</mat-icon></span>
           <h2 class="card-title" id="diagnosis-title">Información diagnóstica</h2>
-          <app-status-badge
-            [label]="severityLabels[t.severity]"
-            [tone]="severityTones[t.severity]"
-          />
+          @if (t.severity; as severity) {
+            <app-status-badge [label]="severityLabels[severity]" [tone]="severityTones[severity]" />
+          } @else {
+            <app-status-badge [label]="statusLabels[t.status]" [tone]="statusTones[t.status]" />
+          }
         </header>
         <dl class="fields">
           <div class="full">
@@ -74,7 +96,11 @@
           <div>
             <dt>Diagnóstico principal (CIE-10)</dt>
             <dd class="diagnosis">
-              <span class="code">{{ t.diagnosis.code }}</span> {{ t.diagnosis.description }}
+              @if (t.diagnosis; as diagnosis) {
+                <span class="code">{{ diagnosis.code }}</span> {{ diagnosis.description }}
+              } @else {
+                <span class="muted">{{ toBeDefined }} en la valoración</span>
+              }
             </dd>
           </div>
           <div>
@@ -94,11 +120,15 @@
             ><mat-icon>personal_injury</mat-icon></span
           >
           <h2 class="card-title" id="pain-title">Evaluación del dolor</h2>
-          <app-status-badge
-            class="eva"
-            [label]="'EVA: ' + t.initialPainScore + '/10'"
-            [tone]="painTone(t.initialPainScore)"
-          />
+          @if (t.initialPainScore !== null) {
+            <app-status-badge
+              class="eva"
+              [label]="'EVA: ' + t.initialPainScore + '/10'"
+              [tone]="painTone(t.initialPainScore)"
+            />
+          } @else {
+            <app-status-badge class="eva" [label]="'EVA: ' + toBeDefined" tone="neutral" />
+          }
         </header>
         <dl class="fields">
           <div>
@@ -121,7 +151,13 @@
       <header class="card-header">
         <span class="icon-tile" aria-hidden="true"><mat-icon>track_changes</mat-icon></span>
         <h2 class="card-title" id="plan-title">Plan terapéutico y asignación clínica</h2>
-        <span class="chip">{{ t.plannedSessions }} Sesiones Planificadas</span>
+        <span class="chip">
+          @if (t.plannedSessions !== null) {
+            {{ t.plannedSessions }} Sesiones Planificadas
+          } @else {
+            Sesiones: {{ toBeDefined }}
+          }
+        </span>
       </header>
       <div class="plan">
         <dl class="fields three">
@@ -164,7 +200,10 @@
         </aside>
       </div>
       <div class="card-actions">
-        <a mat-stroked-button [routerLink]="['/physio/patients', patientId, 'treatments', t.id]">
+        <a
+          mat-stroked-button
+          [routerLink]="['/physio/patients', patientId, 'treatments', t.id, 'plan']"
+        >
           <mat-icon aria-hidden="true">manage_accounts</mat-icon>
           Plan y asignación
         </a>
@@ -204,23 +243,30 @@
     </section>
   }
 
-  <section class="card" aria-labelledby="history-title">
-    <header class="card-header">
-      <span class="icon-tile" aria-hidden="true"><mat-icon>history_edu</mat-icon></span>
-      <h2 class="card-title" id="history-title">Hábitos y antecedentes</h2>
-      @if (r.clinicalRecord.updatedAt; as updatedAt) {
-        <span class="updated">Última edición: {{ updatedAt | date: 'dd/MM/yyyy, HH:mm' }}</span>
-      }
-    </header>
-    <dl class="fields">
-      @for (field of historyFields; track field.name) {
-        <div>
-          <dt>{{ field.label }}</dt>
-          <dd class="text">{{ r.clinicalRecord[field.name] }}</dd>
-        </div>
-      }
-    </dl>
-  </section>
+  @if (historyNotes().length > 0) {
+    <section class="card" aria-labelledby="history-title">
+      <header class="card-header">
+        <span class="icon-tile" aria-hidden="true"><mat-icon>history_edu</mat-icon></span>
+        <h2 class="card-title" id="history-title">
+          Hábitos y antecedentes · notas del registro anterior
+        </h2>
+        @if (r.clinicalRecord.updatedAt; as updatedAt) {
+          <span class="updated">Última edición: {{ updatedAt | date: 'dd/MM/yyyy, HH:mm' }}</span>
+        }
+      </header>
+      <p class="muted">
+        Los antecedentes se registran ahora en la pestaña "Antecedentes" de la valoración.
+      </p>
+      <dl class="fields history">
+        @for (field of historyNotes(); track field.name) {
+          <div>
+            <dt>{{ field.label }}</dt>
+            <dd class="text">{{ r.clinicalRecord[field.name] }}</dd>
+          </div>
+        }
+      </dl>
+    </section>
+  }
 
   <section class="card" aria-labelledby="previous-title">
     <header class="card-header">
@@ -235,16 +281,24 @@
           <li>
             <div class="previous-main">
               <div class="diagnosis">
-                <span class="code">{{ previous.diagnosis.code }}</span>
-                {{ previous.diagnosis.description }}
+                @if (previous.diagnosis; as diagnosis) {
+                  <span class="code">{{ diagnosis.code }}</span>
+                  {{ diagnosis.description }}
+                } @else {
+                  {{ noDiagnosis }}
+                }
               </div>
               <div class="muted-small">
                 Inicio: {{ previous.startDate | date: 'dd/MM/yyyy' }}
                 @if (previous.updatedAt) {
                   · Cierre: {{ previous.updatedAt | date: 'dd/MM/yyyy' }}
                 }
-                · {{ previous.plannedSessions }} sesiones planificadas · Severidad:
-                {{ severityLabels[previous.severity] }}
+                @if (previous.plannedSessions !== null) {
+                  · {{ previous.plannedSessions }} sesiones planificadas
+                }
+                @if (previous.severity; as severity) {
+                  · Severidad: {{ severityLabels[severity] }}
+                }
                 @if (previous.responsible; as responsible) {
                   · Responsable:
                   {{ responsible.fullName ?? 'Usuario #' + responsible.physiotherapistId }}
@@ -265,7 +319,9 @@
                   previous.id,
                   'sessions',
                 ]"
-                [attr.aria-label]="'Sesiones del tratamiento ' + previous.diagnosis.code"
+                [attr.aria-label]="
+                  'Sesiones del tratamiento ' + (previous.diagnosis?.code ?? 'sin diagnóstico')
+                "
               >
                 Sesiones
               </a>
@@ -278,14 +334,20 @@
                   previous.id,
                   'timeline',
                 ]"
-                [attr.aria-label]="'Línea de tiempo del tratamiento ' + previous.diagnosis.code"
+                [attr.aria-label]="
+                  'Línea de tiempo del tratamiento ' +
+                  (previous.diagnosis?.code ?? 'sin diagnóstico')
+                "
               >
                 Línea de tiempo
               </a>
               <a
                 mat-stroked-button
-                [routerLink]="['/physio/patients', patientId, 'treatments', previous.id]"
-                [attr.aria-label]="'Plan y asignación del tratamiento ' + previous.diagnosis.code"
+                [routerLink]="['/physio/patients', patientId, 'treatments', previous.id, 'plan']"
+                [attr.aria-label]="
+                  'Plan y asignación del tratamiento ' +
+                  (previous.diagnosis?.code ?? 'sin diagnóstico')
+                "
               >
                 Plan y asignación
               </a>
