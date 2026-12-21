@@ -31,8 +31,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class AccountAccessService {
 
     static final String AUDITED_ENTITY = "User";
-    static final String PASSWORD_MISMATCH = "La confirmación no coincide con la contraseña.";
-    static final String PASSWORD_TOO_LONG = "La contraseña no puede superar los 72 bytes.";
+    static final String CONFIRMATION_MISMATCH = "La confirmación no coincide con la contraseña.";
+    static final String CREDENTIAL_TOO_LONG = "La contraseña no puede superar los 72 bytes.";
     /** Same answer whether or not the email belongs to an account, so the endpoint does not reveal accounts. */
     public static final String RESET_REQUESTED = "Si el correo corresponde a una cuenta activa, recibirá en unos "
             + "minutos un enlace para restablecer la contraseña.";
@@ -164,10 +164,10 @@ public class AccountAccessService {
 
     private static void checkPassword(String password, String confirmation) {
         if (!password.equals(confirmation)) {
-            throw new InvalidRequestException(PASSWORD_MISMATCH);
+            throw new InvalidRequestException(CONFIRMATION_MISMATCH);
         }
         if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
-            throw new InvalidRequestException(PASSWORD_TOO_LONG);
+            throw new InvalidRequestException(CREDENTIAL_TOO_LONG);
         }
     }
 
