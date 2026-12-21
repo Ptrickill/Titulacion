@@ -1,0 +1,4 @@
+# TEC-07, RenderDatabaseUrlIntegrationTests: the datasource URL of application.yml, without its .env import
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/rehab_elite}
