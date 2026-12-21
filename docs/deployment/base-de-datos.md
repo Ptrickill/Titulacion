@@ -1,6 +1,6 @@
 # Base de datos de producción (Render)
 
-Requisitos de la base PostgreSQL 16 donde se desplegará Rehab Elite (TEC-07, sprint 6). El envío de los correos en producción está en [correo.md](correo.md).
+Requisitos de la base PostgreSQL 16 donde se despliega Rehab Elite (TEC-07, Jira RHE-59). Las bases se crean con el Blueprint de [render.md](render.md); el envío de los correos en producción está en [correo.md](correo.md).
 
 ## Extensiones
 
@@ -12,7 +12,7 @@ Las migraciones de Flyway crean estas extensiones con `CREATE EXTENSION IF NOT E
 | `unaccent` | V1 | `normalize_text(text)`: búsqueda sin tildes. |
 | `btree_gist` | V8 (MEJ-04) | Restricción `ex_staff_schedule_slots_overlap`: dos franjas del mismo día de un fisioterapeuta no se superponen. Combina la igualdad de columnas simples con la superposición de rangos de horas en un índice GiST. |
 
-**Pendiente de verificar en el sprint 6:** que la base de Render permita `btree_gist`. Es una extensión de confianza (*trusted*) desde PostgreSQL 13, así que el dueño de la base puede crearla sin ser superusuario, y Render la incluye entre sus extensiones disponibles. Si no se pudiera crear, V8 falla y la aplicación no arranca: habría que crearla desde el panel o la consola de Render antes del despliegue.
+**Verificado en la documentación de Render (TEC-07, 21/12/2026):** Render admite `pg_trgm`, `unaccent` y `btree_gist` desde PostgreSQL 13, y las bases del Blueprint son PostgreSQL 16. `btree_gist` es una extensión de confianza (*trusted*) desde PostgreSQL 13: el dueño de la base (`rehab_app`) la crea sin ser superusuario. Queda confirmarlo en la base real con la consulta de abajo, en la primera verificación del despliegue ([render.md](render.md)). Si no se pudiera crear, V8 falla y la aplicación no arranca: habría que crearla desde la consola de Render antes del despliegue.
 
 Comprobación rápida, conectado a la base de Render:
 
@@ -28,11 +28,11 @@ Las tres deben aparecer; después de la primera migración, `installed_version` 
 
 Los archivos de los exámenes complementarios se guardan **cifrados dentro de la base** (`exam_files.content`), no en un disco ni en un servicio de archivos: así se respaldan junto con la historia clínica y nunca salen de la base (D67). Eso hace que la base crezca con cada archivo.
 
-- **Plan gratuito de Render:** la base PostgreSQL gratuita tiene **1 GB** de almacenamiento (**a verificar** al desplegar en el sprint 6: el límite y la vigencia del plan gratuito pueden cambiar).
+- **Plan gratuito de Render** (verificado el 21/12/2026): la base PostgreSQL gratuita tiene **1 GB** de almacenamiento, vence a los 30 días (con 14 de gracia) y no tiene respaldos. Es la del entorno "pruebas". La del entorno "demostracion" es de pago (`0.1c-256mb`) con `diskSizeGB: 1`, también 1 GB, y recuperación a un punto en el tiempo de 3 días ([render.md](render.md)).
 - **Presupuesto de los archivos:** `app.exams.storage-budget` = **800 MB** (`application.yml`), para dejar espacio al resto de las tablas, a los índices y a las tablas `_aud`.
 - **Alerta:** al llegar al **80 %** del presupuesto (`app.exams.storage-alert-percent`), la dirección operativa ve en "Reportes" la tarjeta "Almacenamiento de exámenes" en estado de alerta: "Se alcanzó el N % del presupuesto. Coordine ampliar el plan de la base de datos antes de llenarla.". La tarjeta usa `GET /api/operations/exam-storage`, que mide `pg_total_relation_size('exam_files')` (la tabla, su TOAST y sus índices) y el número de archivos; no lee ningún contenido.
 - **Qué limita el crecimiento:** cada archivo admite hasta 8 MB (`app.exams.max-file-size`), un examen hasta 10 archivos, y las imágenes se reducen a 2000 px en su lado mayor con calidad JPEG 0,85 antes de guardarlas.
-- **Al acercarse al límite:** pasar a un plan de pago de PostgreSQL en Render (con más almacenamiento y respaldos automáticos) y subir `app.exams.storage-budget` en la misma proporción. **A verificar:** el precio y el almacenamiento de cada plan en la página de precios de Render en el momento de contratarlo. Ningún examen ni archivo se borra para liberar espacio (D70).
+- **Al acercarse al límite:** subir `diskSizeGB` de la base de pago en `render.yaml` (Render cobra el almacenamiento aparte, US$ 0,30 por GB al mes al 21/12/2026; se acepta 1 o un múltiplo de 5, y **solo se puede aumentar**) y subir `app.exams.storage-budget` en la misma proporción. En "pruebas", la base gratuita no crece: se pasa a un plan de pago. Revisar el precio vigente en la página de Render antes de cambiarlo. Ningún examen ni archivo se borra para liberar espacio (D70).
 
 Comprobación rápida, conectado a la base:
 
