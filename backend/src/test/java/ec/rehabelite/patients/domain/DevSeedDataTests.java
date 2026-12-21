@@ -128,7 +128,7 @@ class DevSeedDataTests {
 
     @Test
     void everyAccountUsesTheSeedDomain() {
-        Matcher emails = Pattern.compile("'([^']+@[^']+)', 'dev-seed:password-set-at-startup'").matcher(script);
+        Matcher emails = Pattern.compile("'([^'@]+@[^']+)', 'dev-seed:password-set-at-startup'").matcher(script);
         List<String> accounts = new ArrayList<>();
         while (emails.find()) {
             accounts.add(emails.group(1));
