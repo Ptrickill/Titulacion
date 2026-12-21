@@ -4,7 +4,7 @@ Evidencias del sprint 5. Los archivos se guardan en esta carpeta con los nombres
 
 | Fecha de inicio | Fecha de cierre | Objetivo del sprint | Versión entregada |
 |---|---|---|---|
-| 23/11/2026 | 15/12/2026 | Entregar el resumen asistido por IA (PB-08: HU-16 y HU-17), la cobertura y el análisis estático (TEC-14) y las mejoras del panel del fisioterapeuta, de la recepción y de los formularios de personas que pidió la clínica | v0.7.0 (15/12/2026; la etiqueta y el release se crean al fusionar `develop` en `main`) |
+| 23/11/2026 | 20/12/2026 | Entregar el resumen asistido por IA (PB-08: HU-16 y HU-17), la cobertura y el análisis estático (TEC-14) y las mejoras del panel del fisioterapeuta, de la recepción y de los formularios de personas que pidió la clínica | v0.7.0 (fecha del release: 15/12/2026, la de `CHANGELOG.md`; [etiqueta y release en GitHub](https://github.com/Ptrickill/Titulacion/releases/tag/v0.7.0)) |
 
 ## Alcance
 
