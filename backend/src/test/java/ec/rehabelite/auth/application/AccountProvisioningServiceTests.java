@@ -179,6 +179,19 @@ class AccountProvisioningServiceTests {
         verifyNoInteractions(auditLogService, linkSender);
     }
 
+    /** TEC-19: an account always has an email, so a null one is a programming error that changes nothing. */
+    @Test
+    void aNullEmailIsRejectedBeforeChangingAnything() {
+        User user = user(USER_ID, "antes@rehabelite.test");
+
+        assertThatThrownBy(() -> service.changeEmail(USER_ID, null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("An account always has an email");
+        assertThat(user.getEmail()).isEqualTo("antes@rehabelite.test");
+        assertThat(user.getPendingEmail()).isNull();
+        verifyNoInteractions(auditLogService, linkSender, tokenService);
+    }
+
     private User user(Long id, String email) {
         User user = User.create(email, "hash", "Usuario " + id, Role.PHYSIOTHERAPIST, null, NOW.minusSeconds(3600));
         ReflectionTestUtils.setField(user, "id", id);

@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -103,7 +104,8 @@ class AccountProvisioningService implements AccountProvisioning {
     @Override
     public void changeEmail(Long userId, String newEmail) {
         User user = find(userId);
-        String email = EmailAddress.normalize(newEmail);
+        // Every account has an email: its person cannot remove it (MEJ-16), so a null one is a programming error
+        String email = Objects.requireNonNull(EmailAddress.normalize(newEmail), "An account always has an email");
         Long changedBy = currentUserProvider.currentUserId().orElse(null);
         Instant now = clock.instant();
 

@@ -263,7 +263,7 @@ export class BookingWizardDialog {
         .bookSeries({
           patientId,
           staffId: value.staffId!,
-          days: [...(value.days ?? [])].sort(),
+          days: [...(value.days ?? [])].sort((a, b) => a - b),
           start: value.start,
           count: Number(value.count),
           from: value.from || null,

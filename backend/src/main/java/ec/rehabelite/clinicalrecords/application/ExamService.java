@@ -25,9 +25,11 @@ import ec.rehabelite.shared.domain.ResourceNotFoundException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -91,6 +93,18 @@ public class ExamService {
 
     /** A file decrypted to be sent, with the name it is downloaded with (never the original one). */
     public record FileContent(byte[] content, String contentType, String fileName) {
+
+        /** The content is compared by its bytes, not by the array instance. */
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof FileContent file && Arrays.equals(content, file.content)
+                    && contentType.equals(file.contentType) && fileName.equals(file.fileName);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Arrays.hashCode(content) + Objects.hash(contentType, fileName);
+        }
 
         /** Never print the bytes. */
         @Override
