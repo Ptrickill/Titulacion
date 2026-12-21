@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
@@ -76,6 +77,19 @@ class ExamFileProcessor {
 
     /** A file ready to be encrypted: its type, the extension of its download name, its bytes and its orientation. */
     record ProcessedFile(String contentType, String extension, byte[] content, int exifOrientation) {
+
+        /** The content is compared by its bytes, not by the array instance. */
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof ProcessedFile file && contentType.equals(file.contentType)
+                    && extension.equals(file.extension) && Arrays.equals(content, file.content)
+                    && exifOrientation == file.exifOrientation;
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hash(contentType, extension, exifOrientation) + Arrays.hashCode(content);
+        }
 
         /** Never print the bytes. */
         @Override
@@ -169,6 +183,24 @@ class ExamFileProcessor {
     }
 
     record StrippedJpeg(byte[] content, int orientation) {
+
+        /** The content is compared by its bytes, not by the array instance. */
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof StrippedJpeg jpeg && Arrays.equals(content, jpeg.content)
+                    && orientation == jpeg.orientation;
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Arrays.hashCode(content) + orientation;
+        }
+
+        /** Never print the bytes. */
+        @Override
+        public String toString() {
+            return "StrippedJpeg[" + content.length + " bytes, orientation " + orientation + "]";
+        }
     }
 
     /**
