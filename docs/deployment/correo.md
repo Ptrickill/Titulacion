@@ -29,7 +29,7 @@ Las declara el Blueprint de cada entorno (`render.yaml` y `render.demo.yaml`, TE
 |---|---|
 | `MAIL_TRANSPORT` | `api` (fijo en los dos Blueprints) |
 | `BREVO_API_KEY` | La clave de la API de Brevo (ver más abajo). Es un secreto (`sync: false`). |
-| `MAIL_FROM` | El remitente, de un **dominio propio verificado en Brevo**, p. ej. `no-reply@<dominio-de-la-clinica>` (`sync: false`; ver "Remitente pendiente"). |
+| `MAIL_FROM` | El remitente, de un **dominio propio verificado en Brevo**, `no-reply@rehabeliteec.com` (`sync: false`; ver "Remitente"). |
 | `APP_FRONTEND_URL` | La URL pública del frontend de cada entorno (fija en su Blueprint): los enlaces de los correos apuntan a sus páginas `/activar-cuenta`, `/restablecer-contrasena`, `/confirmar-correo` y `/consentimiento`. |
 
 Con `MAIL_TRANSPORT=api` no hacen falta `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME` ni `MAIL_PASSWORD`.
@@ -55,20 +55,20 @@ La dirección de la API y los tiempos de espera tienen valores por defecto en `a
 
 **`MAIL_FROM` no puede ser de gmail.com, outlook.com ni de otro proveedor de correo público.** Esos dominios publican políticas DMARC estrictas, y el servidor de Brevo no está autorizado a enviar en su nombre. Los proveedores de los destinatarios rechazarían los correos o los marcarían como spam. Por eso hace falta un dominio propio que la clínica controle.
 
-## Remitente pendiente (D139)
+## Remitente (D139)
 
-Al cerrar TEC-07 todavía no hay un dominio propio para `MAIL_FROM`. Mientras tanto, `MAIL_FROM` queda con `sync: false` y el backend arranca igual, pero los correos de las cuentas (activación, restablecimiento, confirmación y código de consentimiento) no llegarán, o llegarán como spam, hasta completar estos pasos. Sin correo no se puede activar ninguna cuenta salvo la dirección inicial, que ya nace activa.
+El dominio propio es `rehabeliteec.com`, registrado en Cloudflare el 22/12/2026, y el remitente será `no-reply@rehabeliteec.com`. Hasta que Brevo apruebe la cuenta y el dominio quede autenticado, el backend arranca igual (si aún no hay clave, con un valor provisional en `BREVO_API_KEY`), pero los correos de las cuentas (activación, restablecimiento, confirmación y código de consentimiento) no llegarán, o llegarán como spam, hasta completar estos pasos. Sin correo no se puede activar ninguna cuenta salvo la dirección inicial, que ya nace activa.
 
-Cuando exista el dominio (p. ej. `<dominio-de-la-clinica>`), en este orden:
+En este orden:
 
 1. **Agregar el dominio en Brevo** (**Senders, Domains & Dedicated IPs → Domains → Add a domain**). Brevo muestra los registros DNS exactos; copiarlos de ahí, no de este documento.
-2. **Publicar en el DNS del dominio** (en el proveedor donde se compró):
+2. **Publicar en el DNS del dominio** (Cloudflare, **DNS → Registros**; un CNAME de DKIM va con el proxy en "Solo DNS"):
    - **Verificación de Brevo:** un registro TXT `brevo-code:<código>` en la raíz del dominio.
    - **DKIM:** el registro que indique Brevo (CNAME o TXT con la clave pública, en un nombre como `brevo1._domainkey`). Firma cada mensaje con el dominio.
    - **SPF:** un TXT en la raíz con `v=spf1 include:spf.brevo.com ~all`. Si el dominio ya tiene un SPF (p. ej. de su correo de oficina), se agrega `include:spf.brevo.com` **al mismo registro**: dos registros SPF invalidan ambos.
    - **DMARC:** un TXT en `_dmarc.<dominio>`. Empezar en observación, `v=DMARC1; p=none; rua=mailto:<buzón-de-informes>`, y después de unas semanas sin fallos subir a `p=quarantine`.
 3. **Esperar la propagación** (de minutos a 48 horas) y pulsar **Authenticate** en Brevo hasta que los registros aparezcan en verde.
-4. **Registrar el remitente** `no-reply@<dominio>` con el nombre "Rehab Elite" en **Senders**.
+4. **Registrar el remitente** `no-reply@rehabeliteec.com` con el nombre "Rehab Elite" en **Senders**.
 5. **Cargar `MAIL_FROM`** en los dos servicios del backend en Render (**Environment**) y guardar: Render vuelve a desplegar.
 6. **Comprobar** con la sección "Comprobación después del despliegue": `SPF: PASS`, `DKIM: PASS` y `DMARC: PASS` en el mensaje recibido.
 

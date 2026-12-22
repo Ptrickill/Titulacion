@@ -54,8 +54,24 @@ Para cada uno:
 2. Comprobar que Render muestra **solo los tres recursos de ese entorno** (base, backend y frontend) y, en `pruebas`, que ninguno es de pago. Cargar las variables con `sync: false` según la tabla de abajo, **por entorno** (nunca la misma clave en los dos).
 3. **Apply.** Render crea la base, construye la imagen del backend con `backend/Dockerfile` y el frontend con `npm ci && npx ng build` (Node 22, `NODE_VERSION`).
 4. Esperar a que el backend pase el health check (`/actuator/health`). Render espera hasta 15 minutos; el arranque medido está en "Memoria y arranque".
-5. Si Render agrega un sufijo a un nombre ocupado (p. ej. `rehab-elite-api-pruebas-x1y2.onrender.com`), corregir en el archivo de ese entorno el `destination` del rewrite `/api/*`, `APP_FRONTEND_URL` y `CORS_ALLOWED_ORIGINS`, en un PR, y ajustar `RenderBlueprintTests`.
-6. Hacer la verificación de abajo.
+5. Si Render agrega un sufijo a un nombre ocupado (p. ej. `rehab-elite-api-pruebas-x1y2.onrender.com`), corregir en el archivo de ese entorno el `destination` del rewrite `/api/*` y `CORS_ALLOWED_ORIGINS`, en un PR, y ajustar `RenderBlueprintTests`.
+6. Publicar el dominio del entorno (sección "Dominio propio").
+7. Hacer la verificación de abajo.
+
+## Dominio propio
+
+El dominio es `rehabeliteec.com`, registrado en Cloudflare el 22/12/2026. Cada sitio estático declara el suyo en `domains`:
+
+| Entorno | Dirección pública | Registro en Cloudflare (**DNS → Registros**) |
+|---|---|---|
+| `pruebas` | `https://pruebas.rehabeliteec.com` | CNAME `pruebas` → `rehab-elite-web-pruebas.onrender.com` |
+| `demostracion` | `https://rehabeliteec.com` (`www` redirige a ella) | CNAME `@` y CNAME `www` → `rehab-elite-web-demo.onrender.com` |
+
+1. Crear el registro con el **estado de proxy en "Solo DNS"** (nube gris): con el proxy activo, Render no puede verificar el dominio ni emitir el certificado. No debe haber registros AAAA con ese nombre.
+2. En Render, en el sitio estático, **Settings → Custom Domains**, pulsar **Verify** hasta que el dominio quede verificado y con certificado. Puede tardar unos minutos.
+3. Mantener "Solo DNS" también después: con el proxy de Cloudflare delante cambiarían la cadena de `X-Forwarded-For` (la IP de la auditoría) y las cabeceras que se verifican abajo.
+
+`APP_FRONTEND_URL` es la dirección pública, así que los enlaces de los correos abren el dominio propio. `CORS_ALLOWED_ORIGINS` admite además la dirección `onrender.com` del mismo sitio, que sigue respondiendo. El plan Hobby incluye dos dominios propios, los dos que se usan. Los registros del correo (DKIM, DMARC) van en el mismo DNS: ver [correo.md](correo.md).
 
 ## Variables
 
@@ -71,8 +87,8 @@ Ningún valor real va en el repositorio. Los secretos son `sync: false` (Render 
 | `INITIAL_DIRECTOR_PASSWORD` | `sync: false` | Una contraseña de 8 a 72 caracteres con letras y números, generada con el gestor de contraseñas. La cuenta se crea una vez, al primer arranque, ya activada; después se puede quitar la variable. |
 | `MAIL_TRANSPORT` | `api` | Fija: Render bloquea el SMTP saliente. |
 | `BREVO_API_KEY` | `sync: false` | Brevo, **SMTP & API → API Keys** ([correo.md](correo.md)). |
-| `MAIL_FROM` | `sync: false` | El remitente de un dominio propio verificado en Brevo. **Pendiente (D139):** ver "Remitente pendiente" en [correo.md](correo.md). |
-| `APP_FRONTEND_URL`, `CORS_ALLOWED_ORIGINS` | fijas | La URL del frontend del mismo entorno. |
+| `MAIL_FROM` | `sync: false` | `no-reply@rehabeliteec.com`, cuando el dominio esté autenticado en Brevo: ver "Remitente" en [correo.md](correo.md). |
+| `APP_FRONTEND_URL`, `CORS_ALLOWED_ORIGINS` | fijas | El dominio propio del entorno; CORS admite también la dirección `onrender.com` del mismo sitio. |
 | `ANTHROPIC_API_KEY` | `sync: false`, **solo en `demostracion`** | Opcional. Vacía, el asistente de IA se muestra como no disponible y nada sale. En `pruebas` no existe. Antes de cargarla, fijar un **límite de gasto mensual** en la Console de Anthropic (**Settings → Limits**) para la clave de la demostración. |
 | `NODE_VERSION` (frontend) | `22` | Fija, la misma versión que la CI. |
 

@@ -1256,6 +1256,7 @@ Pasos, variables, verificación y límites en `docs/deployment/render.md`.
   - `render.yaml`, proyecto `rehab-elite-pruebas`, entorno `pruebas`: rama `develop`, base y backend gratuitos;
   - `render.demo.yaml`, proyecto `rehab-elite-demo`, entorno `demostracion`: rama `main`, base `0.1c-256mb` con `diskSizeGB: 1` y backend `0.5c-512mb`, con `permissions.protection`.
   - Cada entorno tiene una base PostgreSQL 16 solo interna (`ipAllowList: []`), un backend Docker (`rootDir: backend`, health check `/actuator/health`) y un frontend estático (`npm ci && npx ng build`, `NODE_VERSION` 22). Todo con `autoDeployTrigger: checksPass` y `buildFilter` por carpeta.
+- **Dominio:** `rehabeliteec.com` (Cloudflare, "Solo DNS"). `pruebas` abre en `pruebas.rehabeliteec.com` y `demostracion` en `rehabeliteec.com` (`domains` del sitio estático). `APP_FRONTEND_URL` es ese dominio y `CORS_ALLOWED_ORIGINS` admite además la dirección `onrender.com` del sitio.
 - **Secretos:** con `sync: false` (`CLINICAL_DATA_KEY`, `INITIAL_DIRECTOR_*`, `BREVO_API_KEY`, `MAIL_FROM`, y `ANTHROPIC_API_KEY` solo en `demostracion`) o generados por Render (`JWT_SECRET`, `generateValue`). Nunca un valor secreto, el perfil `dev`, `DEV_SEED_PASSWORD`, `SPRING_PROFILES_ACTIVE` ni `CLINICAL_DATA_PREVIOUS_KEYS` en los archivos.
 - **Base:** `DATABASE_URL`, `DB_USERNAME` y `DB_PASSWORD` vienen de `fromDatabase`. `shared.config.RenderDatabaseUrl` es un `EnvironmentPostProcessor` de Spring Boot 4, registrado en `META-INF/spring.factories` con la clave `org.springframework.boot.EnvironmentPostProcessor`. Arma `DB_URL` = `jdbc:postgresql://host:puerto/base?sslmode=require`:
   - sin credenciales;
@@ -1266,7 +1267,7 @@ Pasos, variables, verificación y límites en `docs/deployment/render.md`.
   - cabeceras: la CSP de `index.prod.html` más `frame-ancestors 'none'`, HSTS, `nosniff`, `DENY`, `no-referrer` y la `Permissions-Policy` del backend;
   - `style-src 'unsafe-inline'` es un riesgo aceptado (Angular Material).
 - **Regla:** al cambiar `render.yaml` o `render.demo.yaml`, la CSP de `index.prod.html` o `SecurityConfig.PERMISSIONS_POLICY`, `RenderBlueprintTests` (backend, lee los dos archivos con SnakeYAML) debe seguir en verde. Comprueba:
-  - los entornos, sus ramas y sus bases, y que `pruebas` solo tiene planes gratuitos;
+  - los entornos, sus ramas, sus dominios y sus bases, y que `pruebas` solo tiene planes gratuitos;
   - los secretos sin valor y ninguna variable prohibida;
   - las rutas exactas;
   - que las cabeceras del sitio coinciden con el frontend y el backend.

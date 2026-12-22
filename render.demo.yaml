@@ -73,15 +73,19 @@ projects:
               - key: MAIL_FROM
                 sync: false
               - key: APP_FRONTEND_URL
-                value: https://rehab-elite-web-demo.onrender.com
+                value: https://rehabeliteec.com
+              # The site also answers at its onrender.com address
               - key: CORS_ALLOWED_ORIGINS
-                value: https://rehab-elite-web-demo.onrender.com
+                value: https://rehabeliteec.com,https://rehab-elite-web-demo.onrender.com
               # Optional: empty, the AI assistant shows as not available. Set a spending limit in the Console first
               - key: ANTHROPIC_API_KEY
                 sync: false
           - type: web
             name: rehab-elite-web-demo
             runtime: static
+            # Its DNS record is in Cloudflare (docs/deployment/render.md); Render adds the www redirect
+            domains:
+              - rehabeliteec.com
             branch: main
             rootDir: frontend
             buildCommand: npm ci && npx ng build
