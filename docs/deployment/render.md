@@ -1,12 +1,20 @@
 # Despliegue en Render
 
-Cómo se despliega Rehab Elite en Render (TEC-07, Jira RHE-59): el Blueprint `render.yaml`, las variables de cada entorno, la verificación después del despliegue y los límites del plan gratuito. La base de datos está en [base-de-datos.md](base-de-datos.md), el correo en [correo.md](correo.md) y la clave de cifrado en [cifrado.md](cifrado.md).
+Cómo se despliega Rehab Elite en Render (TEC-07, Jira RHE-59): los Blueprints `render.yaml` y `render.demo.yaml`, las variables de cada entorno, la verificación después del despliegue y los límites del plan gratuito. La base de datos está en [base-de-datos.md](base-de-datos.md), el correo en [correo.md](correo.md) y la clave de cifrado en [cifrado.md](cifrado.md).
 
 Los datos de Render de este documento se verificaron en su documentación el 21/12/2026. Los precios y los límites pueden cambiar: revisarlos en la página de Render antes de contratar.
 
 ## Entornos
 
-`render.yaml`, en la raíz del repositorio, declara un proyecto `rehab-elite` con dos entornos. Cada uno tiene su base, su backend y su frontend, en la región `virginia` (Estados Unidos):
+Hay dos entornos, cada uno con su base, su backend y su frontend, en la región `virginia` (Estados Unidos). **Cada entorno es un Blueprint aparte, con su archivo en la raíz del repositorio y su propio proyecto en Render:**
+
+| Entorno | Archivo | Proyecto en Render | Costo |
+|---|---|---|---|
+| `pruebas` | `render.yaml` | `rehab-elite-pruebas` | Gratuito |
+| `demostracion` | `render.demo.yaml` | `rehab-elite-demo` | De pago |
+
+Un Blueprint crea todos los recursos que declara. Con los dos entornos en un solo archivo, crear `pruebas` iniciaba también el cobro de `demostracion`, que además no arranca hasta que `main` tenga TEC-07. Un recurso nunca se declara en los dos archivos: Render no admite que dos Blueprints gestionen el mismo recurso.
+
 
 | Entorno | Rama | Base PostgreSQL 16 | Backend (Docker) | Frontend (sitio estático) | Uso |
 |---|---|---|---|---|---|
@@ -20,7 +28,7 @@ Los datos de Render de este documento se verificaron en su documentación el 21/
 
 ## Conexión con la base
 
-Render entrega la conexión como `postgresql://usuario:contraseña@host:puerto/base`, y Spring necesita una URL JDBC sin credenciales. `render.yaml` pasa al backend tres valores de la base (`fromDatabase`): `DATABASE_URL` (`connectionString`), `DB_USERNAME` (`user`) y `DB_PASSWORD` (`password`).
+Render entrega la conexión como `postgresql://usuario:contraseña@host:puerto/base`, y Spring necesita una URL JDBC sin credenciales. Cada Blueprint pasa al backend tres valores de la base (`fromDatabase`): `DATABASE_URL` (`connectionString`), `DB_USERNAME` (`user`) y `DB_PASSWORD` (`password`).
 
 `shared.config.RenderDatabaseUrl` (un `EnvironmentPostProcessor` de Spring Boot 4, registrado en `META-INF/spring.factories` con la clave `org.springframework.boot.EnvironmentPostProcessor`) arma al arrancar `DB_URL` = `jdbc:postgresql://host:puerto/base?sslmode=require`:
 
@@ -31,14 +39,23 @@ Render entrega la conexión como `postgresql://usuario:contraseña@host:puerto/b
 
 Pruebas: `RenderDatabaseUrlTests` y `RenderDatabaseUrlIntegrationTests` (una aplicación Spring real que arma `spring.datasource.url` desde `DATABASE_URL`).
 
-## Crear el Blueprint
+## Crear los Blueprints
 
-1. En Render, **New → Blueprint**, conectar el repositorio `Ptrickill/Titulacion` y elegir la rama `main` (el Blueprint se lee de esa rama; cada servicio despliega su propia rama).
-2. Render muestra los dos entornos con sus seis recursos y pide las variables con `sync: false`. Cargarlas según la tabla de abajo, **por entorno** (nunca la misma clave en los dos).
-3. **Apply.** Render crea las bases, construye la imagen del backend con `backend/Dockerfile` y el frontend con `npm ci && npx ng build` (Node 22, `NODE_VERSION`).
+Primero `pruebas`. `demostracion` se crea después de la versión del sprint 6 (`develop` → `main`): antes, `main` no tiene `render.demo.yaml` ni `RenderDatabaseUrl`.
+
+| | `pruebas` | `demostracion` |
+|---|---|---|
+| **Branch** | `develop` | `main` |
+| **Blueprint Path** | `render.yaml` (por defecto) | `render.demo.yaml` |
+
+Para cada uno:
+
+1. En Render, **New → Blueprint**, conectar el repositorio `Ptrickill/Titulacion` y elegir la rama y el **Blueprint Path** de la tabla.
+2. Comprobar que Render muestra **solo los tres recursos de ese entorno** (base, backend y frontend) y, en `pruebas`, que ninguno es de pago. Cargar las variables con `sync: false` según la tabla de abajo, **por entorno** (nunca la misma clave en los dos).
+3. **Apply.** Render crea la base, construye la imagen del backend con `backend/Dockerfile` y el frontend con `npm ci && npx ng build` (Node 22, `NODE_VERSION`).
 4. Esperar a que el backend pase el health check (`/actuator/health`). Render espera hasta 15 minutos; el arranque medido está en "Memoria y arranque".
-5. Si Render agrega un sufijo a un nombre ocupado (p. ej. `rehab-elite-api-pruebas-x1y2.onrender.com`), corregir en `render.yaml` el `destination` del rewrite `/api/*`, `APP_FRONTEND_URL` y `CORS_ALLOWED_ORIGINS` de ese entorno, en un PR, y ajustar `RenderBlueprintTests`.
-6. Hacer la verificación de abajo en los dos entornos.
+5. Si Render agrega un sufijo a un nombre ocupado (p. ej. `rehab-elite-api-pruebas-x1y2.onrender.com`), corregir en el archivo de ese entorno el `destination` del rewrite `/api/*`, `APP_FRONTEND_URL` y `CORS_ALLOWED_ORIGINS`, en un PR, y ajustar `RenderBlueprintTests`.
+6. Hacer la verificación de abajo.
 
 ## Variables
 
@@ -108,7 +125,7 @@ until curl -fsS https://rehab-elite-api-pruebas.onrender.com/actuator/health; do
 
 ## Verificación después del despliegue
 
-En cada entorno, después del primer despliegue y de cualquier cambio en `render.yaml`. `<web>` es la URL del frontend y `<api>` la del backend.
+En cada entorno, después del primer despliegue y de cualquier cambio en su Blueprint. `<web>` es la URL del frontend y `<api>` la del backend.
 
 ### Base y arranque
 
@@ -177,14 +194,14 @@ En "Auditoría", el `LOGIN` debe mostrar la IP real de quien hizo la prueba, no 
 Render avisa por correo antes del vencimiento. Los datos de `pruebas` son sintéticos y desechables, así que lo normal es **recrearla**:
 
 1. Borrar la base vencida en el panel de Render.
-2. **Blueprints → rehab-elite → Manual sync**: Render crea una base nueva con el mismo nombre y actualiza `DATABASE_URL`, `DB_USERNAME` y `DB_PASSWORD` del backend.
+2. **Blueprints → el de `pruebas` → Manual sync**: Render crea una base nueva con el mismo nombre y actualiza `DATABASE_URL`, `DB_USERNAME` y `DB_PASSWORD` del backend.
 3. El backend vuelve a desplegar, Flyway crea el esquema hasta V28 y la dirección inicial se crea de nuevo. `CLINICAL_DATA_KEY` puede ser la misma (no hay datos que leer).
 
 Si hiciera falta conservar los datos: antes del vencimiento, agregar temporalmente la IP propia a `ipAllowList` en el panel, hacer `pg_dump` con la URL externa, crear la base nueva, `pg_restore` y volver a cerrar `ipAllowList`. La base de `demostracion` es de pago: no vence y tiene recuperación a un punto en el tiempo de 3 días.
 
 ## Seguridad
 
-- **Sin secretos en el repositorio:** `render.yaml` no tiene ningún valor secreto, y `RenderBlueprintTests` lo comprueba.
+- **Sin secretos en el repositorio:** los dos Blueprints no tienen ningún valor secreto, y `RenderBlueprintTests` lo comprueba.
 - **Sin secretos en los logs:** ni la URL de la base, ni las claves, ni los correos (`LogPrivacyIntegrationTests`, `RenderDatabaseUrlTests`).
 - **`CLINICAL_DATA_KEY`:** una por entorno, generada localmente, guardada primero en la bóveda de la clínica y nunca en el mismo lugar que los respaldos de la base ([cifrado.md](cifrado.md)).
 - **Transferencia internacional:** la base y los servicios están en Estados Unidos (`virginia`). Render es encargado del tratamiento: ver [lopdp.md](../compliance/lopdp.md).

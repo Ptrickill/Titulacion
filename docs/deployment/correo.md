@@ -10,7 +10,7 @@ Configuración del envío de los correos de las cuentas en producción (TEC-16, 
 
 ## Por qué una API HTTP
 
-En desarrollo los correos salen por SMTP a Mailpit (`localhost:1025`). En Render no se cuenta con conexiones SMTP salientes: los servicios del plan gratuito no pueden abrir los puertos SMTP (25, 465 y 587). Por eso en producción los correos salen por la **API HTTP de transacciones de Brevo**: `POST https://api.brevo.com/v3/smtp/email` por HTTPS (443). La restricción está verificada en la documentación de Render (TEC-07, 21/12/2026), y `render.yaml` fija `MAIL_TRANSPORT=api` en los dos entornos ([render.md](render.md)).
+En desarrollo los correos salen por SMTP a Mailpit (`localhost:1025`). En Render no se cuenta con conexiones SMTP salientes: los servicios del plan gratuito no pueden abrir los puertos SMTP (25, 465 y 587). Por eso en producción los correos salen por la **API HTTP de transacciones de Brevo**: `POST https://api.brevo.com/v3/smtp/email` por HTTPS (443). La restricción está verificada en la documentación de Render (TEC-07, 21/12/2026), y los dos Blueprints (`render.yaml` y `render.demo.yaml`) fijan `MAIL_TRANSPORT=api` ([render.md](render.md)).
 
 El backend elige el transporte con `MAIL_TRANSPORT`:
 
@@ -23,14 +23,14 @@ Cualquier otro valor, o `api` sin `BREVO_API_KEY`, impide que la aplicación arr
 
 ## Variables de entorno en Render
 
-Las declara `render.yaml` (TEC-07). Los secretos van con `sync: false`: Render los pide al crear el Blueprint y nunca se escriben en el repositorio.
+Las declara el Blueprint de cada entorno (`render.yaml` y `render.demo.yaml`, TEC-07). Los secretos van con `sync: false`: Render los pide al crear el Blueprint y nunca se escriben en el repositorio.
 
 | Variable | Valor |
 |---|---|
-| `MAIL_TRANSPORT` | `api` (fijo en `render.yaml`) |
+| `MAIL_TRANSPORT` | `api` (fijo en los dos Blueprints) |
 | `BREVO_API_KEY` | La clave de la API de Brevo (ver más abajo). Es un secreto (`sync: false`). |
 | `MAIL_FROM` | El remitente, de un **dominio propio verificado en Brevo**, p. ej. `no-reply@<dominio-de-la-clinica>` (`sync: false`; ver "Remitente pendiente"). |
-| `APP_FRONTEND_URL` | La URL pública del frontend de cada entorno (fija en `render.yaml`): los enlaces de los correos apuntan a sus páginas `/activar-cuenta`, `/restablecer-contrasena`, `/confirmar-correo` y `/consentimiento`. |
+| `APP_FRONTEND_URL` | La URL pública del frontend de cada entorno (fija en su Blueprint): los enlaces de los correos apuntan a sus páginas `/activar-cuenta`, `/restablecer-contrasena`, `/confirmar-correo` y `/consentimiento`. |
 
 Con `MAIL_TRANSPORT=api` no hacen falta `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME` ni `MAIL_PASSWORD`.
 
