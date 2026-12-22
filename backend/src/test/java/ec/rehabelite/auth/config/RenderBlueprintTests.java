@@ -30,6 +30,8 @@ class RenderBlueprintTests {
             "INITIAL_DIRECTOR_PASSWORD", "BREVO_API_KEY", "MAIL_FROM", "ANTHROPIC_API_KEY");
     private static final Map<String, String> BRANCHES = Map.of("pruebas", "develop", "demostracion", "main");
     private static final Map<String, String> SUFFIXES = Map.of("pruebas", "pruebas", "demostracion", "demo");
+    private static final Map<String, String> DOMAINS = Map.of("pruebas", "pruebas.rehabeliteec.com",
+            "demostracion", "rehabeliteec.com");
 
     private static List<Map<String, Object>> environments;
 
@@ -119,9 +121,13 @@ class RenderBlueprintTests {
             Map.of("DATABASE_URL", "connectionString", "DB_USERNAME", "user", "DB_PASSWORD", "password")
                     .forEach((key, property) -> assertThat(RenderBlueprintTests.<Map<String, Object>>cast(variable(api, key).get("fromDatabase")))
                             .as(key).containsEntry("name", database).containsEntry("property", property));
-            String site = "https://rehab-elite-web-" + suffix(environment) + ".onrender.com";
+            String domain = DOMAINS.get((String) environment.get("name"));
+            String site = "https://" + domain;
+            assertThat(site(environment)).containsEntry("domains", List.of(domain));
+            // The links of the emails open the own domain; the browser may also be at the address Render gives
             assertThat(variable(api, "APP_FRONTEND_URL")).containsEntry("value", site);
-            assertThat(variable(api, "CORS_ALLOWED_ORIGINS")).containsEntry("value", site);
+            assertThat(variable(api, "CORS_ALLOWED_ORIGINS")).containsEntry("value",
+                    site + ",https://rehab-elite-web-" + suffix(environment) + ".onrender.com");
             assertThat(api).containsEntry("runtime", "docker").containsEntry("rootDir", "backend")
                     .containsEntry("healthCheckPath", "/actuator/health");
         }
