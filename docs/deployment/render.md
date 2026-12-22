@@ -1,0 +1,190 @@
+# Despliegue en Render
+
+Cómo se despliega Rehab Elite en Render (TEC-07, Jira RHE-59): el Blueprint `render.yaml`, las variables de cada entorno, la verificación después del despliegue y los límites del plan gratuito. La base de datos está en [base-de-datos.md](base-de-datos.md), el correo en [correo.md](correo.md) y la clave de cifrado en [cifrado.md](cifrado.md).
+
+Los datos de Render de este documento se verificaron en su documentación el 21/12/2026. Los precios y los límites pueden cambiar: revisarlos en la página de Render antes de contratar.
+
+## Entornos
+
+`render.yaml`, en la raíz del repositorio, declara un proyecto `rehab-elite` con dos entornos. Cada uno tiene su base, su backend y su frontend, en la región `virginia` (Estados Unidos):
+
+| Entorno | Rama | Base PostgreSQL 16 | Backend (Docker) | Frontend (sitio estático) | Uso |
+|---|---|---|---|---|---|
+| `pruebas` | `develop` | `rehab-elite-db-pruebas`, gratuita | `rehab-elite-api-pruebas`, gratuito | `rehab-elite-web-pruebas` | Pruebas de integración y Playwright (sprint 6) |
+| `demostracion` | `main` | `rehab-elite-db-demo`, `0.1c-256mb` con 1 GB | `rehab-elite-api-demo`, `0.5c-512mb` | `rehab-elite-web-demo` | Demostración a la clínica, k6, ZAP y UptimeRobot (sprints 7 y 8) |
+
+- **Despliegue automático:** `autoDeployTrigger: checksPass`. Cada push a la rama despliega solo después de que los checks de GitHub (Backend y Frontend) pasan. `buildFilter` limita cada servicio a su carpeta: un cambio solo en `frontend/` no reconstruye el backend.
+- **Base solo interna:** `ipAllowList: []`. Nadie se conecta a la base desde internet; el backend la usa por la red interna de Render.
+- **Protección:** el entorno `demostracion` tiene `permissions.protection: enabled`: solo los administradores del espacio de trabajo pueden cambiarlo o borrarlo.
+- **Costo de la demostración** (al 21/12/2026): backend US$ 7, base US$ 6 más 1 GB a US$ 0,30: **unos US$ 13,30 al mes**. El entorno `pruebas` no cuesta nada mientras quepa en las 750 horas gratuitas del espacio de trabajo.
+
+## Conexión con la base
+
+Render entrega la conexión como `postgresql://usuario:contraseña@host:puerto/base`, y Spring necesita una URL JDBC sin credenciales. `render.yaml` pasa al backend tres valores de la base (`fromDatabase`): `DATABASE_URL` (`connectionString`), `DB_USERNAME` (`user`) y `DB_PASSWORD` (`password`).
+
+`shared.config.RenderDatabaseUrl` (un `EnvironmentPostProcessor` de Spring Boot 4, registrado en `META-INF/spring.factories` con la clave `org.springframework.boot.EnvironmentPostProcessor`) arma al arrancar `DB_URL` = `jdbc:postgresql://host:puerto/base?sslmode=require`:
+
+- **sin el usuario ni la contraseña**, que siguen en `DB_USERNAME` y `DB_PASSWORD`;
+- solo si `DB_URL` no está definida: en desarrollo, `DB_URL` de `.env` siempre gana;
+- con `sslmode=require` (la conexión interna de Render admite TLS);
+- el log dice solo `Database JDBC URL derived from DATABASE_URL (credentials excluded, sslmode=require)`, nunca la URL. Una `DATABASE_URL` mal formada detiene el arranque con un mensaje que tampoco la repite.
+
+Pruebas: `RenderDatabaseUrlTests` y `RenderDatabaseUrlIntegrationTests` (una aplicación Spring real que arma `spring.datasource.url` desde `DATABASE_URL`).
+
+## Crear el Blueprint
+
+1. En Render, **New → Blueprint**, conectar el repositorio `Ptrickill/Titulacion` y elegir la rama `main` (el Blueprint se lee de esa rama; cada servicio despliega su propia rama).
+2. Render muestra los dos entornos con sus seis recursos y pide las variables con `sync: false`. Cargarlas según la tabla de abajo, **por entorno** (nunca la misma clave en los dos).
+3. **Apply.** Render crea las bases, construye la imagen del backend con `backend/Dockerfile` y el frontend con `npm ci && npx ng build` (Node 22, `NODE_VERSION`).
+4. Esperar a que el backend pase el health check (`/actuator/health`). Render espera hasta 15 minutos; el arranque medido está en "Memoria y arranque".
+5. Si Render agrega un sufijo a un nombre ocupado (p. ej. `rehab-elite-api-pruebas-x1y2.onrender.com`), corregir en `render.yaml` el `destination` del rewrite `/api/*`, `APP_FRONTEND_URL` y `CORS_ALLOWED_ORIGINS` de ese entorno, en un PR, y ajustar `RenderBlueprintTests`.
+6. Hacer la verificación de abajo en los dos entornos.
+
+## Variables
+
+Ningún valor real va en el repositorio. Los secretos son `sync: false` (Render los pide) o los genera Render (`generateValue`). `RenderBlueprintTests` falla si un secreto aparece con un valor escrito, si falta alguno o si aparece `DEV_SEED_PASSWORD`, `SPRING_PROFILES_ACTIVE` o `CLINICAL_DATA_PREVIOUS_KEYS`. La imagen fija el perfil `prod`; **nunca se activa `dev`** en Render.
+
+| Variable | Origen | Cómo obtenerla |
+|---|---|---|
+| `DATABASE_URL`, `DB_USERNAME`, `DB_PASSWORD` | `fromDatabase` | Las pone Render desde la base del mismo entorno. |
+| `JWT_SECRET` | `generateValue` | Render genera 256 bits en Base64. Cambiarla cierra todas las sesiones. |
+| `JWT_EXPIRATION_MINUTES` | `30` | Fija. |
+| `CLINICAL_DATA_KEY` | `sync: false` | Generarla **en su computadora**, una por entorno, con el comando de [cifrado.md](cifrado.md). **Primero guardarla en el gestor de contraseñas o la bóveda de la clínica, después pegarla en Render.** Si se pierde, los textos clínicos y los archivos de los exámenes son ilegibles. No poner `CLINICAL_DATA_PREVIOUS_KEYS` hasta la primera rotación. |
+| `INITIAL_DIRECTOR_EMAIL` | `sync: false` | El correo de la dirección operativa inicial. |
+| `INITIAL_DIRECTOR_PASSWORD` | `sync: false` | Una contraseña de 8 a 72 caracteres con letras y números, generada con el gestor de contraseñas. La cuenta se crea una vez, al primer arranque, ya activada; después se puede quitar la variable. |
+| `MAIL_TRANSPORT` | `api` | Fija: Render bloquea el SMTP saliente. |
+| `BREVO_API_KEY` | `sync: false` | Brevo, **SMTP & API → API Keys** ([correo.md](correo.md)). |
+| `MAIL_FROM` | `sync: false` | El remitente de un dominio propio verificado en Brevo. **Pendiente (D139):** ver "Remitente pendiente" en [correo.md](correo.md). |
+| `APP_FRONTEND_URL`, `CORS_ALLOWED_ORIGINS` | fijas | La URL del frontend del mismo entorno. |
+| `ANTHROPIC_API_KEY` | `sync: false`, **solo en `demostracion`** | Opcional. Vacía, el asistente de IA se muestra como no disponible y nada sale. En `pruebas` no existe. Antes de cargarla, fijar un **límite de gasto mensual** en la Console de Anthropic (**Settings → Limits**) para la clave de la demostración. |
+| `NODE_VERSION` (frontend) | `22` | Fija, la misma versión que la CI. |
+
+`PORT` la pone Render (10000) y el backend la lee (`server.port`).
+
+## Frontend: rutas y cabeceras
+
+El frontend es un sitio estático de Render. Sus rutas, en este orden:
+
+1. **`/api/*` → `https://rehab-elite-api-<entorno>.onrender.com/api/*`** (rewrite, D135 opción a): el navegador ve una sola dirección, así que la CSP del frontend queda en `connect-src 'self'` y el backend no recibe peticiones de otro origen. El navegador no es redirigido.
+2. **`/*` → `/index.html`**: las rutas de Angular (`/login`, `/activar-cuenta?token=…`, `/physio/...`) cargan la aplicación; un archivo que existe se sirve primero.
+
+Cabeceras de todas las respuestas del sitio:
+
+| Cabecera | Valor |
+|---|---|
+| `Content-Security-Policy` | La de `frontend/src/index.prod.html` más `frame-ancestors 'none'` (una CSP en `<meta>` no admite `frame-ancestors`). |
+| `Strict-Transport-Security` | `max-age=31536000` |
+| `X-Content-Type-Options` | `nosniff` |
+| `X-Frame-Options` | `DENY` |
+| `Referrer-Policy` | `no-referrer` (los enlaces de los correos llevan el token en la URL) |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()`, la misma del backend (`SecurityConfig.PERMISSIONS_POLICY`) |
+
+`RenderBlueprintTests` compara la CSP con la de `index.prod.html` y la `Permissions-Policy` con la del backend: si alguien cambia una sin la otra, el build falla.
+
+**Riesgo aceptado: `style-src 'unsafe-inline'`.** Angular y Angular Material insertan estilos en línea al renderizar, y sin `'unsafe-inline'` la aplicación se ve rota. El riesgo es acotado: `script-src 'self'` no admite scripts en línea ni de otros orígenes, así que una inyección de marcado no ejecuta código; a lo sumo cambia estilos. Es la regla S7039 de SonarQube, aceptada para el proyecto.
+
+**Respaldo (D135 opción b), solo si el rewrite falla la verificación:** el frontend llamaría al backend por su URL absoluta (`connect-src` con esa URL) y el backend permitiría ese origen en `CORS_ALLOWED_ORIGINS`. Se haría en otro PR.
+
+## Memoria y arranque
+
+Medido el 21/12/2026 con la imagen de `backend/Dockerfile` en Docker con los límites del plan gratuito (`--memory=512m --memory-swap=512m --cpus=0.1`) y PostgreSQL 16 con TLS:
+
+| Configuración | Resultado |
+|---|---|
+| Con `spring-modulith-runtime`, `-observability-core` y `-actuator` (antes de TEC-07) | Se queda sin memoria (OOMKilled) a los 8 minutos, sin terminar de arrancar, también con opciones de JVM más ajustadas. |
+| Sin esos tres módulos (desde TEC-07) | Arranca en **251 s** con 0,1 CPU (`Started BackendApplication`; el proceso, 258 s) y en **41 s** con 0,5 CPU. RSS de **431 MB** en reposo y **469 MB** como máximo con 150 peticiones de la dirección seguidas y 80 en paralelo (PDF del informe, listas, auditoría, catálogo). Un examen con una imagen de 12 megapíxeles sube en 16,6 s con 0,1 CPU y en 3,1 s con 0,5; una de 24 megapíxeles, también. |
+
+Los tres módulos solo servían para observar los módulos en ejecución (un análisis de ArchUnit al arrancar, trazas y un endpoint del actuator que nunca se expuso). Las reglas de la arquitectura siguen comprobándose en `ModularityTests` con `spring-modulith-starter-test`. `JAVA_TOOL_OPTIONS` del Dockerfile (`-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError`) no cambia: con 0,1 CPU la JVM ya elige SerialGC y las opciones más ajustadas no mejoraron la medición.
+
+**El margen es corto** (unos 40 MB): un pico de memoria reinicia el backend y Render lo levanta de nuevo (en `pruebas`, unos 4 minutos sin servicio). El resumen de IA no se midió con estos límites; se comprueba en la verificación de `demostracion`. Si el backend se reinicia por memoria con un uso normal, la demostración puede pasar a `1c-2g` (US$ 25).
+
+**Riesgo conocido: imágenes de 30 megapíxeles o más con el lado mayor por debajo de 8000 px.** Una imagen PNG de 6000 × 6000 px (36 megapíxeles, dentro del límite de 80 de MEJ-11) agota los 512 MB y el sistema mata el backend, con 0,1 y con 0,5 CPU. `ExamFileProcessor` solo lee la imagen reducida (`setSourceSubsampling`) cuando su lado mayor llega a 8000 px (cuatro veces `app.exams.max-image-side`); por debajo la decodifica entera. Las fotos de celular (12 megapíxeles, o 48 con el lado mayor de 8000 px) y las de una cámara de 24 megapíxeles caben. La corrección (leer reducida desde un lado menor) cambia el procesamiento de las imágenes de MEJ-11 y va en otro PR; hasta entonces, la verificación de `pruebas` sube solo imágenes de hasta 24 megapíxeles.
+
+**Calentar el backend de `pruebas` antes de Playwright.** El backend gratuito se duerme a los 15 minutos sin tráfico y, al despertar, vuelve a arrancar la JVM: más de 4 minutos con 0,1 CPU, más lo que tarde Render en levantar la imagen. Antes de correr Playwright (o cualquier prueba contra `pruebas`), pedir el health check hasta que responda, con un tiempo de espera de 10 minutos:
+
+```bash
+until curl -fsS https://rehab-elite-api-pruebas.onrender.com/actuator/health; do sleep 15; done
+```
+
+## Verificación después del despliegue
+
+En cada entorno, después del primer despliegue y de cualquier cambio en `render.yaml`. `<web>` es la URL del frontend y `<api>` la del backend.
+
+### Base y arranque
+
+1. En los logs del backend: `Database JDBC URL derived from DATABASE_URL (credentials excluded, sslmode=require)`, `Account emails transport=API` y `Started BackendApplication`.
+2. En el **Shell** de la base (panel de Render), las extensiones y la última migración:
+
+   ```sql
+   SELECT name, installed_version FROM pg_available_extensions
+   WHERE name IN ('pg_trgm', 'unaccent', 'btree_gist');
+   SELECT max(version::int) FROM flyway_schema_history WHERE success;   -- 28
+   ```
+
+3. Ingresar en `<web>/login` con la dirección inicial.
+4. Registrar un miembro del personal de prueba con un correo propio y comprobar que llega el correo de activación (solo cuando `MAIL_FROM` esté verificado, ver [correo.md](correo.md)).
+
+### Cabeceras
+
+```bash
+curl -sI <web>/            # CSP con frame-ancestors 'none', HSTS, nosniff, DENY, no-referrer, Permissions-Policy
+curl -sI <web>/login       # las mismas cabeceras: la ruta de Angular devuelve index.html con 200
+curl -sI <web>/api/legal/privacy-notice   # 200, con las cabeceras del backend
+```
+
+### Rewrite de la API (obligatoria, D135)
+
+Render no documenta todos los detalles de un rewrite hacia otro servicio. Comprobar, desde el navegador en `<web>` o con `curl` contra `<web>/api/...`:
+
+| Comprobación | Resultado esperado |
+|---|---|
+| `POST /api/auth/login` | 200 con el token: el cuerpo y el método pasan. |
+| Una lista con `Authorization: Bearer …` (p. ej. `GET /api/staff?page=0&size=5`) | 200: la cabecera y la consulta (`?page=0&size=5`) pasan. |
+| Sin token, `GET /api/staff` | 401 con el `ProblemDetail` en español. |
+| Con el token de la dirección, `PUT /api/reports/summary` | 405 con la cabecera `Allow: GET`. |
+| Exportar el informe PDF de la dirección | `Content-Disposition: attachment` y el archivo se descarga. |
+| Subir un examen con un PDF de casi 8 MB (fisioterapeuta) | 201: el rewrite admite el cuerpo multipart. No subir imágenes de más de 24 megapíxeles (ver "Memoria y arranque"). |
+| Generar un resumen de IA (solo `demostracion`, con la clave) | Responde aunque tarde hasta 90 s. |
+| Auditoría de la dirección | La IP del ingreso es la del cliente, no la del proxy. |
+
+Si alguna falla, pasar a la opción b (ver "Frontend: rutas y cabeceras") en otro PR.
+
+### IP del cliente (`X-Forwarded-For`)
+
+El backend toma la IP de la auditoría de `X-Forwarded-For` (`server.forward-headers-strategy: framework`) porque está detrás del proxy de Render: un servicio web de Render no es accesible desde internet sin pasar por él. Render no documenta si el proxy **reemplaza** la cabecera o le **agrega** la IP real. Comprobarlo:
+
+```bash
+curl -s -X POST <web>/api/auth/login -H "Content-Type: application/json" \
+  -H "X-Forwarded-For: 203.0.113.99" -d '{"email":"<correo>","password":"<contraseña>"}' > /dev/null
+```
+
+En "Auditoría", el `LOGIN` debe mostrar la IP real de quien hizo la prueba, no `203.0.113.99` (una dirección de documentación). Si muestra `203.0.113.99`, cualquiera podría falsear la IP de la auditoría: abrir un PR que cambie a `forward-headers-strategy: native` y tome la última IP de la cadena.
+
+## Límites del plan gratuito (entorno `pruebas`)
+
+| Límite | Efecto |
+|---|---|
+| Backend: 512 MB y 0,1 CPU | Arranque lento (ver "Memoria y arranque"). |
+| Se duerme a los 15 minutos sin tráfico | La primera petición espera el arranque completo. |
+| 750 horas al mes por espacio de trabajo, compartidas | Un backend despierto todo el mes usa unas 744. No mantenerlo despierto con un monitor: eso es para la demostración. |
+| Sin SMTP saliente | Los correos salen por la API de Brevo ([correo.md](correo.md)). |
+| Base: 1 GB, una por espacio de trabajo | El presupuesto de los exámenes es de 800 MB ([base-de-datos.md](base-de-datos.md)). |
+| La base vence a los 30 días, con 14 de gracia, y no tiene respaldos | Ver abajo. |
+| Plan Hobby: 500 minutos de construcción al mes | Cada imagen Docker del backend los usa: el `buildFilter` evita construir lo que no cambió. |
+
+### Cuando vence la base gratuita
+
+Render avisa por correo antes del vencimiento. Los datos de `pruebas` son sintéticos y desechables, así que lo normal es **recrearla**:
+
+1. Borrar la base vencida en el panel de Render.
+2. **Blueprints → rehab-elite → Manual sync**: Render crea una base nueva con el mismo nombre y actualiza `DATABASE_URL`, `DB_USERNAME` y `DB_PASSWORD` del backend.
+3. El backend vuelve a desplegar, Flyway crea el esquema hasta V28 y la dirección inicial se crea de nuevo. `CLINICAL_DATA_KEY` puede ser la misma (no hay datos que leer).
+
+Si hiciera falta conservar los datos: antes del vencimiento, agregar temporalmente la IP propia a `ipAllowList` en el panel, hacer `pg_dump` con la URL externa, crear la base nueva, `pg_restore` y volver a cerrar `ipAllowList`. La base de `demostracion` es de pago: no vence y tiene recuperación a un punto en el tiempo de 3 días.
+
+## Seguridad
+
+- **Sin secretos en el repositorio:** `render.yaml` no tiene ningún valor secreto, y `RenderBlueprintTests` lo comprueba.
+- **Sin secretos en los logs:** ni la URL de la base, ni las claves, ni los correos (`LogPrivacyIntegrationTests`, `RenderDatabaseUrlTests`).
+- **`CLINICAL_DATA_KEY`:** una por entorno, generada localmente, guardada primero en la bóveda de la clínica y nunca en el mismo lugar que los respaldos de la base ([cifrado.md](cifrado.md)).
+- **Transferencia internacional:** la base y los servicios están en Estados Unidos (`virginia`). Render es encargado del tratamiento: ver [lopdp.md](../compliance/lopdp.md).

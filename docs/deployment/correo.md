@@ -10,7 +10,7 @@ Configuración del envío de los correos de las cuentas en producción (TEC-16, 
 
 ## Por qué una API HTTP
 
-En desarrollo los correos salen por SMTP a Mailpit (`localhost:1025`). En Render no se cuenta con conexiones SMTP salientes: los servicios del plan gratuito no pueden abrir los puertos SMTP (25, 465 y 587). Por eso en producción los correos salen por la **API HTTP de transacciones de Brevo**: `POST https://api.brevo.com/v3/smtp/email` por HTTPS (443). La restricción de Render se comprueba al desplegar, en el sprint 6.
+En desarrollo los correos salen por SMTP a Mailpit (`localhost:1025`). En Render no se cuenta con conexiones SMTP salientes: los servicios del plan gratuito no pueden abrir los puertos SMTP (25, 465 y 587). Por eso en producción los correos salen por la **API HTTP de transacciones de Brevo**: `POST https://api.brevo.com/v3/smtp/email` por HTTPS (443). La restricción está verificada en la documentación de Render (TEC-07, 21/12/2026), y `render.yaml` fija `MAIL_TRANSPORT=api` en los dos entornos ([render.md](render.md)).
 
 El backend elige el transporte con `MAIL_TRANSPORT`:
 
@@ -23,14 +23,14 @@ Cualquier otro valor, o `api` sin `BREVO_API_KEY`, impide que la aplicación arr
 
 ## Variables de entorno en Render
 
-Se definen en el servicio web, en **Environment**. Nunca se escriben en el repositorio.
+Las declara `render.yaml` (TEC-07). Los secretos van con `sync: false`: Render los pide al crear el Blueprint y nunca se escriben en el repositorio.
 
 | Variable | Valor |
 |---|---|
-| `MAIL_TRANSPORT` | `api` |
-| `BREVO_API_KEY` | La clave de la API de Brevo (ver más abajo). Es un secreto. |
-| `MAIL_FROM` | El remitente, de un **dominio propio verificado en Brevo**, p. ej. `no-reply@<dominio-de-la-clinica>`. |
-| `APP_FRONTEND_URL` | La URL pública del frontend: los enlaces de los correos apuntan a sus páginas `/activar-cuenta`, `/restablecer-contrasena` y `/confirmar-correo`. |
+| `MAIL_TRANSPORT` | `api` (fijo en `render.yaml`) |
+| `BREVO_API_KEY` | La clave de la API de Brevo (ver más abajo). Es un secreto (`sync: false`). |
+| `MAIL_FROM` | El remitente, de un **dominio propio verificado en Brevo**, p. ej. `no-reply@<dominio-de-la-clinica>` (`sync: false`; ver "Remitente pendiente"). |
+| `APP_FRONTEND_URL` | La URL pública del frontend de cada entorno (fija en `render.yaml`): los enlaces de los correos apuntan a sus páginas `/activar-cuenta`, `/restablecer-contrasena`, `/confirmar-correo` y `/consentimiento`. |
 
 Con `MAIL_TRANSPORT=api` no hacen falta `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME` ni `MAIL_PASSWORD`.
 
@@ -54,6 +54,23 @@ La dirección de la API y los tiempos de espera tienen valores por defecto en `a
 4. **IP autorizadas.** Si la cuenta de Brevo restringe la API a ciertas IP (**Security → Authorised IPs**), agregar las IP de salida del servicio de Render, o desactivar la restricción. Si no, Brevo rechaza las peticiones con 401 aunque la clave sea correcta.
 
 **`MAIL_FROM` no puede ser de gmail.com, outlook.com ni de otro proveedor de correo público.** Esos dominios publican políticas DMARC estrictas, y el servidor de Brevo no está autorizado a enviar en su nombre. Los proveedores de los destinatarios rechazarían los correos o los marcarían como spam. Por eso hace falta un dominio propio que la clínica controle.
+
+## Remitente pendiente (D139)
+
+Al cerrar TEC-07 todavía no hay un dominio propio para `MAIL_FROM`. Mientras tanto, `MAIL_FROM` queda con `sync: false` y el backend arranca igual, pero los correos de las cuentas (activación, restablecimiento, confirmación y código de consentimiento) no llegarán, o llegarán como spam, hasta completar estos pasos. Sin correo no se puede activar ninguna cuenta salvo la dirección inicial, que ya nace activa.
+
+Cuando exista el dominio (p. ej. `<dominio-de-la-clinica>`), en este orden:
+
+1. **Agregar el dominio en Brevo** (**Senders, Domains & Dedicated IPs → Domains → Add a domain**). Brevo muestra los registros DNS exactos; copiarlos de ahí, no de este documento.
+2. **Publicar en el DNS del dominio** (en el proveedor donde se compró):
+   - **Verificación de Brevo:** un registro TXT `brevo-code:<código>` en la raíz del dominio.
+   - **DKIM:** el registro que indique Brevo (CNAME o TXT con la clave pública, en un nombre como `brevo1._domainkey`). Firma cada mensaje con el dominio.
+   - **SPF:** un TXT en la raíz con `v=spf1 include:spf.brevo.com ~all`. Si el dominio ya tiene un SPF (p. ej. de su correo de oficina), se agrega `include:spf.brevo.com` **al mismo registro**: dos registros SPF invalidan ambos.
+   - **DMARC:** un TXT en `_dmarc.<dominio>`. Empezar en observación, `v=DMARC1; p=none; rua=mailto:<buzón-de-informes>`, y después de unas semanas sin fallos subir a `p=quarantine`.
+3. **Esperar la propagación** (de minutos a 48 horas) y pulsar **Authenticate** en Brevo hasta que los registros aparezcan en verde.
+4. **Registrar el remitente** `no-reply@<dominio>` con el nombre "Rehab Elite" en **Senders**.
+5. **Cargar `MAIL_FROM`** en los dos servicios del backend en Render (**Environment**) y guardar: Render vuelve a desplegar.
+6. **Comprobar** con la sección "Comprobación después del despliegue": `SPF: PASS`, `DKIM: PASS` y `DMARC: PASS` en el mensaje recibido.
 
 ## Comportamiento ante errores
 

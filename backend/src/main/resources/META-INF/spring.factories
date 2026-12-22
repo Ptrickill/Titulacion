@@ -1,0 +1,2 @@
+# TEC-07: derives DB_URL from the DATABASE_URL of Render (see RenderDatabaseUrl)
+org.springframework.boot.EnvironmentPostProcessor=ec.rehabelite.shared.config.RenderDatabaseUrl

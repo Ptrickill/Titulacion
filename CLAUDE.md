@@ -85,7 +85,7 @@ Los comentarios `# TODO` de `.env` / `.env.example` son instrucciones para el de
 
 ## Stack
 
-- **Backend:** Java 21, Spring Boot 4, Spring Security con JWT HS256 (OAuth2 Resource Server), Spring Data JPA, Flyway, Hibernate Envers (HU-18), Spring Modulith, Bean Validation, MapStruct, springdoc-openapi, Apache PDFBox 3.0.8 (HU-15, licencia Apache 2.0), Spring Mail (MEJ-01, correos de las cuentas) y, en producción, la API HTTP de transacciones de Brevo con `RestClient` (TEC-16).
+- **Backend:** Java 21, Spring Boot 4, Spring Security con JWT HS256 (OAuth2 Resource Server), Spring Data JPA, Flyway, Hibernate Envers (HU-18), Spring Modulith (desde TEC-07 sin `spring-modulith-runtime`, `-observability-core` ni `-actuator`: su análisis al arrancar no cabía en los 512 MB de Render; las reglas siguen en `ModularityTests`), Bean Validation, MapStruct, springdoc-openapi, Apache PDFBox 3.0.8 (HU-15, licencia Apache 2.0), Spring Mail (MEJ-01, correos de las cuentas) y, en producción, la API HTTP de transacciones de Brevo con `RestClient` (TEC-16).
 - **Frontend:** Angular 22 con Angular Material.
 - **Base de datos:** PostgreSQL 16.
 - **IA:** API de Claude con el SDK oficial `com.anthropic:anthropic-java` 3.18.0 (HU-16, módulo `aisummary`).
@@ -296,7 +296,7 @@ Reglas:
     - `GET` y `PUT /api/staff/{id}/schedule` (`StaffScheduleService`): desde MEJ-05 el `GET` es de la **recepción y la dirección operativa** (la recepción lo necesitará para agendar) y el `PUT`, **solo de la dirección**: el `PUT` recibe `{slots: [{day, start, end}]}` (`HH:mm`; lista vacía, sin horario) y reemplaza la semana con el registro bloqueado (`StaffRecordRepository.findForUpdate`: dos `PUT` simultáneos van uno tras otro). Borra las franjas anteriores con un `DELETE` inmediato antes de insertar las nuevas (Hibernate haría los `INSERT` primero y chocarían con las anteriores). Un cambio real audita `UPDATE StaffRecord`; enviar el mismo horario no cambia ni audita nada.
     - **Reglas** (`staff.domain.WeeklySchedule`, 400 en español): de lunes a sábado ("La clínica atiende de lunes a sábado: el domingo no puede tener franjas."), horas y minutos sin segundos, inicio anterior al fin, dentro de la jornada ("La franja del lunes (06:30–09:00) está fuera de la jornada de la clínica, de 07:00 a 20:00.") y sin superposición en el mismo día ("Las franjas del martes se superponen: 08:00–12:00 y 11:00–13:00."). **Las franjas contiguas del mismo día se unen al guardar** (08:00–12:00 y 12:00–14:00 quedan como 08:00–14:00) y la respuesta trae las franjas unidas, ordenadas por día y hora. Un registro que no es de un fisioterapeuta responde 422 "Solo los fisioterapeutas tienen horario.".
     - **Jornada de la clínica:** `app.clinic.opening-time` (07:00) y `app.clinic.closing-time` (20:00) en `application.yml` (`AppProperties.Clinic`). V8 fija el marco más amplio, 07:00 a 20:00 (`ck_staff_schedule_slots_clinic_hours`): las propiedades pueden acotarlo, nunca ampliarlo; si no, la aplicación no arranca (`ClinicHoursPropertiesTests`). Ampliarlo requiere una migración nueva.
-    - **Respaldo en la base (V8):** la restricción `ex_staff_schedule_slots_overlap` (`EXCLUDE USING gist` con `btree_gist` y el tipo de rango `time_range` de V8, intervalos `[inicio, fin)`) impide dos franjas superpuestas del mismo día; las contiguas sí se admiten. La base de Render debe permitir `btree_gist` (`docs/deployment/base-de-datos.md`, a verificar en el sprint 6).
+    - **Respaldo en la base (V8):** la restricción `ex_staff_schedule_slots_overlap` (`EXCLUDE USING gist` con `btree_gist` y el tipo de rango `time_range` de V8, intervalos `[inicio, fin)`) impide dos franjas superpuestas del mismo día; las contiguas sí se admiten. La base de Render debe permitir `btree_gist` (`docs/deployment/base-de-datos.md`: verificado en la documentación de Render en TEC-07; se confirma en la base real con la verificación de `docs/deployment/render.md`).
     - `GET /api/physio/schedule` ("Mi horario"): el fisioterapeuta lee **solo el suyo**, identificado por el token; no edita (403 en `PUT /api/staff/{id}/schedule`). Sin registro del personal, 404 "Su cuenta no tiene un registro del personal.".
     - Las respuestas traen `staffId`, `fullName`, la jornada (`openingTime`, `closingTime`) y las franjas. Leer horarios no se audita: no son datos clínicos.
   - **Módulo `assignments`** (`AssignmentService`, `/api/operations/**`, **solo `OPERATIONS_DIRECTOR`**): usa `staff`, `clinicalrecords`, `patients`, `auth` y `audit` solo por sus interfaces públicas; nadie depende de `assignments`. Así `staff` no depende de `clinicalrecords`.
@@ -941,7 +941,7 @@ Valores de enums / CHECK:
 
 ### Variables de entorno
 
-`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `POSTGRES_DB` (solo para el PostgreSQL de Docker), `JWT_SECRET` (≥ 32 caracteres), `JWT_EXPIRATION_MINUTES`, `INITIAL_DIRECTOR_EMAIL`, `INITIAL_DIRECTOR_PASSWORD` (MEJ-05, reemplazan a `ADMIN_EMAIL` y `ADMIN_PASSWORD`), `ANTHROPIC_API_KEY`, `CORS_ALLOWED_ORIGINS`, `DEV_SEED_PASSWORD` (solo perfil `dev`) y, desde MEJ-01, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` y `APP_FRONTEND_URL` y, desde TEC-16, `MAIL_TRANSPORT` (`smtp` o vacío en desarrollo, `api` en producción) y `BREVO_API_KEY` (obligatoria con `api`) y, desde MEJ-06, `CLINICAL_DATA_KEY` (obligatoria, 32 bytes en Base64) y `CLINICAL_DATA_PREVIOUS_KEYS` (opcional, solo tras una rotación).
+`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DATABASE_URL` (TEC-07, solo en Render: `RenderDatabaseUrl` arma `DB_URL` desde ella si `DB_URL` no existe), `POSTGRES_DB` (solo para el PostgreSQL de Docker), `JWT_SECRET` (≥ 32 caracteres), `JWT_EXPIRATION_MINUTES`, `INITIAL_DIRECTOR_EMAIL`, `INITIAL_DIRECTOR_PASSWORD` (MEJ-05, reemplazan a `ADMIN_EMAIL` y `ADMIN_PASSWORD`), `ANTHROPIC_API_KEY`, `CORS_ALLOWED_ORIGINS`, `DEV_SEED_PASSWORD` (solo perfil `dev`) y, desde MEJ-01, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` y `APP_FRONTEND_URL` y, desde TEC-16, `MAIL_TRANSPORT` (`smtp` o vacío en desarrollo, `api` en producción) y `BREVO_API_KEY` (obligatoria con `api`) y, desde MEJ-06, `CLINICAL_DATA_KEY` (obligatoria, 32 bytes en Base64) y `CLINICAL_DATA_PREVIOUS_KEYS` (opcional, solo tras una rotación).
 
 Se mapean a `app.jwt.secret`, `app.jwt.expiration-minutes`, `app.initial-director.email`, `app.initial-director.password`, `app.cors.allowed-origins`, `app.ai.anthropic-api-key`, `spring.mail.host`, `spring.mail.port`, `spring.mail.username`, `spring.mail.password`, `app.mail.from`, `app.mail.transport`, `app.mail.brevo.api-key`, `app.frontend-url` (base de los enlaces de los correos) y, solo en `application-dev.yml`, `app.dev-seed.password`. Sin valor, el correo va a `localhost:1025` (Mailpit) y los enlaces a `http://localhost:4200`; en producción hay que definirlas. Las duraciones de los enlaces son `app.tokens.activation-ttl` (48h) y `app.tokens.reset-ttl` (1h), en `application.yml`. La jornada de la clínica (MEJ-04) tampoco es una variable de entorno: `app.clinic.opening-time` y `app.clinic.closing-time` en `application.yml`. La duración de las citas (MEJ-07) tampoco: `app.appointments.default-duration` (45m) en `application.yml`. Ni la reevaluación (MEJ-10): `app.assessments.reassessment-every` (6 sesiones realizadas, de 1 a 30; cada plan puede fijar la suya). Ni los exámenes (MEJ-11): `app.exams.max-file-size` (8MB), `max-image-side` (2000), `jpeg-quality` (0.85), `storage-budget` (800MB) y `storage-alert-percent` (80), con los límites del multipart en `spring.servlet.multipart` (10MB por archivo, 11MB por petición). Ni el asistente de IA (HU-16): `app.ai.model` (`claude-opus-5-5`), `base-url`, `timeout` (90s), `max-tokens` (8000, de 1024 a 128000; por encima de 16000 usa streaming) y `effort` (`medium`: `low`, `medium`, `high`, `xhigh` o `max`); solo la clave es variable de entorno (`ANTHROPIC_API_KEY`, opcional: sin ella el asistente no está disponible; `AppProperties.Ai.toString()` nunca la imprime). Desde MEJ-06, las claves se mapean a `app.clinical-data.key` y `app.clinical-data.previous-keys`, y en `application.yml` están `app.session.idle-timeout` (15m), `app.session.idle-warning` (2m) y `app.compliance.request-response-days` (15, a verificar). El código y el enlace de consentimiento (MEJ-16) tampoco son variables de entorno: `app.consents.code-ttl` (10m), `link-ttl` (48h), `max-attempts` (5), `max-sends-per-hour` (3), `max-invalid-links` (10) e `invalid-link-window` (15m).
 
@@ -1238,7 +1238,7 @@ El autor marca esta lista en la descripción del PR (sección "Definición de te
 | 3 | HU-01 a HU-11 y HU-18 (terminadas) |
 | 4 | HU-12 a HU-15 (terminadas) |
 | 5 (terminado, v0.7.0) | HU-16, HU-17, SonarQube y las mejoras del panel del fisioterapeuta: TEC-17 (RHE-92, citas huérfanas), MEJ-08 (RHE-94, valoración estructurada), MEJ-09 (RHE-95, mapa corporal), MEJ-10 (RHE-96, sesiones SOAP), MEJ-13 (RHE-99, flujo de admisión), MEJ-11 (RHE-97, exámenes adjuntos), MEJ-12 (RHE-98, equipos), TEC-18 (RHE-100, estándar de diseño) y las validaciones de los formularios de personas: MEJ-14 (RHE-101, reglas y V22), MEJ-15 (RHE-102, pasaporte) y MEJ-16 (RHE-103, consentimiento con autenticación); y MEJ-19 (RHE-106, catálogo CIE-10), MEJ-17 (RHE-104, aseguradora), MEJ-21 (RHE-108, hoja de reembolso), MEJ-18 (RHE-105, equipos e intervenciones) y MEJ-20 (RHE-107, datos personales completados por la propia persona), un PR a la vez |
-| 6 | TEC-07 (despliegue en Render) y Playwright |
+| 6 | TEC-19 (RHE-109, SonarQube, terminada), TEC-07 (RHE-59, despliegue en Render) y Playwright |
 | 7 | k6, OWASP ZAP, UptimeRobot y compatibilidad |
 | 8 | Aceptación, SUS y `v1.0.0` |
 
@@ -1247,6 +1247,33 @@ El autor marca esta lista en la descripción del PR (sección "Definición de te
 - La base de desarrollo principal es el **PostgreSQL de Windows (5432)**; nunca modificarla desde Docker.
 - `docker-compose.yml`: servicio `db` (postgres:16 en **5433**), `backend` (perfil `full`, imagen de `backend/Dockerfile`, `DB_URL` → `db:5432`, `MAIL_HOST` → `mailpit` y `MAIL_TRANSPORT` → `smtp`, así que nunca envía correos reales) y `mailpit` (MEJ-01, perfiles `dev` y `full`, `axllent/mailpit`: SMTP en **1025** e interfaz en **8025**; nada sale de la máquina). Uso opcional.
 - `backend/Dockerfile` es la imagen de despliegue en Render: multi-etapa, usuario no root, `PORT`, `HEALTHCHECK` en `/actuator/health`. No copiar `.env` ni secretos a la imagen.
+
+## Despliegue en Render (TEC-07, Jira RHE-59)
+
+Pasos, variables, verificación y límites en `docs/deployment/render.md`.
+
+- **`render.yaml`** (raíz, Blueprint): proyecto `rehab-elite` con dos entornos en `virginia`:
+  - `pruebas`: rama `develop`, base y backend gratuitos;
+  - `demostracion`: rama `main`, base `0.1c-256mb` con `diskSizeGB: 1` y backend `0.5c-512mb`, con `permissions.protection`.
+  - Cada entorno tiene una base PostgreSQL 16 solo interna (`ipAllowList: []`), un backend Docker (`rootDir: backend`, health check `/actuator/health`) y un frontend estático (`npm ci && npx ng build`, `NODE_VERSION` 22). Todo con `autoDeployTrigger: checksPass` y `buildFilter` por carpeta.
+- **Secretos:** con `sync: false` (`CLINICAL_DATA_KEY`, `INITIAL_DIRECTOR_*`, `BREVO_API_KEY`, `MAIL_FROM`, y `ANTHROPIC_API_KEY` solo en `demostracion`) o generados por Render (`JWT_SECRET`, `generateValue`). Nunca un valor secreto, el perfil `dev`, `DEV_SEED_PASSWORD`, `SPRING_PROFILES_ACTIVE` ni `CLINICAL_DATA_PREVIOUS_KEYS` en el archivo.
+- **Base:** `DATABASE_URL`, `DB_USERNAME` y `DB_PASSWORD` vienen de `fromDatabase`. `shared.config.RenderDatabaseUrl` es un `EnvironmentPostProcessor` de Spring Boot 4, registrado en `META-INF/spring.factories` con la clave `org.springframework.boot.EnvironmentPostProcessor`. Arma `DB_URL` = `jdbc:postgresql://host:puerto/base?sslmode=require`:
+  - sin credenciales;
+  - solo si `DB_URL` no existe;
+  - sin escribir la URL en el log.
+- **Frontend:**
+  - rewrite `/api/*` hacia el backend del mismo entorno (mismo origen, `connect-src 'self'`) y luego `/*` → `/index.html`;
+  - cabeceras: la CSP de `index.prod.html` más `frame-ancestors 'none'`, HSTS, `nosniff`, `DENY`, `no-referrer` y la `Permissions-Policy` del backend;
+  - `style-src 'unsafe-inline'` es un riesgo aceptado (Angular Material).
+- **Regla:** al cambiar `render.yaml`, la CSP de `index.prod.html` o `SecurityConfig.PERMISSIONS_POLICY`, `RenderBlueprintTests` (backend, lee `../render.yaml` con SnakeYAML) debe seguir en verde. Comprueba:
+  - los entornos, sus ramas y sus bases;
+  - los secretos sin valor y ninguna variable prohibida;
+  - las rutas exactas;
+  - que las cabeceras del sitio coinciden con el frontend y el backend.
+- **Memoria (512 MB):** el backend arranca en 251 s con 0,1 CPU y en 41 s con 0,5 CPU, con un RSS de 431 a 469 MB. Antes de Playwright hay que calentar el backend de `pruebas`.
+  - **Riesgo conocido:** una imagen de examen de 30 megapíxeles o más con el lado mayor por debajo de 8000 px agota la memoria (ver `render.md`). Se corrige en otro PR.
+- **IP de la auditoría:** se confía en `X-Forwarded-For` solo detrás del proxy de Render. `render.md` incluye la prueba de falsificación que se hace al desplegar.
+- Pruebas: `RenderBlueprintTests`, `RenderDatabaseUrlTests` y `RenderDatabaseUrlIntegrationTests`.
 
 ## Comandos
 
