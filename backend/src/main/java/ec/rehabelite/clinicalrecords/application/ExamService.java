@@ -36,6 +36,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The complementary exams of a clinical record and their files (MEJ-11), only for the physiotherapist:
@@ -77,6 +78,7 @@ public class ExamService {
     private final CurrentUserProvider currentUserProvider;
     private final AppProperties properties;
     private final Clock clock;
+    private final TransactionTemplate transactionTemplate;
 
     /** The exams of the patient, the most recent first, with their files (without the bytes). */
     public record ExamsView(String editBlocked, List<TreatmentOption> treatments, List<ExamView> exams,
@@ -162,35 +164,54 @@ public class ExamService {
     }
 
     /**
-     * Checks, cleans, encrypts and stores a file of the exam, audited as {@code CREATE ExamFile}.
+     * Checks, cleans, encrypts and stores a file of the exam, audited as {@code CREATE ExamFile}. In three steps
+     * (TEC-20), like the AI summaries: a short transaction checks the exam can take the file; the file is processed
+     * outside any transaction (an image may wait its turn in {@link ImageDecodingGate} without holding a database
+     * connection nor the row of the exam); and a last transaction locks the exam, checks again what may have changed
+     * meanwhile (the care of the patient, the number of files) and stores it.
      *
      * @throws BusinessRuleException if the file is too large, of another type, unreadable, or the exam is full
+     * @throws ec.rehabelite.shared.domain.ExternalServiceException if the image does not get its turn (nothing stored)
      */
-    @Transactional
     public ExamFileInfo addFile(Long patientId, Long examId, String originalName, byte[] bytes) {
+        transactionTemplate.executeWithoutResult(status -> checkUpload(patientId, examId, bytes.length));
+        String name = displayName(originalName);
+        ProcessedFile processed = processor.process(name, bytes);
+        byte[] encrypted = cipher.encryptBytes(processed.content());
+        return transactionTemplate.execute(status -> store(patientId, examId, name, processed, encrypted));
+    }
+
+    private void checkUpload(Long patientId, Long examId, int size) {
+        ClinicalRecord record = record(patientId);
+        Exam exam = examOf(record, examId);
+        patientConsents.checkCareAllowed(patientId);
+        if (size > properties.exams().maxFileSize().toBytes()) {
+            throw new BusinessRuleException(TOO_LARGE.formatted(properties.exams().maxFileSize().toMegabytes()));
+        }
+        requireRoomFor(exam);
+    }
+
+    private ExamFileInfo store(Long patientId, Long examId, String name, ProcessedFile processed, byte[] encrypted) {
         ClinicalRecord record = record(patientId);
         Exam exam = examRepository.findForUpdate(examId)
                 .filter(e -> e.getClinicalRecordId().equals(record.getId()))
                 .orElseThrow(() -> new ResourceNotFoundException(EXAM_NOT_FOUND));
         patientConsents.checkCareAllowed(patientId);
-        long max = properties.exams().maxFileSize().toBytes();
-        if (bytes.length > max) {
-            throw new BusinessRuleException(TOO_LARGE.formatted(properties.exams().maxFileSize().toMegabytes()));
-        }
-        if (fileRepository.countByExamId(exam.getId()) >= MAX_FILES_PER_EXAM) {
-            throw new BusinessRuleException(TOO_MANY_FILES.formatted(MAX_FILES_PER_EXAM));
-        }
-        String name = displayName(originalName);
-        ProcessedFile processed = processor.process(name, bytes);
+        requireRoomFor(exam);
         Instant now = clock.instant();
         ExamFile file = fileRepository.save(ExamFile.of(exam.getId(), name, processed.contentType(),
-                processed.content().length, processed.exifOrientation(), cipher.encryptBytes(processed.content()),
-                currentUserId(), now));
+                processed.content().length, processed.exifOrientation(), encrypted, currentUserId(), now));
         auditLogService.record(AuditAction.CREATE, FILE_ENTITY, file.getId());
         log.info("Exam file stored fileId={} examId={} contentType={} sizeBytes={}", file.getId(), exam.getId(),
                 processed.contentType(), processed.content().length);
         return new ExamFileInfo(file.getId(), exam.getId(), name, file.getContentType(), file.getSizeBytes(),
                 file.getExifOrientation(), now);
+    }
+
+    private void requireRoomFor(Exam exam) {
+        if (fileRepository.countByExamId(exam.getId()) >= MAX_FILES_PER_EXAM) {
+            throw new BusinessRuleException(TOO_MANY_FILES.formatted(MAX_FILES_PER_EXAM));
+        }
     }
 
     /**

@@ -6,6 +6,8 @@ import ec.rehabelite.shared.domain.InvalidRequestException;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBuffer;
+import java.awt.image.SampleModel;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -20,6 +22,7 @@ import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReadParam;
 import javax.imageio.ImageReader;
+import javax.imageio.ImageTypeSpecifier;
 import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageInputStream;
@@ -43,7 +46,10 @@ import org.springframework.stereotype.Component;
  * <li>an image larger than {@code app.exams.max-image-side} on its longest side is reduced to it (adjustment 2), and a
  * JPEG is then written again with {@code app.exams.jpeg-quality}, with the orientation already applied.</li>
  * </ul>
- * Nothing is written to disk: everything happens in memory.
+ * Nothing is written to disk: everything happens in memory. Memory (TEC-20): an image is read at a fraction of its size
+ * so the decoded image never has more than 4 · max-image-side² pixels (16 MP) nor 12 · max-image-side² bytes (48 MB)
+ * ({@link #readStep}); a JPEG with several scans, whose decoder keeps all its coefficients in native memory, is refused
+ * above {@link #MAX_JPEG_COEFFICIENT_BYTES}; and the images are decoded one at a time ({@link ImageDecodingGate}).
  */
 @Component
 class ExamFileProcessor {
@@ -64,15 +70,30 @@ class ExamFileProcessor {
     static final String UNREADABLE_IMAGE = "La imagen está dañada o no se puede leer.";
     static final String TOO_MANY_PIXELS = "La imagen es demasiado grande: tiene más de 80 megapíxeles.";
     static final String EMPTY_FILE = "El archivo está vacío.";
+    static final String MULTI_SCAN_JPEG_TOO_LARGE = "La imagen JPG es demasiado grande para procesarla en este formato. "
+            + "Guárdela de nuevo como JPG estándar o como PNG y adjúntela otra vez.";
+
+    /**
+     * The coefficients a JPEG with several scans (progressive, or sequential with a scan per component) may need: its
+     * decoder keeps all of them in native memory, 128 bytes per 8x8 block, whatever part of the image is read. 40 MiB
+     * admit a 13-megapixel color photo (4:2:0; a 12-megapixel one needs 36 MB) and add to the image read; it is what
+     * fits next to the heap in the 512 MB of the Render backend, measured in TEC-20 (docs/deployment/render.md).
+     */
+    static final long MAX_JPEG_COEFFICIENT_BYTES = 40L * 1024 * 1024;
+
+    /** Bytes of a pixel when the reader does not say it: the largest of a PNG (16-bit RGBA). */
+    private static final int UNKNOWN_BYTES_PER_PIXEL = 8;
 
     private static final byte[] PDF_SIGNATURE = "%PDF-".getBytes(StandardCharsets.US_ASCII);
     private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
     private static final Set<String> PNG_METADATA_CHUNKS = Set.of("eXIf", "tEXt", "zTXt", "iTXt", "tIME");
 
     private final AppProperties.Exams settings;
+    private final ImageDecodingGate gate;
 
-    ExamFileProcessor(AppProperties properties) {
+    ExamFileProcessor(AppProperties properties, ImageDecodingGate gate) {
         this.settings = properties.exams();
+        this.gate = gate;
     }
 
     /** A file ready to be encrypted: its type, the extension of its download name, its bytes and its orientation. */
@@ -102,6 +123,7 @@ class ExamFileProcessor {
      * @param originalName the name the user gave the file, only to compare its extension
      * @throws InvalidRequestException if the file is empty
      * @throws BusinessRuleException if the type is not admitted, does not match the extension or cannot be read
+     * @throws ec.rehabelite.shared.domain.ExternalServiceException if an image does not get its turn to be decoded
      */
     ProcessedFile process(String originalName, byte[] bytes) {
         if (bytes == null || bytes.length == 0) {
@@ -111,8 +133,8 @@ class ExamFileProcessor {
         requireMatchingExtension(originalName, contentType);
         return switch (contentType) {
             case PDF -> new ProcessedFile(PDF, "pdf", cleanPdf(bytes), 1);
-            case JPEG -> jpeg(bytes);
-            default -> png(bytes);
+            case JPEG -> gate.run(() -> jpeg(bytes));
+            default -> gate.run(() -> png(bytes));
         };
     }
 
@@ -172,14 +194,128 @@ class ExamFileProcessor {
 
     private ProcessedFile jpeg(byte[] bytes) {
         StrippedJpeg stripped = stripJpeg(bytes);
-        Dimensions size = dimensions(stripped.content());
-        if (size.longestSide() <= settings.maxImageSide()) {
-            decode(stripped.content(), 1);
+        ImageHeader header = header(stripped.content());
+        if (bufferedCoefficientBytes(stripped.content()) > MAX_JPEG_COEFFICIENT_BYTES) {
+            throw new BusinessRuleException(MULTI_SCAN_JPEG_TOO_LARGE);
+        }
+        int step = readStep(header.width(), header.height(), header.bytesPerPixel(), settings.maxImageSide());
+        if (header.longestSide() <= settings.maxImageSide()) {
+            decode(stripped.content(), step);
             return new ProcessedFile(JPEG, "jpg", stripped.content(), stripped.orientation());
         }
-        BufferedImage image = oriented(scaled(decode(stripped.content(), subsampling(size)), false),
-                stripped.orientation());
+        BufferedImage image = oriented(scaled(decode(stripped.content(), step), false), stripped.orientation());
         return new ProcessedFile(JPEG, "jpg", writeJpeg(image), 1);
+    }
+
+    /**
+     * The native memory the JPEG decoder (libjpeg) needs for the coefficients of the whole image, or 0 if it does not
+     * keep them. It keeps them when the image has several scans: a progressive frame, or a first scan with fewer
+     * components than the frame (a sequential JPEG with a scan per component). Each component then takes 128 bytes per
+     * 8x8 block, its blocks rounded up to its sampling factors, however much of the image is read. Reads only the
+     * headers up to the first scan; a malformed header gives 0 and the decoder refuses the image afterwards.
+     */
+    static long bufferedCoefficientBytes(byte[] jpeg) {
+        int position = 2;
+        Frame frame = null;
+        while (position + 3 < jpeg.length && (jpeg[position] & 0xFF) == 0xFF) {
+            int marker = jpeg[position + 1] & 0xFF;
+            if (marker == 0xFF) {
+                position++;
+                continue;
+            }
+            if (marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7)) {
+                position += 2; // a marker without length
+                continue;
+            }
+            int length = ((jpeg[position + 2] & 0xFF) << 8) | (jpeg[position + 3] & 0xFF);
+            if (isStartOfFrame(marker)) {
+                frame = Frame.read(jpeg, position + 4, position + 2 + length, marker);
+            }
+            if (marker == 0xDA) {
+                if (frame == null || position + 4 >= jpeg.length) {
+                    return 0;
+                }
+                int componentsInScan = jpeg[position + 4] & 0xFF;
+                return frame.progressive() || componentsInScan < frame.components() ? frame.coefficientBytes() : 0;
+            }
+            position += 2 + length;
+        }
+        return 0;
+    }
+
+    private static boolean isStartOfFrame(int marker) {
+        return marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC;
+    }
+
+    /** The frame header of a JPEG: its size, whether it is progressive and the sampling factors of each component. */
+    record Frame(int width, int height, boolean progressive, int[] horizontal, int[] vertical) {
+
+        static Frame read(byte[] jpeg, int start, int end, int marker) {
+            if (start + 6 > end || end > jpeg.length) {
+                return null;
+            }
+            int height = ((jpeg[start + 1] & 0xFF) << 8) | (jpeg[start + 2] & 0xFF);
+            int width = ((jpeg[start + 3] & 0xFF) << 8) | (jpeg[start + 4] & 0xFF);
+            int count = jpeg[start + 5] & 0xFF;
+            if (count == 0 || start + 6 + 3 * count > end) {
+                return null;
+            }
+            int[] horizontal = new int[count];
+            int[] vertical = new int[count];
+            for (int i = 0; i < count; i++) {
+                int factors = jpeg[start + 7 + 3 * i] & 0xFF;
+                horizontal[i] = Math.max(1, factors >> 4);
+                vertical[i] = Math.max(1, factors & 0x0F);
+            }
+            // SOF2, SOF6, SOF10 and SOF14 are the progressive frames
+            boolean progressive = marker == 0xC2 || marker == 0xC6 || marker == 0xCA || marker == 0xCE;
+            return new Frame(width, height, progressive, horizontal, vertical);
+        }
+
+        int components() {
+            return horizontal.length;
+        }
+
+        /** As libjpeg allocates them (jdcoefct.c): blocks of each component rounded up to its factors, 128 bytes each. */
+        long coefficientBytes() {
+            int maxHorizontal = Arrays.stream(horizontal).max().orElse(1);
+            int maxVertical = Arrays.stream(vertical).max().orElse(1);
+            long total = 0;
+            for (int i = 0; i < components(); i++) {
+                long blocksWide = roundUp(ceilDiv((long) width * horizontal[i], 8L * maxHorizontal), horizontal[i]);
+                long blocksHigh = roundUp(ceilDiv((long) height * vertical[i], 8L * maxVertical), vertical[i]);
+                total += blocksWide * blocksHigh * 128;
+            }
+            return total;
+        }
+
+        private static long ceilDiv(long value, long divisor) {
+            return (value + divisor - 1) / divisor;
+        }
+
+        private static long roundUp(long value, long multiple) {
+            return ceilDiv(value, multiple) * multiple;
+        }
+
+        /** The factors are compared by their values, not by the array instances. */
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Frame frame && width == frame.width && height == frame.height
+                    && progressive == frame.progressive && Arrays.equals(horizontal, frame.horizontal)
+                    && Arrays.equals(vertical, frame.vertical);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * (31 * Objects.hash(width, height, progressive) + Arrays.hashCode(horizontal))
+                    + Arrays.hashCode(vertical);
+        }
+
+        @Override
+        public String toString() {
+            return "Frame[" + width + "x" + height + ", progressive " + progressive + ", "
+                    + Arrays.toString(horizontal) + "x" + Arrays.toString(vertical) + "]";
+        }
     }
 
     record StrippedJpeg(byte[] content, int orientation) {
@@ -338,12 +474,13 @@ class ExamFileProcessor {
 
     private ProcessedFile png(byte[] bytes) {
         byte[] stripped = stripPng(bytes);
-        Dimensions size = dimensions(stripped);
-        if (size.longestSide() <= settings.maxImageSide()) {
-            decode(stripped, 1);
+        ImageHeader header = header(stripped);
+        int step = readStep(header.width(), header.height(), header.bytesPerPixel(), settings.maxImageSide());
+        if (header.longestSide() <= settings.maxImageSide()) {
+            decode(stripped, step);
             return new ProcessedFile(PNG, "png", stripped, 1);
         }
-        BufferedImage image = decode(stripped, subsampling(size));
+        BufferedImage image = decode(stripped, step);
         BufferedImage smaller = scaled(image, image.getColorModel().hasAlpha());
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             ImageIO.write(smaller, "png", out);
@@ -380,32 +517,72 @@ class ExamFileProcessor {
 
     // ---------------------------------------------------------------- images
 
-    record Dimensions(int width, int height) {
+    /** What the header of an image says, before decoding it: its size and the bytes of each decoded pixel. */
+    record ImageHeader(int width, int height, int bytesPerPixel) {
 
         int longestSide() {
             return Math.max(width, height);
         }
     }
 
-    private static Dimensions dimensions(byte[] bytes) {
+    private static ImageHeader header(byte[] bytes) {
         try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
             ImageReader reader = reader(input);
             try {
                 reader.setInput(input, true, true);
-                Dimensions size = new Dimensions(reader.getWidth(0), reader.getHeight(0));
-                if (size.width() <= 0 || size.height() <= 0) {
+                int width = reader.getWidth(0);
+                int height = reader.getHeight(0);
+                if (width <= 0 || height <= 0) {
                     throw new BusinessRuleException(UNREADABLE_IMAGE);
                 }
-                if ((long) size.width() * size.height() > MAX_PIXELS) {
+                if ((long) width * height > MAX_PIXELS) {
                     throw new BusinessRuleException(TOO_MANY_PIXELS);
                 }
-                return size;
+                return new ImageHeader(width, height, bytesPerPixel(reader));
             } finally {
                 reader.dispose();
             }
         } catch (IOException | RuntimeException e) {
             throw unreadable(e);
         }
+    }
+
+    /**
+     * The bytes of a pixel of the image the reader will decode (its first image type, as {@link ImageReader#read}
+     * uses), from the header: 1 for gray or a palette, 3 for RGB, 4 for RGBA, 8 for 16-bit RGBA; 8 if unknown.
+     */
+    private static int bytesPerPixel(ImageReader reader) throws IOException {
+        Iterator<ImageTypeSpecifier> types = reader.getImageTypes(0);
+        if (types == null || !types.hasNext()) {
+            return UNKNOWN_BYTES_PER_PIXEL;
+        }
+        SampleModel model = types.next().getSampleModel();
+        return Math.max(1, model.getNumDataElements() * DataBuffer.getDataTypeSize(model.getDataType()) / 8);
+    }
+
+    /**
+     * The smallest step (1: every pixel) at which the image is read so the decoded image has at most
+     * 4 · maxSide² pixels and 12 · maxSide² bytes (D144; 16 MP and 48 MB with 2000 px, what fits in the 512 MB of the
+     * Render backend). With up to 3 bytes per pixel (gray, palette, RGB, every JPEG) the longest side read is never
+     * below {@code maxSide}: the reduced image keeps its full size. With more (an RGBA PNG, or a 16-bit one) the memory
+     * wins and the side read may be smaller.
+     */
+    static int readStep(int width, int height, int bytesPerPixel, int maxSide) {
+        long maxPixels = 4L * maxSide * maxSide;
+        long maxBytes = 12L * maxSide * maxSide;
+        int step = 1;
+        while (true) {
+            long pixels = (long) ceilDiv(width, step) * ceilDiv(height, step);
+            if (pixels <= maxPixels && pixels * bytesPerPixel <= maxBytes) {
+                return step;
+            }
+            step++;
+        }
+    }
+
+    /** The pixels read along a side of {@code length} with a step: ImageIO reads the first one and every step-th. */
+    static int ceilDiv(int length, int step) {
+        return (length + step - 1) / step;
     }
 
     /** Decodes the image, reading one of every {@code step} pixels in each direction (1: all of them). */
@@ -442,11 +619,6 @@ class ExamFileProcessor {
 
     private static BusinessRuleException unreadable(Exception e) {
         return e instanceof BusinessRuleException rule ? rule : new BusinessRuleException(UNREADABLE_IMAGE);
-    }
-
-    /** Reads a very large image at a fraction of its size, still at least twice the final size, to save memory. */
-    private int subsampling(Dimensions size) {
-        return Math.max(1, size.longestSide() / (settings.maxImageSide() * 2));
     }
 
     /** The image reduced to the maximum side, halving it step by step so the result stays sharp. */
