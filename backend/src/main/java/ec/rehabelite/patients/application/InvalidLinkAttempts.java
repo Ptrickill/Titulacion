@@ -12,8 +12,8 @@ import org.springframework.stereotype.Component;
  * The unknown or expired consent links each client address tried on the public pages (MEJ-16): after
  * {@code app.consents.max-invalid-links} (10) in {@code app.consents.invalid-link-window} (15 minutes) the address gets
  * the same generic answer, valid link or not, until the window passes. In memory: the application runs as a single
- * instance (Render), and a restart only forgets the count. The address is the one of the audit (X-Forwarded-For
- * behind the proxy of Render).
+ * instance (Render), and a restart only forgets the count. The address is the one of the audit: the
+ * client cannot forge it (TrustedForwardedHeaderFilter).
  */
 @Component
 class InvalidLinkAttempts {

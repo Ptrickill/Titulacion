@@ -19,6 +19,7 @@ import java.time.LocalTime;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
+import java.util.stream.Stream;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -47,7 +48,8 @@ public record AppProperties(
         @Valid @DefaultValue Appointments appointments,
         @Valid @DefaultValue Assessments assessments,
         @Valid @DefaultValue Exams exams,
-        @Valid @DefaultValue Consents consents) {
+        @Valid @DefaultValue Consents consents,
+        @Valid @DefaultValue Proxies proxies) {
 
     /**
      * Base URL of the Angular application (APP_FRONTEND_URL), without the trailing slash: the emailed links
@@ -248,6 +250,20 @@ public record AppProperties(
         public boolean isWarningBeforeTimeout() {
             return idleTimeout == null || idleWarning == null
                     || (idleWarning.isPositive() && idleWarning.compareTo(idleTimeout) < 0);
+        }
+
+    }
+
+    /**
+     * The proxies in front of the application (TEC-21), as addresses or CIDR ranges: {@code trustedRanges}, the known
+     * ones, and {@code extraRanges} (TRUSTED_PROXY_RANGES), those of a deployment. An address in them is never taken as
+     * the client's. An invalid range stops the application at startup.
+     */
+    public record Proxies(@DefaultValue List<String> trustedRanges, @DefaultValue List<String> extraRanges) {
+
+        List<String> allRanges() {
+            return Stream.concat(trustedRanges.stream(), extraRanges.stream()).map(String::strip)
+                    .filter(range -> !range.isEmpty()).toList();
         }
 
     }

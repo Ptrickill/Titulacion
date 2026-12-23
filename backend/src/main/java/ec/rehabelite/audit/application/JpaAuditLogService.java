@@ -58,8 +58,8 @@ class JpaAuditLogService implements AuditLogService {
     }
 
     /**
-     * Client IP of the current request. Behind the Render proxy it is the address in X-Forwarded-For, applied by
-     * Spring's ForwardedHeaderFilter (server.forward-headers-strategy=framework).
+     * Client IP of the current request. Behind the proxies of Render it is the last address of X-Forwarded-For that is
+     * not a known proxy, applied by TrustedForwardedHeaderFilter (TEC-21).
      */
     private static String clientIp() {
         if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes)) {

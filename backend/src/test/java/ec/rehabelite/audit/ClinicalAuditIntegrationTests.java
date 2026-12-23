@@ -405,6 +405,21 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
                 .satisfies(entry -> assertThat(entry).containsEntry("ip_address", "203.0.113.7"));
     }
 
+    @Test
+    void theClientCannotForgeItsIp() throws Exception {
+        ClinicalData data = createRecord();
+        User reader = createUser(Role.PHYSIOTHERAPIST);
+
+        // The proxies append the real address (198.51.100.20) after the one the client wrote (203.0.113.99)
+        perform(reader, get("/api/treatments/{id}", data.treatmentId())
+                .header("Forwarded", "for=203.0.113.99")
+                .header("X-Forwarded-For", "203.0.113.99, 198.51.100.20, 172.71.10.5, 10.0.0.12"))
+                .andExpect(status().isOk());
+
+        assertThat(entriesOf(reader)).singleElement()
+                .satisfies(entry -> assertThat(entry).containsEntry("ip_address", "198.51.100.20"));
+    }
+
     // ----- sessions: clinical data (HU-10) -----
 
     @Test

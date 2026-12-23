@@ -104,6 +104,7 @@ Architecture overview (C4 Level 2, containers):
    | `MAIL_TRANSPORT` | How the account emails leave: `smtp` (default, also when empty) or `api` (Resend's HTTP API, production; see `docs/deployment/correo.md`) |
    | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | SMTP server for `MAIL_TRANSPORT=smtp` (Mailpit on `localhost:1025` in development) |
    | `RESEND_API_KEY` | Resend API key, required with `MAIL_TRANSPORT=api` |
+   | `TRUSTED_PROXY_RANGES` | Optional: extra proxies (addresses or CIDR ranges) used to find the client IP; see `docs/deployment/render.md` |
    | `CLINICAL_DATA_KEY` | AES-256 key of the clinical free text (32 random bytes in Base64, MEJ-06). Required: the application does not start without it, and losing it makes the clinical text unreadable, so keep a copy off the server. See `docs/deployment/cifrado.md` |
    | `CLINICAL_DATA_PREVIOUS_KEYS` | Previous keys, comma-separated, only after a key rotation (they only decrypt) |
 
