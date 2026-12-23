@@ -53,7 +53,7 @@ Para cada uno:
 1. En Render, **New → Blueprint**, conectar el repositorio `Ptrickill/Titulacion` y elegir la rama y el **Blueprint Path** de la tabla.
 2. Comprobar que Render muestra **solo los tres recursos de ese entorno** (base, backend y frontend) y, en `pruebas`, que ninguno es de pago. Cargar las variables con `sync: false` según la tabla de abajo, **por entorno** (nunca la misma clave en los dos).
 3. **Apply.** Render crea la base, construye la imagen del backend con `backend/Dockerfile` y el frontend con `npm ci && npx ng build` (Node 22, `NODE_VERSION`).
-4. Esperar a que el backend pase el health check (`/actuator/health`). Render espera hasta 15 minutos; el arranque medido está en "Memoria y arranque".
+4. Esperar a que el backend pase el health check (`/actuator/health`). Render espera hasta 15 minutos; el arranque medido está en "Memoria y arranque". El health check comprueba la base, no el correo (`management.health.mail.enabled: false`): con `MAIL_TRANSPORT=api` no hay un servidor SMTP al que conectarse, y sin esa propiedad respondía 503 y Render marcaba el despliegue como fallido.
 5. Si Render agrega un sufijo a un nombre ocupado (p. ej. `rehab-elite-api-pruebas-x1y2.onrender.com`), corregir en el archivo de ese entorno el `destination` del rewrite `/api/*` y `CORS_ALLOWED_ORIGINS`, en un PR, y ajustar `RenderBlueprintTests`.
 6. Publicar el dominio del entorno (sección "Dominio propio").
 7. Hacer la verificación de abajo.
