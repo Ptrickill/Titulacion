@@ -69,9 +69,9 @@ spring:
 server:
   # Hosting platforms such as Render inject PORT
   port: ${PORT:8080}
-  # Behind the Render proxy the client IP (audit_logs.ip_address) comes from X-Forwarded-For. Spring's
-  # ForwardedHeaderFilter trusts the header from any caller, so the app must only be reachable through the proxy
-  forward-headers-strategy: framework
+  # TEC-21: the headers of the proxies are read by TrustedForwardedHeaderFilter (app.proxies), not by Spring Boot:
+  # its framework strategy trusts the address that the client writes in X-Forwarded-For
+  forward-headers-strategy: none
 
 management:
   endpoints:
@@ -141,6 +141,40 @@ app:
   session:
     idle-timeout: 15m
     idle-warning: 2m
+  # TEC-21: the client IP (audit_logs.ip_address, limit of invalid consent links) is the last address of
+  # X-Forwarded-For that is not one of these proxies: private networks (the balancers of Render) and the edge of
+  # Cloudflare, in front of Render (https://www.cloudflare.com/ips/, December 2026). 104.24.0.0/14 and
+  # 2a06:98c0::/29 are left out on purpose: the users of Cloudflare WARP and the Cloudflare Workers connect from them
+  proxies:
+    trusted-ranges:
+      - 127.0.0.0/8
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+      - 100.64.0.0/10
+      - ::1/128
+      - fc00::/7
+      - 173.245.48.0/20
+      - 103.21.244.0/22
+      - 103.22.200.0/22
+      - 103.31.4.0/22
+      - 141.101.64.0/18
+      - 108.162.192.0/18
+      - 190.93.240.0/20
+      - 188.114.96.0/20
+      - 197.234.240.0/22
+      - 198.41.128.0/17
+      - 162.158.0.0/15
+      - 104.16.0.0/13
+      - 172.64.0.0/13
+      - 131.0.72.0/22
+      - 2400:cb00::/32
+      - 2606:4700::/32
+      - 2803:f800::/32
+      - 2405:b500::/32
+      - 2405:8100::/32
+      - 2c0f:f248::/32
+    extra-ranges: ${TRUSTED_PROXY_RANGES:}
   # MEJ-06: days to answer a request of the data subject (to be confirmed by the clinic, docs/compliance/lopdp.md)
   compliance:
     request-response-days: 15

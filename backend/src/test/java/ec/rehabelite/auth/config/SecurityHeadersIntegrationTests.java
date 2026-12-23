@@ -38,7 +38,7 @@ class SecurityHeadersIntegrationTests extends AbstractIntegrationTest {
     void hstsGoesOnlyOverHttps() throws Exception {
         mockMvc.perform(get("/api/legal/privacy-notice").secure(true))
                 .andExpect(header().string("Strict-Transport-Security", "max-age=31536000 ; includeSubDomains"));
-        // Behind the Render proxy the scheme comes from X-Forwarded-Proto (forward-headers-strategy: framework)
+        // Behind the Render proxy the scheme comes from X-Forwarded-Proto (TrustedForwardedHeaderFilter)
         mockMvc.perform(get("/api/legal/privacy-notice").header("X-Forwarded-Proto", "https"))
                 .andExpect(header().exists("Strict-Transport-Security"));
     }

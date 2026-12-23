@@ -90,6 +90,7 @@ Ningún valor real va en el repositorio. Los secretos son `sync: false` (Render 
 | `MAIL_FROM` | `sync: false` | `no-reply@rehabeliteec.com`, de un dominio verificado en Resend: ver "Remitente" en [correo.md](correo.md). |
 | `APP_FRONTEND_URL`, `CORS_ALLOWED_ORIGINS` | fijas | El dominio propio del entorno; CORS admite también la dirección `onrender.com` del mismo sitio. |
 | `ANTHROPIC_API_KEY` | `sync: false`, **solo en `demostracion`** | Opcional. Vacía, el asistente de IA se muestra como no disponible y nada sale. En `pruebas` no existe. Antes de cargarla, fijar un **límite de gasto mensual** en la Console de Anthropic (**Settings → Limits**) para la clave de la demostración. |
+| `TRUSTED_PROXY_RANGES` | no está en el Blueprint | Opcional. Direcciones o rangos CIDR de otros proxies, separados por comas, solo si la prueba de [IP del cliente](#ip-del-cliente-x-forwarded-for) lo pide. |
 | `NODE_VERSION` (frontend) | `22` | Fija, la misma versión que la CI. |
 
 `PORT` la pone Render (10000) y el backend la lee (`server.port`).
@@ -184,14 +185,24 @@ Si alguna falla, pasar a la opción b (ver "Frontend: rutas y cabeceras") en otr
 
 ### IP del cliente (`X-Forwarded-For`)
 
-El backend toma la IP de la auditoría de `X-Forwarded-For` (`server.forward-headers-strategy: framework`) porque está detrás del proxy de Render: un servicio web de Render no es accesible desde internet sin pasar por él. Render no documenta si el proxy **reemplaza** la cabecera o le **agrega** la IP real. Comprobarlo:
+El backend toma de `X-Forwarded-For` la IP de la auditoría y la del límite de enlaces de consentimiento no válidos, porque está detrás de los proxies de Render. Render **conserva** lo que el cliente escribe en la cabecera y **agrega** al final las direcciones reales: la primera prueba en `pruebas` (22/12/2026) registró la dirección falsa. Por eso el backend lee la cadena desde el final (`TrustedForwardedHeaderFilter`, TEC-21): omite los proxies conocidos de `app.proxies` (redes privadas y Cloudflare, que está delante de Render) y toma la primera dirección que no es uno de ellos. La cabecera `Forwarded` se ignora.
+
+Comprobarlo después de cada cambio en los proxies o en el dominio:
 
 ```bash
 curl -s -X POST <web>/api/auth/login -H "Content-Type: application/json" \
   -H "X-Forwarded-For: 203.0.113.99" -d '{"email":"<correo>","password":"<contraseña>"}' > /dev/null
 ```
 
-En "Auditoría", el `LOGIN` debe mostrar la IP real de quien hizo la prueba, no `203.0.113.99` (una dirección de documentación). Si muestra `203.0.113.99`, cualquiera podría falsear la IP de la auditoría: abrir un PR que cambie a `forward-headers-strategy: native` y tome la última IP de la cadena.
+En "Auditoría", el `LOGIN` debe mostrar la IP pública de quien hizo la prueba (la que muestra cualquier página de "cuál es mi IP"):
+
+| IP de la auditoría | Qué significa |
+|---|---|
+| La de quien hizo la prueba | Correcto. |
+| Otra dirección pública, la misma para cualquier usuario | Es un proxy de Render que falta en la lista. No se puede falsear, pero no identifica a nadie. Agregarla en la variable `TRUSTED_PROXY_RANGES` del backend y repetir la prueba. |
+| `203.0.113.99` | Se puede falsear: revisar que `TRUSTED_PROXY_RANGES` no tenga un rango demasiado amplio. |
+
+Quien se conecta desde un rango de confianza podría escribir otra dirección. Por eso la lista tiene solo proxies, sin los rangos de Cloudflare desde los que navegan los usuarios de WARP, y no se debe agregar un rango mayor que el necesario.
 
 ## Límites del plan gratuito (entorno `pruebas`)
 
