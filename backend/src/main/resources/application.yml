@@ -81,6 +81,11 @@ management:
   endpoint:
     health:
       show-details: never
+  # The hosting platform restarts the backend when /actuator/health is not UP. Email is not needed to serve the
+  # application, and with MAIL_TRANSPORT=api (Render) there is no SMTP server to connect to
+  health:
+    mail:
+      enabled: false
 
 springdoc:
   api-docs:
