@@ -10,7 +10,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 
 /**
  * Chooses the adapter of the account emails from {@code app.mail.transport} (TEC-16): SMTP by default, also when
- * MAIL_TRANSPORT is empty, or Brevo's HTTP API with {@code api}. The choice is a switch rather than
+ * MAIL_TRANSPORT is empty, or Resend's HTTP API with {@code api}. The choice is a switch rather than
  * {@code @ConditionalOnProperty} because an empty MAIL_TRANSPORT in .env would match no condition.
  */
 @Configuration(proxyBeanMethods = false)
@@ -24,8 +24,8 @@ class MailGatewayConfig {
         log.info("Account emails transport={}", mail.transport());
         return switch (mail.transport()) {
             case SMTP -> new SmtpMailGateway(mailSender.getObject(), mail.from());
-            case API -> new BrevoApiMailGateway(mail.brevo().baseUrl(), mail.brevo().apiKey(), mail.from(),
-                    mail.brevo().connectTimeout(), mail.brevo().readTimeout());
+            case API -> new ResendApiMailGateway(mail.resend().baseUrl(), mail.resend().apiKey(), mail.from(),
+                    mail.resend().connectTimeout(), mail.resend().readTimeout());
         };
     }
 

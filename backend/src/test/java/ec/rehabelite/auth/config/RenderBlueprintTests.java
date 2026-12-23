@@ -27,7 +27,7 @@ class RenderBlueprintTests {
     private static final Path PRODUCTION_INDEX = Path.of("..", "frontend", "src", "index.prod.html");
 
     private static final Set<String> SECRETS = Set.of("CLINICAL_DATA_KEY", "INITIAL_DIRECTOR_EMAIL",
-            "INITIAL_DIRECTOR_PASSWORD", "BREVO_API_KEY", "MAIL_FROM", "ANTHROPIC_API_KEY");
+            "INITIAL_DIRECTOR_PASSWORD", "RESEND_API_KEY", "MAIL_FROM", "ANTHROPIC_API_KEY");
     private static final Map<String, String> BRANCHES = Map.of("pruebas", "develop", "demostracion", "main");
     private static final Map<String, String> SUFFIXES = Map.of("pruebas", "pruebas", "demostracion", "demo");
     private static final Map<String, String> DOMAINS = Map.of("pruebas", "pruebas.rehabeliteec.com",

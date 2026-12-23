@@ -24,16 +24,16 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * TEC-16: the Brevo adapter against a local HTTP server of the JDK (it never calls Brevo). A 2xx answer delivers the
+ * TEC-16: the Resend adapter against a local HTTP server of the JDK (it never calls Resend). A 2xx answer delivers the
  * message; a 4xx, a 5xx, a timeout or an unreachable host is a {@link MailSendException}, the failure that callers
  * already turn into a 503. Neither the recipient nor the content reach the exception or the logs.
  */
 @ExtendWith(OutputCaptureExtension.class)
-class BrevoApiMailGatewayTests {
+class ResendApiMailGatewayTests {
 
-    private static final String API_KEY = "test-only-brevo-key";
+    private static final String API_KEY = "test-only-resend-key";
     private static final String FROM = "no-reply@rehabelite.test";
-    private static final String RECIPIENT = "destinatario.brevo@rehabelite.test";
+    private static final String RECIPIENT = "destinatario.resend@rehabelite.test";
     private static final MailMessage MESSAGE = new MailMessage(RECIPIENT, "Restablezca su contraseña de Rehab Elite",
             "Hola, María José:\n\nhttp://localhost:4200/restablecer-contrasena?token=abc",
             "<p>Hola, María José:</p><a href=\"http://localhost:4200/restablecer-contrasena?token=abc\">Restablecer</a>");
@@ -42,11 +42,12 @@ class BrevoApiMailGatewayTests {
     private final ExecutorService serverThreads = Executors.newCachedThreadPool();
     private final AtomicReference<Exchange> received = new AtomicReference<>();
     private HttpServer server;
-    private volatile int status = 201;
-    private volatile String answer = "{\"messageId\":\"<202611241200.123@smtp-relay.mailin.fr>\"}";
+    private volatile int status = 200;
+    private volatile String answer = "{\"id\":\"49a3999c-0ce1-4ea6-ab68-afcd6dc2e794\"}";
     private volatile Duration delay = Duration.ZERO;
 
-    private record Exchange(String method, String path, String apiKey, String contentType, String body) {
+    private record Exchange(String method, String path, String authorization, String userAgent, String contentType,
+            String body) {
     }
 
     @BeforeEach
@@ -56,7 +57,8 @@ class BrevoApiMailGatewayTests {
         server.createContext("/", exchange -> {
             try (InputStream body = exchange.getRequestBody()) {
                 received.set(new Exchange(exchange.getRequestMethod(), exchange.getRequestURI().getPath(),
-                        exchange.getRequestHeaders().getFirst("api-key"),
+                        exchange.getRequestHeaders().getFirst("Authorization"),
+                        exchange.getRequestHeaders().getFirst("User-Agent"),
                         exchange.getRequestHeaders().getFirst("Content-Type"),
                         new String(body.readAllBytes(), StandardCharsets.UTF_8)));
             }
@@ -82,42 +84,43 @@ class BrevoApiMailGatewayTests {
     }
 
     @Test
-    void postsTheMessageToTheTransactionalEmailEndpointWithTheApiKey(CapturedOutput output) {
+    void postsTheMessageToTheEmailsEndpointWithTheKeyAsABearerToken(CapturedOutput output) {
         gateway(Duration.ofSeconds(10)).send(MESSAGE);
 
         Exchange exchange = received.get();
         assertThat(exchange.method()).isEqualTo("POST");
-        assertThat(exchange.path()).isEqualTo("/v3/smtp/email");
-        assertThat(exchange.apiKey()).isEqualTo(API_KEY);
+        assertThat(exchange.path()).isEqualTo("/emails");
+        assertThat(exchange.authorization()).isEqualTo("Bearer " + API_KEY);
+        assertThat(exchange.userAgent()).isEqualTo("rehab-elite-backend");
         assertThat(exchange.contentType()).startsWith("application/json");
         JsonNode body = json.readTree(exchange.body());
-        assertThat(body.get("sender").get("name").asString()).isEqualTo("Rehab Elite");
-        assertThat(body.get("sender").get("email").asString()).isEqualTo(FROM);
+        assertThat(body.get("from").asString()).isEqualTo("Rehab Elite <" + FROM + ">");
         assertThat(body.get("to")).hasSize(1);
-        assertThat(body.get("to").get(0).get("email").asString()).isEqualTo(RECIPIENT);
+        assertThat(body.get("to").get(0).asString()).isEqualTo(RECIPIENT);
         assertThat(body.get("subject").asString()).isEqualTo(MESSAGE.subject());
-        assertThat(body.get("textContent").asString()).isEqualTo(MESSAGE.text());
-        assertThat(body.get("htmlContent").asString()).isEqualTo(MESSAGE.html());
+        assertThat(body.get("text").asString()).isEqualTo(MESSAGE.text());
+        assertThat(body.get("html").asString()).isEqualTo(MESSAGE.html());
         assertThat(output).doesNotContain(RECIPIENT, "token=abc", API_KEY);
     }
 
     @Test
     void aRejectedRequestIsAMailSendExceptionWithoutTheRecipient(CapturedOutput output) {
-        status = 400;
-        answer = "{\"code\":\"invalid_parameter\",\"message\":\"email is not valid: " + RECIPIENT + "\"}";
+        status = 422;
+        answer = "{\"statusCode\":422,\"name\":\"validation_error\",\"message\":\"Invalid `to` field: "
+                + RECIPIENT + "\"}";
 
         assertThatThrownBy(() -> gateway(Duration.ofSeconds(10)).send(MESSAGE))
                 .isInstanceOf(MailSendException.class)
-                .hasMessageContaining("400")
+                .hasMessageContaining("422")
                 .hasMessageNotContaining(RECIPIENT)
                 .hasNoCause();
-        assertThat(output).contains("status=400").doesNotContain(RECIPIENT, "token=abc", API_KEY);
+        assertThat(output).contains("status=422").doesNotContain(RECIPIENT, "token=abc", API_KEY);
     }
 
     @Test
     void anUnauthorizedKeyIsAMailSendException() {
         status = 401;
-        answer = "{\"code\":\"unauthorized\",\"message\":\"Key not found\"}";
+        answer = "{\"statusCode\":401,\"name\":\"restricted_api_key\",\"message\":\"Restricted key\"}";
 
         assertThatThrownBy(() -> gateway(Duration.ofSeconds(10)).send(MESSAGE))
                 .isInstanceOf(MailSendException.class)
@@ -147,7 +150,7 @@ class BrevoApiMailGatewayTests {
                 .hasMessageNotContaining(RECIPIENT)
                 .hasNoCause();
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(4));
-        assertThat(output).contains("Brevo API not reachable").doesNotContain(RECIPIENT, "token=abc");
+        assertThat(output).contains("Resend API not reachable").doesNotContain(RECIPIENT, "token=abc");
     }
 
     @Test
@@ -155,7 +158,7 @@ class BrevoApiMailGatewayTests {
         String baseUrl = baseUrl();
         server.stop(0);
 
-        BrevoApiMailGateway gateway = new BrevoApiMailGateway(baseUrl, API_KEY, FROM, Duration.ofSeconds(2),
+        ResendApiMailGateway gateway = new ResendApiMailGateway(baseUrl, API_KEY, FROM, Duration.ofSeconds(2),
                 Duration.ofSeconds(2));
         assertThatThrownBy(() -> gateway.send(MESSAGE))
                 .isInstanceOf(MailSendException.class)
@@ -167,8 +170,8 @@ class BrevoApiMailGatewayTests {
         assertThat(MESSAGE.toString()).doesNotContain(RECIPIENT, "token", "contraseña");
     }
 
-    private BrevoApiMailGateway gateway(Duration readTimeout) {
-        return new BrevoApiMailGateway(baseUrl(), API_KEY, FROM, Duration.ofSeconds(2), readTimeout);
+    private ResendApiMailGateway gateway(Duration readTimeout) {
+        return new ResendApiMailGateway(baseUrl(), API_KEY, FROM, Duration.ofSeconds(2), readTimeout);
     }
 
     private String baseUrl() {

@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### Cambiado
+
+- **Proveedor de correo (TEC-07, RHE-59):** los correos de las cuentas salen en producción por la API de Resend en lugar de la de Brevo. La variable `BREVO_API_KEY` se reemplaza por `RESEND_API_KEY`.
+
 ## [0.7.0] - 2026-12-15
 
 Sprint 5. Incluye todo lo fusionado en `develop` después de v0.6.0: los resúmenes con IA (PB-08), las mejoras pedidas por la clínica (MEJ-01 a MEJ-21) y las tareas técnicas TEC-14, TEC-16, TEC-17 y TEC-18. Migraciones V5 a V28. El detalle de cada historia está en [la evidencia del sprint 5](docs/evidence/sprint-5/README.md).

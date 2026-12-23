@@ -111,12 +111,12 @@ public record AppProperties(
     /**
      * Account emails (MEJ-01, TEC-16): the sender (MAIL_FROM) and how they leave. {@code transport} is
      * {@link MailTransport#SMTP} by default (MAIL_TRANSPORT empty or missing), with the server under spring.mail, or
-     * {@link MailTransport#API} through the Brevo HTTP API, which then needs BREVO_API_KEY.
+     * {@link MailTransport#API} through the Resend HTTP API, which then needs RESEND_API_KEY.
      */
     public record Mail(
             @NotBlank @Email String from,
             MailTransport transport,
-            @Valid @DefaultValue Brevo brevo) {
+            @Valid @DefaultValue Resend resend) {
 
         public Mail {
             if (transport == null) {
@@ -124,10 +124,10 @@ public record AppProperties(
             }
         }
 
-        @AssertTrue(message = "MAIL_TRANSPORT=api needs BREVO_API_KEY")
+        @AssertTrue(message = "MAIL_TRANSPORT=api needs RESEND_API_KEY")
         public boolean isApiKeyPresentForApi() {
-            return transport != MailTransport.API || (brevo != null && brevo.apiKey() != null
-                    && !brevo.apiKey().isBlank());
+            return transport != MailTransport.API || (resend != null && resend.apiKey() != null
+                    && !resend.apiKey().isBlank());
         }
 
     }
@@ -136,24 +136,24 @@ public record AppProperties(
     public enum MailTransport {
         /** JavaMailSender and the SMTP server of spring.mail (Mailpit in development). */
         SMTP,
-        /** Brevo's transactional email HTTP API: Render's free plan blocks outbound SMTP ports. */
+        /** Resend's HTTP API: Render's free plan blocks outbound SMTP ports. */
         API
     }
 
     /**
-     * Brevo transactional email API (TEC-16), used only with {@code app.mail.transport=api}. The key comes from
-     * BREVO_API_KEY; the base URL and the timeouts have defaults in application.yml.
+     * Resend email API (TEC-16), used only with {@code app.mail.transport=api}. The key comes from
+     * RESEND_API_KEY; the base URL and the timeouts have defaults in application.yml.
      */
-    public record Brevo(
+    public record Resend(
             String apiKey,
-            @DefaultValue("https://api.brevo.com") @NotBlank String baseUrl,
+            @DefaultValue("https://api.resend.com") @NotBlank String baseUrl,
             @DefaultValue("5s") @NotNull Duration connectTimeout,
             @DefaultValue("10s") @NotNull Duration readTimeout) {
 
         /** Never print the key, e.g. in logs or debugger views. */
         @Override
         public String toString() {
-            return "Brevo[apiKey=" + (apiKey == null || apiKey.isBlank() ? "<blank>" : "<set>") + ", baseUrl="
+            return "Resend[apiKey=" + (apiKey == null || apiKey.isBlank() ? "<blank>" : "<set>") + ", baseUrl="
                     + baseUrl + ", connectTimeout=" + connectTimeout + ", readTimeout=" + readTimeout + "]";
         }
 

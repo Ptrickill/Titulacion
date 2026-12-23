@@ -101,9 +101,9 @@ Architecture overview (C4 Level 2, containers):
    | `CORS_ALLOWED_ORIGINS` | Comma-separated allowed origins |
    | `DEV_SEED_PASSWORD` | Password of the synthetic seed accounts (dev profile only, see [Development data](#development-data-dev-profile)) |
    | `MAIL_FROM`, `APP_FRONTEND_URL` | Sender of the account emails and the public frontend URL their links point to |
-   | `MAIL_TRANSPORT` | How the account emails leave: `smtp` (default, also when empty) or `api` (Brevo's HTTP API, production; see `docs/deployment/correo.md`) |
+   | `MAIL_TRANSPORT` | How the account emails leave: `smtp` (default, also when empty) or `api` (Resend's HTTP API, production; see `docs/deployment/correo.md`) |
    | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | SMTP server for `MAIL_TRANSPORT=smtp` (Mailpit on `localhost:1025` in development) |
-   | `BREVO_API_KEY` | Brevo API key, required with `MAIL_TRANSPORT=api` |
+   | `RESEND_API_KEY` | Resend API key, required with `MAIL_TRANSPORT=api` |
    | `CLINICAL_DATA_KEY` | AES-256 key of the clinical free text (32 random bytes in Base64, MEJ-06). Required: the application does not start without it, and losing it makes the clinical text unreadable, so keep a copy off the server. See `docs/deployment/cifrado.md` |
    | `CLINICAL_DATA_PREVIOUS_KEYS` | Previous keys, comma-separated, only after a key rotation (they only decrypt) |
 
