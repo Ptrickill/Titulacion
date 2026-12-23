@@ -86,8 +86,8 @@ Ningún valor real va en el repositorio. Los secretos son `sync: false` (Render 
 | `INITIAL_DIRECTOR_EMAIL` | `sync: false` | El correo de la dirección operativa inicial. |
 | `INITIAL_DIRECTOR_PASSWORD` | `sync: false` | Una contraseña de 8 a 72 caracteres con letras y números, generada con el gestor de contraseñas. La cuenta se crea una vez, al primer arranque, ya activada; después se puede quitar la variable. |
 | `MAIL_TRANSPORT` | `api` | Fija: Render bloquea el SMTP saliente. |
-| `BREVO_API_KEY` | `sync: false` | Brevo, **SMTP & API → API Keys** ([correo.md](correo.md)). |
-| `MAIL_FROM` | `sync: false` | `no-reply@rehabeliteec.com`, cuando el dominio esté autenticado en Brevo: ver "Remitente" en [correo.md](correo.md). |
+| `RESEND_API_KEY` | `sync: false` | Resend, **API Keys**, con permiso **Sending access**, una por entorno ([correo.md](correo.md)). Sin ella el backend no arranca. |
+| `MAIL_FROM` | `sync: false` | `no-reply@rehabeliteec.com`, de un dominio verificado en Resend: ver "Remitente" en [correo.md](correo.md). |
 | `APP_FRONTEND_URL`, `CORS_ALLOWED_ORIGINS` | fijas | El dominio propio del entorno; CORS admite también la dirección `onrender.com` del mismo sitio. |
 | `ANTHROPIC_API_KEY` | `sync: false`, **solo en `demostracion`** | Opcional. Vacía, el asistente de IA se muestra como no disponible y nada sale. En `pruebas` no existe. Antes de cargarla, fijar un **límite de gasto mensual** en la Console de Anthropic (**Settings → Limits**) para la clave de la demostración. |
 | `NODE_VERSION` (frontend) | `22` | Fija, la misma versión que la CI. |
@@ -155,7 +155,7 @@ En cada entorno, después del primer despliegue y de cualquier cambio en su Blue
    ```
 
 3. Ingresar en `<web>/login` con la dirección inicial.
-4. Registrar un miembro del personal de prueba con un correo propio y comprobar que llega el correo de activación (solo cuando `MAIL_FROM` esté verificado, ver [correo.md](correo.md)).
+4. Registrar un miembro del personal de prueba con un correo propio y comprobar que llega el correo de activación (con el dominio de `MAIL_FROM` verificado en Resend, ver [correo.md](correo.md)).
 
 ### Cabeceras
 
@@ -200,7 +200,7 @@ En "Auditoría", el `LOGIN` debe mostrar la IP real de quien hizo la prueba, no 
 | Backend: 512 MB y 0,1 CPU | Arranque lento (ver "Memoria y arranque"). |
 | Se duerme a los 15 minutos sin tráfico | La primera petición espera el arranque completo. |
 | 750 horas al mes por espacio de trabajo, compartidas | Un backend despierto todo el mes usa unas 744. No mantenerlo despierto con un monitor: eso es para la demostración. |
-| Sin SMTP saliente | Los correos salen por la API de Brevo ([correo.md](correo.md)). |
+| Sin SMTP saliente | Los correos salen por la API de Resend ([correo.md](correo.md)). |
 | Base: 1 GB, una por espacio de trabajo | El presupuesto de los exámenes es de 800 MB ([base-de-datos.md](base-de-datos.md)). |
 | La base vence a los 30 días, con 14 de gracia, y no tiene respaldos | Ver abajo. |
 | Plan Hobby: 500 minutos de construcción al mes | Cada imagen Docker del backend los usa: el `buildFilter` evita construir lo que no cambió. |

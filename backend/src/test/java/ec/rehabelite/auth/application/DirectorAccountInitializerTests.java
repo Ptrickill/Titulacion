@@ -82,7 +82,7 @@ class DirectorAccountInitializerTests {
                         Duration.ofSeconds(90), 8000, "medium"),
                 null,
                 "http://localhost:4200", new AppProperties.Mail("no-reply@rehabelite.test",
-                        AppProperties.MailTransport.SMTP, new AppProperties.Brevo(null, "https://api.brevo.com",
+                        AppProperties.MailTransport.SMTP, new AppProperties.Resend(null, "https://api.resend.com",
                                 Duration.ofSeconds(5), Duration.ofSeconds(10))),
                 new AppProperties.Tokens(Duration.ofHours(48), Duration.ofHours(1)),
                 new AppProperties.Clinic(LocalTime.of(7, 0), LocalTime.of(20, 0)),

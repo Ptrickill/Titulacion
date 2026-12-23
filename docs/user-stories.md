@@ -128,6 +128,6 @@ Mejoras (MEJ) y tareas técnicas (TEC) que pidió la clínica o que exigió el d
 
 ### Tareas técnicas
 - TEC-14 (RHE-57) Cobertura con JaCoCo (mínimo 70 % de líneas en el backend) y análisis estático en SonarQube Cloud en cada PR.
-- TEC-16 (RHE-88) Envío de los correos de las cuentas por la API HTTP de Brevo en producción, donde Render no permite SMTP.
+- TEC-16 (RHE-88) Envío de los correos de las cuentas por una API HTTP en producción (Brevo; Resend desde TEC-07), donde Render no permite SMTP.
 - TEC-17 (RHE-92) Cancelación automática de las citas futuras de un fisioterapeuta desactivado y de un paciente que revocó su consentimiento o fue bloqueado.
 - TEC-18 (RHE-100) Estándar de diseño (anchos por tipo de página, reflujo sin desplazamiento horizontal) y menú del usuario.

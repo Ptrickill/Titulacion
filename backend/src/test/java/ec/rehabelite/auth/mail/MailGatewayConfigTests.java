@@ -14,11 +14,11 @@ import org.springframework.mail.javamail.JavaMailSenderImpl;
 
 /**
  * TEC-16: app.mail.transport chooses the adapter of the account emails. SMTP is the default, also with an empty
- * MAIL_TRANSPORT (the .env.example line); {@code api} needs BREVO_API_KEY, or the application does not start.
+ * MAIL_TRANSPORT (the .env.example line); {@code api} needs RESEND_API_KEY, or the application does not start.
  */
 class MailGatewayConfigTests {
 
-    private static final String KEY = "test-only-brevo-key";
+    private static final String KEY = "test-only-resend-key";
 
     @Configuration(proxyBeanMethods = false)
     @EnableConfigurationProperties(AppProperties.class)
@@ -53,15 +53,15 @@ class MailGatewayConfigTests {
     }
 
     @Test
-    void apiUsesBrevoWithTheDefaultsOfTheEndpointAndTheTimeouts() {
+    void apiUsesResendWithTheDefaultsOfTheEndpointAndTheTimeouts() {
         for (String transport : new String[] {"api", "API"}) {
-            runner.withPropertyValues("app.mail.transport=" + transport, "app.mail.brevo.api-key=" + KEY)
+            runner.withPropertyValues("app.mail.transport=" + transport, "app.mail.resend.api-key=" + KEY)
                     .run(context -> {
-                        assertThat(context.getBean(MailGateway.class)).isInstanceOf(BrevoApiMailGateway.class);
-                        AppProperties.Brevo brevo = context.getBean(AppProperties.class).mail().brevo();
-                        assertThat(brevo.baseUrl()).isEqualTo("https://api.brevo.com");
-                        assertThat(brevo.connectTimeout()).isEqualTo(Duration.ofSeconds(5));
-                        assertThat(brevo.readTimeout()).isEqualTo(Duration.ofSeconds(10));
+                        assertThat(context.getBean(MailGateway.class)).isInstanceOf(ResendApiMailGateway.class);
+                        AppProperties.Resend resend = context.getBean(AppProperties.class).mail().resend();
+                        assertThat(resend.baseUrl()).isEqualTo("https://api.resend.com");
+                        assertThat(resend.connectTimeout()).isEqualTo(Duration.ofSeconds(5));
+                        assertThat(resend.readTimeout()).isEqualTo(Duration.ofSeconds(10));
                     });
         }
     }
@@ -69,17 +69,17 @@ class MailGatewayConfigTests {
     @Test
     void apiWithoutAKeyOrAnUnknownTransportStopsTheApplication() {
         runner.withPropertyValues("app.mail.transport=api").run(context -> assertThat(context.getStartupFailure())
-                .hasStackTraceContaining("MAIL_TRANSPORT=api needs BREVO_API_KEY"));
-        runner.withPropertyValues("app.mail.transport=api", "app.mail.brevo.api-key=   ")
+                .hasStackTraceContaining("MAIL_TRANSPORT=api needs RESEND_API_KEY"));
+        runner.withPropertyValues("app.mail.transport=api", "app.mail.resend.api-key=   ")
                 .run(context -> assertThat(context.getStartupFailure())
-                        .hasStackTraceContaining("MAIL_TRANSPORT=api needs BREVO_API_KEY"));
+                        .hasStackTraceContaining("MAIL_TRANSPORT=api needs RESEND_API_KEY"));
         runner.withPropertyValues("app.mail.transport=http").run(context -> assertThat(context.getStartupFailure())
                 .hasStackTraceContaining("app.mail.transport"));
     }
 
     @Test
     void theKeyIsNeverPrinted() {
-        runner.withPropertyValues("app.mail.transport=api", "app.mail.brevo.api-key=" + KEY)
+        runner.withPropertyValues("app.mail.transport=api", "app.mail.resend.api-key=" + KEY)
                 .run(context -> assertThat(context.getBean(AppProperties.class).mail().toString())
                         .contains("apiKey=<set>").doesNotContain(KEY));
     }

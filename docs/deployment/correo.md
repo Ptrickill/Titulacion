@@ -10,16 +10,16 @@ Configuración del envío de los correos de las cuentas en producción (TEC-16, 
 
 ## Por qué una API HTTP
 
-En desarrollo los correos salen por SMTP a Mailpit (`localhost:1025`). En Render no se cuenta con conexiones SMTP salientes: los servicios del plan gratuito no pueden abrir los puertos SMTP (25, 465 y 587). Por eso en producción los correos salen por la **API HTTP de transacciones de Brevo**: `POST https://api.brevo.com/v3/smtp/email` por HTTPS (443). La restricción está verificada en la documentación de Render (TEC-07, 21/12/2026), y los dos Blueprints (`render.yaml` y `render.demo.yaml`) fijan `MAIL_TRANSPORT=api` ([render.md](render.md)).
+En desarrollo los correos salen por SMTP a Mailpit (`localhost:1025`). En Render no se cuenta con conexiones SMTP salientes: los servicios del plan gratuito no pueden abrir los puertos SMTP (25, 465 y 587). Por eso en producción los correos salen por la **API HTTP de Resend**: `POST https://api.resend.com/emails` por HTTPS (443). La restricción está verificada en la documentación de Render (TEC-07, 21/12/2026), y los dos Blueprints (`render.yaml` y `render.demo.yaml`) fijan `MAIL_TRANSPORT=api` ([render.md](render.md)).
 
 El backend elige el transporte con `MAIL_TRANSPORT`:
 
 | `MAIL_TRANSPORT` | Adaptador | Uso |
 |---|---|---|
 | vacío o `smtp` | `SmtpMailGateway` (`JavaMailSender`, `MAIL_HOST`/`MAIL_PORT`) | Desarrollo con Mailpit y pruebas |
-| `api` | `BrevoApiMailGateway` (API de Brevo, cabecera `api-key`) | Producción en Render |
+| `api` | `ResendApiMailGateway` (API de Resend, cabecera `Authorization: Bearer`) | Producción en Render |
 
-Cualquier otro valor, o `api` sin `BREVO_API_KEY`, impide que la aplicación arranque. El contenido de los correos es el mismo con los dos transportes: `AccountMailer` arma el mensaje (texto y HTML) y el adaptador solo lo entrega.
+Cualquier otro valor, o `api` sin `RESEND_API_KEY`, impide que la aplicación arranque. El contenido de los correos es el mismo con los dos transportes: `AccountMailer` arma el mensaje (texto y HTML) y el adaptador solo lo entrega.
 
 ## Variables de entorno en Render
 
@@ -28,8 +28,8 @@ Las declara el Blueprint de cada entorno (`render.yaml` y `render.demo.yaml`, TE
 | Variable | Valor |
 |---|---|
 | `MAIL_TRANSPORT` | `api` (fijo en los dos Blueprints) |
-| `BREVO_API_KEY` | La clave de la API de Brevo (ver más abajo). Es un secreto (`sync: false`). |
-| `MAIL_FROM` | El remitente, de un **dominio propio verificado en Brevo**, `no-reply@rehabeliteec.com` (`sync: false`; ver "Remitente"). |
+| `RESEND_API_KEY` | La clave de la API de Resend (ver más abajo). Es un secreto (`sync: false`). |
+| `MAIL_FROM` | El remitente, de un **dominio propio verificado en Resend**, `no-reply@rehabeliteec.com` (`sync: false`; ver "Remitente"). |
 | `APP_FRONTEND_URL` | La URL pública del frontend de cada entorno (fija en su Blueprint): los enlaces de los correos apuntan a sus páginas `/activar-cuenta`, `/restablecer-contrasena`, `/confirmar-correo` y `/consentimiento`. |
 
 Con `MAIL_TRANSPORT=api` no hacen falta `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME` ni `MAIL_PASSWORD`.
@@ -38,46 +38,42 @@ La dirección de la API y los tiempos de espera tienen valores por defecto en `a
 
 | Propiedad | Valor por defecto |
 |---|---|
-| `app.mail.brevo.base-url` | `https://api.brevo.com` |
-| `app.mail.brevo.connect-timeout` | `5s` |
-| `app.mail.brevo.read-timeout` | `10s` |
+| `app.mail.resend.base-url` | `https://api.resend.com` |
+| `app.mail.resend.connect-timeout` | `5s` |
+| `app.mail.resend.read-timeout` | `10s` |
 
-## Configuración en Brevo
+## Configuración en Resend
 
-1. **Cuenta y clave de la API.** En Brevo, **SMTP & API → API Keys**, generar una clave para Rehab Elite y guardarla solo en `BREVO_API_KEY` de Render. No sirve la clave SMTP: es otra credencial.
-2. **Dominio del remitente.** En **Senders, Domains & Dedicated IPs → Domains**, agregar el dominio de `MAIL_FROM` y publicar en su DNS los registros que Brevo indique. Copiar los valores exactos del panel de Brevo:
-   - el código de verificación de Brevo (registro TXT);
-   - **DKIM**, para firmar los mensajes con el dominio;
-   - **SPF**, que autoriza a Brevo a enviar en nombre del dominio. Si el dominio ya tiene un registro SPF, se agrega el `include` de Brevo al existente; nunca se crean dos registros SPF;
-   - **DMARC**, una política para el dominio. Brevo la pide, y Gmail y Yahoo la exigen a los remitentes masivos.
-3. **Remitente.** En **Senders**, registrar la dirección de `MAIL_FROM` con el nombre "Rehab Elite". El backend siempre envía con ese nombre.
-4. **IP autorizadas.** Si la cuenta de Brevo restringe la API a ciertas IP (**Security → Authorised IPs**), agregar las IP de salida del servicio de Render, o desactivar la restricción. Si no, Brevo rechaza las peticiones con 401 aunque la clave sea correcta.
+El proveedor es [Resend](https://resend.com) desde el 22/12/2026 (TEC-07). Reemplaza a Brevo, que rechazó la cuenta del proyecto. El plan gratuito incluye 3000 correos al mes, 100 al día y 3 dominios, y guarda cada correo 30 días. El cupo diario termina a medianoche UTC (19:00 en Quito).
 
-**`MAIL_FROM` no puede ser de gmail.com, outlook.com ni de otro proveedor de correo público.** Esos dominios publican políticas DMARC estrictas, y el servidor de Brevo no está autorizado a enviar en su nombre. Los proveedores de los destinatarios rechazarían los correos o los marcarían como spam. Por eso hace falta un dominio propio que la clínica controle.
+1. **Dominio.** En **Domains → Add Domain**, agregar `rehabeliteec.com` en la región `us-east-1`, sin seguimiento de aperturas ni de clics (**Click tracking** reescribiría los enlaces de los correos) y sin recepción de correos.
+2. **DNS.** Publicar en Cloudflare (**DNS → Registros**) los registros que muestra Resend, copiados de su panel, con los CNAME en **"Solo DNS"**:
+   - **DKIM:** TXT en `resend._domainkey`. Firma cada mensaje con el dominio.
+   - **SPF y ruta de retorno:** los CNAME `send` y `rsend`. No hace falta un SPF en la raíz del dominio.
+   - **DMARC:** un TXT en `_dmarc`, uno solo por dominio. Empezar en observación, `v=DMARC1; p=none;`, y después de unas semanas sin fallos subir a `p=quarantine`.
+3. **Verificar** en Resend hasta que el dominio aparezca como **Verified** (de minutos a 72 horas).
+4. **Clave de la API.** En **API Keys → Create API Key**, una por entorno (`render-pruebas`, `render-demo`), con permiso **Sending access** y limitada a `rehabeliteec.com`. Resend la muestra una sola vez: guardarla en el gestor de contraseñas y cargarla en `RESEND_API_KEY` de Render.
+
+Los dos entornos comparten la cuenta de Resend y su cupo.
 
 ## Remitente (D139)
 
-El dominio propio es `rehabeliteec.com`, registrado en Cloudflare el 22/12/2026, y el remitente será `no-reply@rehabeliteec.com`. Hasta que Brevo apruebe la cuenta y el dominio quede autenticado, el backend arranca igual (si aún no hay clave, con un valor provisional en `BREVO_API_KEY`), pero los correos de las cuentas (activación, restablecimiento, confirmación y código de consentimiento) no llegarán, o llegarán como spam, hasta completar estos pasos. Sin correo no se puede activar ninguna cuenta salvo la dirección inicial, que ya nace activa.
+El dominio propio es `rehabeliteec.com`, registrado en Cloudflare el 22/12/2026 y verificado en Resend el mismo día. El remitente es `no-reply@rehabeliteec.com` y el backend siempre envía con el nombre "Rehab Elite". Resend no pide registrar la dirección: basta con que su dominio esté verificado.
 
-En este orden:
+**`MAIL_FROM` no puede ser de gmail.com, outlook.com ni de otro proveedor de correo público.** Resend rechaza (403) un remitente cuyo dominio no está verificado en la cuenta. Por eso hace falta un dominio propio que la clínica controle.
 
-1. **Agregar el dominio en Brevo** (**Senders, Domains & Dedicated IPs → Domains → Add a domain**). Brevo muestra los registros DNS exactos; copiarlos de ahí, no de este documento.
-2. **Publicar en el DNS del dominio** (Cloudflare, **DNS → Registros**; un CNAME de DKIM va con el proxy en "Solo DNS"):
-   - **Verificación de Brevo:** un registro TXT `brevo-code:<código>` en la raíz del dominio.
-   - **DKIM:** el registro que indique Brevo (CNAME o TXT con la clave pública, en un nombre como `brevo1._domainkey`). Firma cada mensaje con el dominio.
-   - **SPF:** un TXT en la raíz con `v=spf1 include:spf.brevo.com ~all`. Si el dominio ya tiene un SPF (p. ej. de su correo de oficina), se agrega `include:spf.brevo.com` **al mismo registro**: dos registros SPF invalidan ambos.
-   - **DMARC:** un TXT en `_dmarc.<dominio>`. Empezar en observación, `v=DMARC1; p=none; rua=mailto:<buzón-de-informes>`, y después de unas semanas sin fallos subir a `p=quarantine`.
-3. **Esperar la propagación** (de minutos a 48 horas) y pulsar **Authenticate** en Brevo hasta que los registros aparezcan en verde.
-4. **Registrar el remitente** `no-reply@rehabeliteec.com` con el nombre "Rehab Elite" en **Senders**.
-5. **Cargar `MAIL_FROM`** en los dos servicios del backend en Render (**Environment**) y guardar: Render vuelve a desplegar.
-6. **Comprobar** con la sección "Comprobación después del despliegue": `SPF: PASS`, `DKIM: PASS` y `DMARC: PASS` en el mensaje recibido.
+Sin correo no se puede activar ninguna cuenta, salvo la dirección inicial, que ya nace activa.
+
+## Cambiar de proveedor en un entorno desplegado
+
+Render pide las variables `sync: false` solo al crear el Blueprint, no al actualizarlo. Por eso `RESEND_API_KEY` se agrega a mano (**Environment → Save only**) **antes** de desplegar una versión que la exige: sin ella la aplicación no arranca, y Render mantiene la versión anterior. Las claves de un proveedor anterior se quitan de Render después de comprobar un envío real.
 
 ## Comportamiento ante errores
 
-| Respuesta de Brevo | Efecto |
+| Respuesta de Resend | Efecto |
 |---|---|
 | 2xx | Correo aceptado |
-| 4xx (clave inválida, remitente sin verificar, datos rechazados), 5xx, tiempo de espera agotado, sin conexión | `MailSendException`, el mismo error que un servidor SMTP caído |
+| 4xx (clave inválida, dominio sin verificar, datos rechazados, cupo agotado), 5xx, tiempo de espera agotado, sin conexión | `MailSendException`, el mismo error que un servidor SMTP caído |
 
 Así, cada correo conserva el comportamiento de MEJ-01 y MEJ-02:
 
@@ -86,23 +82,23 @@ Así, cada correo conserva el comportamiento de MEJ-01 y MEJ-02:
 
 ## Privacidad (LOPDP)
 
-- **Lo que recibe Brevo:** solo los correos de las cuentas. Cada uno lleva el correo y el nombre del destinatario, el asunto y el texto con el enlace. **Nunca** lleva datos clínicos.
-- **Los logs del backend:** nunca escriben el destinatario, el asunto, el contenido, el token ni la respuesta de Brevo, que puede repetir la dirección. Solo el código HTTP (`Brevo API rejected the account email status=401`) o el tipo del fallo de red (`Brevo API not reachable cause=java.net.http.HttpTimeoutException`).
-- **Brevo es un encargado del tratamiento:** guarda un registro de los correos enviados (**Transactional → Logs**). Debe constar en la documentación de protección de datos del proyecto.
+- **Lo que recibe Resend:** solo los correos de las cuentas. Cada uno lleva el correo y el nombre del destinatario, el asunto y el texto con el enlace. **Nunca** lleva datos clínicos.
+- **Los logs del backend:** nunca escriben el destinatario, el asunto, el contenido, el token ni la respuesta de Resend, que puede repetir la dirección. Solo el código HTTP (`Resend API rejected the account email status=401`) o el tipo del fallo de red (`Resend API not reachable cause=java.net.http.HttpTimeoutException`).
+- **Resend es un encargado del tratamiento:** guarda los correos enviados, con su contenido, en Estados Unidos (**Emails**, 30 días en el plan gratuito). El contenido incluye el enlace, que es de un solo uso y vence en 1 hora (restablecimiento) o 48 horas (activación y confirmación), y el código de consentimiento, que vence en 10 minutos. Debe constar en la documentación de protección de datos del proyecto.
 
 ## Comprobación después del despliegue
 
-1. **Arranque.** El log muestra `Account emails transport=API`. Si falta `BREVO_API_KEY`, la aplicación no arranca y el log dice `MAIL_TRANSPORT=api needs BREVO_API_KEY`.
+1. **Arranque.** El log muestra `Account emails transport=API`. Si falta `RESEND_API_KEY`, la aplicación no arranca y el log dice `MAIL_TRANSPORT=api needs RESEND_API_KEY`.
 2. **Envío real.** Desde `/olvide-contrasena`, pedir el restablecimiento de una cuenta de prueba con un correo propio.
-3. **Recepción.** El correo llega con el remitente "Rehab Elite <`MAIL_FROM`>" y el enlace a `APP_FRONTEND_URL`. En **Transactional → Logs** de Brevo aparece como entregado.
+3. **Recepción.** El correo llega con el remitente "Rehab Elite <`MAIL_FROM`>" y el enlace a `APP_FRONTEND_URL`. En **Emails** de Resend aparece como **Delivered**.
 4. **Autenticación.** En el mensaje recibido, "Mostrar original" (Gmail) debe decir `SPF: PASS`, `DKIM: PASS` y `DMARC: PASS`.
-5. **Fallos.** Si el log muestra `status=401`, revisar la clave y las IP autorizadas. Si muestra `status=400`, revisar que el remitente y el dominio estén verificados.
+5. **Fallos.** Según el código del log: `401`, la clave es incorrecta o fue borrada; `403`, el dominio de `MAIL_FROM` no está verificado o la clave está limitada a otro dominio; `422`, datos rechazados; `429`, se agotó el cupo diario o mensual, o hubo demasiadas peticiones por segundo.
 
 ## Desarrollo y pruebas
 
 - **Desarrollo:** sin `MAIL_TRANSPORT` (o vacío), los correos van a Mailpit (`docker compose --profile dev up -d mailpit`, interfaz en `http://localhost:8025`). El perfil `full` de `docker-compose.yml` fija `MAIL_TRANSPORT=smtp`, así que la pila local nunca envía correos reales aunque `.env` diga `api`.
-- **Pruebas:** nunca llaman a Brevo.
-  - `BrevoApiMailGatewayTests` usa un servidor HTTP local del JDK (`com.sun.net.httpserver.HttpServer`) para el envío correcto, los errores 4xx y 5xx, el tiempo de espera y el host inalcanzable.
+- **Pruebas:** nunca llaman a Resend.
+  - `ResendApiMailGatewayTests` usa un servidor HTTP local del JDK (`com.sun.net.httpserver.HttpServer`) para el envío correcto, los errores 4xx y 5xx, el tiempo de espera y el host inalcanzable.
   - `AccountLinkSenderApiTransportTests` comprueba que un fallo de la API da el mismo 503 que el SMTP.
   - `MailGatewayConfigTests` comprueba la elección del adaptador.
   - Las pruebas de integración siguen con `RecordingMailSender` (transporte SMTP).

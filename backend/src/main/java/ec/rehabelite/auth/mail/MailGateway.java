@@ -5,7 +5,7 @@ import org.springframework.mail.MailException;
 /**
  * Port through which the account emails leave (TEC-16). {@code AccountMailer} writes the message; the adapter chosen
  * by {@code app.mail.transport} delivers it: {@link SmtpMailGateway} (SMTP, the default) or
- * {@link BrevoApiMailGateway} (Brevo's HTTP API, for production).
+ * {@link ResendApiMailGateway} (Resend's HTTP API, for production).
  */
 public interface MailGateway {
 
