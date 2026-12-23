@@ -31,10 +31,16 @@ class ClientAddressResolverTests {
             // Nothing before an entry that is not an address can be trusted
             "203.0.113.99, unknown, 172.71.10.5                  | 172.71.10.5",
             "203.0.113.99, , 172.71.10.5                         | 172.71.10.5",
+            "203.0.113.99, abcd                                  | 10.0.0.12",
             "203.0.113.99, 999.1.1.1                             | 10.0.0.12",
             "clinic.example.com                                  | 10.0.0.12"})
     void takesTheLastAddressThatIsNotAProxy(String forwardedFor, String client) {
         assertThat(resolver.resolve(BALANCER, List.of(forwardedFor))).isEqualTo(client);
+    }
+
+    @Test
+    void anEntryLongerThanAnyAddressIsNotOne() {
+        assertThat(resolver.resolve(BALANCER, List.of("203.0.113.99, " + "a:".repeat(4_000)))).isEqualTo(BALANCER);
     }
 
     @Test

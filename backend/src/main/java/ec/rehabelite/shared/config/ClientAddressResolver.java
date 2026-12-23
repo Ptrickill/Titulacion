@@ -17,7 +17,9 @@ public class ClientAddressResolver {
     private static final Pattern IPV4 = Pattern.compile("\\d{1,3}(\\.\\d{1,3}){3}");
     private static final Pattern IPV4_WITH_PORT = Pattern.compile("(\\d{1,3}(?:\\.\\d{1,3}){3}):\\d{1,5}");
     private static final Pattern IPV6_IN_BRACKETS = Pattern.compile("\\[([0-9a-fA-F:.]+)](?::\\d{1,5})?");
-    private static final Pattern IPV6 = Pattern.compile("[0-9a-fA-F:.]*:[0-9a-fA-F:.]*");
+    private static final Pattern IPV6 = Pattern.compile("[0-9a-fA-F:.]+");
+    /** The longest IPv6 address (45), in brackets and with its port. The client writes these entries. */
+    private static final int MAX_LENGTH = 53;
 
     private final List<IpAddressMatcher> trustedProxies;
 
@@ -51,9 +53,13 @@ public class ClientAddressResolver {
                 && trustedProxies.stream().anyMatch(range -> range.matches(addressOf(address)));
     }
 
+    private static boolean isIpv6(String address) {
+        return address.indexOf(':') >= 0 && IPV6.matcher(address).matches();
+    }
+
     /** The IP address without its port, or null when it is not one. Never resolves a host name. */
     private static String addressOf(String entry) {
-        if (entry == null) {
+        if (entry == null || entry.length() > MAX_LENGTH) {
             return null;
         }
         var ipv4WithPort = IPV4_WITH_PORT.matcher(entry);
@@ -64,7 +70,7 @@ public class ClientAddressResolver {
         } else if (ipv6InBrackets.matches()) {
             address = ipv6InBrackets.group(1);
         }
-        if (!IPV4.matcher(address).matches() && !IPV6.matcher(address).matches()) {
+        if (!IPV4.matcher(address).matches() && !isIpv6(address)) {
             return null;
         }
         try {
