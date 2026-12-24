@@ -26,7 +26,7 @@ import org.springframework.util.unit.DataSize;
 /** MEJ-11: the type, the metadata and the size of the exam files, without a database. */
 class ExamFileProcessorTests {
 
-    private final ExamFileProcessor processor = new ExamFileProcessor(properties(), new ImageDecodingGate(properties()));
+    private final ExamFileProcessor processor = new ExamFileProcessor(properties());
 
     @Test
     void aJpegLosesItsMetadataWithoutBeingRecompressedAndKeepsItsOrientationApart() {

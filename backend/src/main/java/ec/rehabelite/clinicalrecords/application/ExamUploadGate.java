@@ -11,22 +11,24 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * Lets one exam image be decoded at a time (TEC-20): a decoded image takes tens of MB of heap and, for some JPEGs, of
- * native memory, and two of them at once do not fit in the 512 MB of the Render backend. The others wait their turn in
- * order, at most {@code app.exams.processing-wait} (2 minutes); after that the upload answers 503 and nothing is
- * stored. It is called outside any transaction, so a waiting upload holds no database connection.
+ * Lets one exam file be uploaded at a time (TEC-20): its bytes, the decoded image (tens of MB of heap and, for some
+ * JPEGs, of native memory) or the loaded PDF, its cleaned copy and its encrypted copy do not fit twice in the 512 MB of
+ * the Render backend. The turn covers the whole upload, whatever its type: the bytes are read from the request, then
+ * processed, encrypted and stored inside it. The others wait their turn in order, at most
+ * {@code app.exams.processing-wait} (2 minutes); after that the upload answers 503 and nothing is stored. It is taken
+ * outside any transaction, so a waiting upload holds no database connection.
  */
 @Component
-class ImageDecodingGate {
+class ExamUploadGate {
 
-    static final String BUSY = "El servidor está procesando otras imágenes. Intente de nuevo en unos minutos.";
+    static final String BUSY = "El servidor está procesando otros archivos. Intente de nuevo en unos minutos.";
 
-    private static final Logger log = LoggerFactory.getLogger(ImageDecodingGate.class);
+    private static final Logger log = LoggerFactory.getLogger(ExamUploadGate.class);
 
     private final Semaphore permit = new Semaphore(1, true);
     private final Duration wait;
 
-    ImageDecodingGate(AppProperties properties) {
+    ExamUploadGate(AppProperties properties) {
         this.wait = properties.exams().processingWait();
     }
 
@@ -44,7 +46,7 @@ class ImageDecodingGate {
             throw new ExternalServiceException(BUSY, e);
         }
         if (!acquired) {
-            log.warn("Exam image refused: no turn to decode it within waitSeconds={}", wait.toSeconds());
+            log.warn("Exam upload refused: no turn to process it within waitSeconds={}", wait.toSeconds());
             throw new ExternalServiceException(BUSY, null);
         }
         try {

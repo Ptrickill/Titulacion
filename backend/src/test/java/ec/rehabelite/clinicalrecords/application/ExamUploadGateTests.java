@@ -16,8 +16,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.util.unit.DataSize;
 
-/** TEC-20: one image decoded at a time, the others wait in order up to the limit. */
-class ImageDecodingGateTests {
+/** TEC-20: one exam upload at a time, the others wait in order up to the limit. */
+class ExamUploadGateTests {
 
     /** Own threads: the common pool may have a single one on the CI runner, and these tasks block. */
     private final ExecutorService threads = Executors.newFixedThreadPool(2);
@@ -28,8 +28,8 @@ class ImageDecodingGateTests {
     }
 
     @Test
-    void theSecondImageWaitsForTheFirstAndThenRuns() throws Exception {
-        ImageDecodingGate gate = new ImageDecodingGate(properties(Duration.ofSeconds(10)));
+    void theSecondUploadWaitsForTheFirstAndThenRuns() throws Exception {
+        ExamUploadGate gate = new ExamUploadGate(properties(Duration.ofSeconds(10)));
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch finish = new CountDownLatch(1);
         CompletableFuture<String> first = CompletableFuture.supplyAsync(() -> gate.run(() -> {
@@ -50,8 +50,8 @@ class ImageDecodingGateTests {
     }
 
     @Test
-    void anImageThatDoesNotGetItsTurnWithinTheWaitIsRefusedWith503() throws Exception {
-        ImageDecodingGate gate = new ImageDecodingGate(properties(Duration.ofMillis(200)));
+    void anUploadThatDoesNotGetItsTurnWithinTheWaitIsRefusedWith503() throws Exception {
+        ExamUploadGate gate = new ExamUploadGate(properties(Duration.ofMillis(200)));
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch finish = new CountDownLatch(1);
         CompletableFuture<Void> holder = CompletableFuture.runAsync(() -> gate.run(() -> {
@@ -62,15 +62,15 @@ class ImageDecodingGateTests {
         assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
 
         assertThatThrownBy(() -> gate.run(() -> "never"))
-                .isInstanceOf(ExternalServiceException.class).hasMessage(ImageDecodingGate.BUSY);
+                .isInstanceOf(ExternalServiceException.class).hasMessage(ExamUploadGate.BUSY);
 
         finish.countDown();
         holder.get(5, TimeUnit.SECONDS);
     }
 
     @Test
-    void aFailingImageGivesTheTurnBack() {
-        ImageDecodingGate gate = new ImageDecodingGate(properties(Duration.ofMillis(200)));
+    void aFailingUploadGivesTheTurnBack() {
+        ExamUploadGate gate = new ExamUploadGate(properties(Duration.ofMillis(200)));
 
         assertThatThrownBy(() -> gate.run(() -> {
             throw new IllegalStateException("broken");
@@ -79,7 +79,7 @@ class ImageDecodingGateTests {
         assertThat(gate.run(() -> "next")).isEqualTo("next");
     }
 
-    private static void waitUntilWaiting(ImageDecodingGate gate, int count) throws InterruptedException {
+    private static void waitUntilWaiting(ExamUploadGate gate, int count) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (gate.waiting() < count && System.nanoTime() < deadline) {
             Thread.sleep(10);

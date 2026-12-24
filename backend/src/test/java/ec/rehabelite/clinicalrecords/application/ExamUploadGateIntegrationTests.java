@@ -16,6 +16,7 @@ import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
 import ec.rehabelite.auth.domain.UserRepository;
 import ec.rehabelite.shared.domain.ClinicCalendar;
+import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -25,6 +26,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,8 +42,9 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * TEC-20: an exam image waits its turn to be decoded outside any transaction. The test holds the turn of
- * {@link ImageDecodingGate} itself to put the uploads in line; the wait is 3 seconds instead of 2 minutes.
+ * TEC-20: an exam upload, whatever its type, waits its turn outside any transaction, and its bytes are read from the
+ * request only inside the turn. The test holds the turn of {@link ExamUploadGate} itself to put the uploads in line;
+ * the wait is 3 seconds instead of 2 minutes.
  */
 @AutoConfigureMockMvc
 @TestPropertySource(properties = "app.exams.processing-wait=3s")
@@ -63,7 +66,7 @@ class ExamUploadGateIntegrationTests extends AbstractIntegrationTest {
     private DataSource dataSource;
 
     @Autowired
-    private ImageDecodingGate gate;
+    private ExamUploadGate gate;
 
     @Autowired
     private Clock clock;
@@ -105,7 +108,7 @@ class ExamUploadGateIntegrationTests extends AbstractIntegrationTest {
                 threads);
         CompletableFuture<MockHttpServletResponse> second = CompletableFuture.supplyAsync(() -> upload(examId, "b.png"),
                 threads);
-        // Both passed the first check (9 files) and wait to be decoded
+        // Both passed the first check (9 files) and wait their turn
         waitUntilWaiting(2);
         release.countDown();
 
@@ -134,20 +137,75 @@ class ExamUploadGateIntegrationTests extends AbstractIntegrationTest {
     }
 
     @Test
+    void aPdfAlsoWaitsItsTurnAndItsBytesAreReadOnlyInsideIt() throws Exception {
+        Long examId = createExam();
+        holdTheTurn();
+        AtomicBoolean read = new AtomicBoolean();
+
+        CompletableFuture<MockHttpServletResponse> waiting = CompletableFuture.supplyAsync(() -> upload(examId,
+                new ReadRecordingFile("informe.pdf", "application/pdf", TestExamFiles.pdfWithMetadata(), read)),
+                threads);
+        waitUntilWaiting(1);
+        assertThat(read).isFalse();
+        HikariDataSource pool = dataSource.unwrap(HikariDataSource.class);
+        assertThat(pool.getHikariPoolMXBean().getActiveConnections()).isZero();
+
+        release.countDown();
+        assertThat(waiting.get(30, TimeUnit.SECONDS).getStatus()).isEqualTo(201);
+        assertThat(read).isTrue();
+        assertThat(files(examId)).isEqualTo(1);
+    }
+
+    @Test
+    void aFileTheExamCannotTakeIsRefusedWithoutWaitingNorReadingIt() throws Exception {
+        Long examId = createExam();
+        holdTheTurn();
+        AtomicBoolean read = new AtomicBoolean();
+
+        MockHttpServletResponse response = upload(examId, new ReadRecordingFile("grande.pdf", "application/pdf",
+                new byte[9 * 1024 * 1024], read));
+
+        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat(response.getContentAsString()).contains("El archivo supera el tamaño máximo de 8 MB.");
+        assertThat(read).isFalse();
+        assertThat(gate.waiting()).isZero();
+    }
+
+    @Test
     void anUploadThatDoesNotGetItsTurnAnswers503AndLeavesNothing() throws Exception {
         Long examId = createExam();
         holdTheTurn();
+        AtomicBoolean read = new AtomicBoolean();
 
-        MockHttpServletResponse response = upload(examId, "placa.png");
+        MockHttpServletResponse response = upload(examId, new ReadRecordingFile("informe.pdf", "application/pdf",
+                TestExamFiles.pdfWithMetadata(), read));
 
         assertThat(response.getStatus()).isEqualTo(503);
-        assertThat(JsonPath.<String>read(response.getContentAsString(), "$.detail")).isEqualTo(ImageDecodingGate.BUSY);
+        assertThat(JsonPath.<String>read(response.getContentAsString(), "$.detail")).isEqualTo(ExamUploadGate.BUSY);
+        assertThat(read).isFalse();
         assertThat(files(examId)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_logs WHERE user_id = ? AND entity_type = "
                 + "'ExamFile'", Integer.class, physio.getId())).isZero();
     }
 
     // ----- helpers -----
+
+    /** A file of the request that says when its bytes are read. */
+    private static final class ReadRecordingFile extends MockMultipartFile {
+
+        private final AtomicBoolean read;
+
+        ReadRecordingFile(String name, String type, byte[] content, AtomicBoolean read) {
+            super("file", name, type, content);
+            this.read = read;
+        }
+
+        @Override
+        public byte[] getBytes() throws IOException {
+            read.set(true);
+            return super.getBytes();
+        }
+    }
 
     private void holdTheTurn() throws InterruptedException {
         CountDownLatch held = new CountDownLatch(1);
@@ -183,10 +241,13 @@ class ExamUploadGateIntegrationTests extends AbstractIntegrationTest {
     }
 
     private MockHttpServletResponse upload(Long examId, String name) {
+        return upload(examId, new MockMultipartFile("file", name, "image/png", TestExamFiles.image(20, 20, "png")));
+    }
+
+    private MockHttpServletResponse upload(Long examId, MockMultipartFile file) {
         try {
             return mockMvc.perform(multipart(base + "/{id}/files", examId)
-                            .file(new MockMultipartFile("file", name, "image/png",
-                                    TestExamFiles.image(20, 20, "png")))
+                            .file(file)
                             .header(HttpHeaders.AUTHORIZATION, bearer()))
                     .andReturn().getResponse();
         } catch (Exception e) {

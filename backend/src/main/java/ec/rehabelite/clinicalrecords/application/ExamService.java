@@ -22,6 +22,8 @@ import ec.rehabelite.shared.domain.BusinessRuleException;
 import ec.rehabelite.shared.domain.ClinicCalendar;
 import ec.rehabelite.shared.domain.InvalidRequestException;
 import ec.rehabelite.shared.domain.ResourceNotFoundException;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -71,6 +73,7 @@ public class ExamService {
     private final ExamRepository examRepository;
     private final ExamFileRepository fileRepository;
     private final ExamFileProcessor processor;
+    private final ExamUploadGate gate;
     private final ClinicalDataCipher cipher;
     private final PatientDirectory patients;
     private final PatientConsents patientConsents;
@@ -163,32 +166,61 @@ public class ExamService {
         return new ExamView(exam, fileRepository.findInfoByExamIds(List.of(exam.getId())));
     }
 
-    /**
-     * Checks, cleans, encrypts and stores a file of the exam, audited as {@code CREATE ExamFile}. In three steps
-     * (TEC-20), like the AI summaries: a short transaction checks the exam can take the file; the file is processed
-     * outside any transaction (an image may wait its turn in {@link ImageDecodingGate} without holding a database
-     * connection nor the row of the exam); and a last transaction locks the exam, checks again what may have changed
-     * meanwhile (the care of the patient, the number of files) and stores it.
-     *
-     * @throws BusinessRuleException if the file is too large, of another type, unreadable, or the exam is full
-     * @throws ec.rehabelite.shared.domain.ExternalServiceException if the image does not get its turn (nothing stored)
-     */
-    public ExamFileInfo addFile(Long patientId, Long examId, String originalName, byte[] bytes) {
-        transactionTemplate.executeWithoutResult(status -> checkUpload(patientId, examId, bytes.length));
-        String name = displayName(originalName);
-        ProcessedFile processed = processor.process(name, bytes);
-        byte[] encrypted = cipher.encryptBytes(processed.content());
-        return transactionTemplate.execute(status -> store(patientId, examId, name, processed, encrypted));
+    /** The bytes of an uploaded file, read only when the upload gets its turn (the request keeps them until then). */
+    @FunctionalInterface
+    public interface UploadedBytes {
+
+        byte[] read() throws IOException;
     }
 
-    private void checkUpload(Long patientId, Long examId, int size) {
+    /**
+     * Checks, cleans, encrypts and stores a file of the exam, audited as {@code CREATE ExamFile} (TEC-20):
+     * <ol>
+     * <li>a short transaction checks, with the size the request declares, that the exam can take the file, so a
+     * missing exam, a patient without care, a file too large or a full exam answer at once, without waiting;</li>
+     * <li>then the upload waits its turn in {@link ExamUploadGate}, outside any transaction (it holds no database
+     * connection nor the row of the exam), whatever the type of the file: PDFs too;</li>
+     * <li>inside the turn the bytes are read from the request, processed and encrypted, and a last transaction locks
+     * the exam, checks again what may have changed meanwhile (the care of the patient, the number of files) and stores
+     * the file. So only one upload has its bytes and their copies in memory at a time.</li>
+     * </ol>
+     *
+     * @throws BusinessRuleException if the file is too large, of another type, unreadable, or the exam is full
+     * @throws ec.rehabelite.shared.domain.ExternalServiceException if the upload does not get its turn (nothing is
+     *         stored nor audited)
+     */
+    public ExamFileInfo addFile(Long patientId, Long examId, String originalName, long size, UploadedBytes bytes) {
+        transactionTemplate.executeWithoutResult(status -> checkUpload(patientId, examId, size));
+        String name = displayName(originalName);
+        return gate.run(() -> {
+            byte[] content = read(bytes);
+            requireMaxSize(content.length);
+            ProcessedFile processed = processor.process(name, content);
+            byte[] encrypted = cipher.encryptBytes(processed.content());
+            return transactionTemplate.execute(status -> store(patientId, examId, name, processed, encrypted));
+        });
+    }
+
+    private static byte[] read(UploadedBytes bytes) {
+        try {
+            return bytes.read();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private void checkUpload(Long patientId, Long examId, long size) {
         ClinicalRecord record = record(patientId);
         Exam exam = examOf(record, examId);
         patientConsents.checkCareAllowed(patientId);
+        requireMaxSize(size);
+        requireRoomFor(exam);
+    }
+
+    private void requireMaxSize(long size) {
         if (size > properties.exams().maxFileSize().toBytes()) {
             throw new BusinessRuleException(TOO_LARGE.formatted(properties.exams().maxFileSize().toMegabytes()));
         }
-        requireRoomFor(exam);
     }
 
     private ExamFileInfo store(Long patientId, Long examId, String name, ProcessedFile processed, byte[] encrypted) {

@@ -49,7 +49,8 @@ import org.springframework.stereotype.Component;
  * Nothing is written to disk: everything happens in memory. Memory (TEC-20): an image is read at a fraction of its size
  * so the decoded image never has more than 4 · max-image-side² pixels (16 MP) nor 12 · max-image-side² bytes (48 MB)
  * ({@link #readStep}); a JPEG with several scans, whose decoder keeps all its coefficients in native memory, is refused
- * above {@link #MAX_JPEG_COEFFICIENT_BYTES}; and the images are decoded one at a time ({@link ImageDecodingGate}).
+ * above {@link #MAX_JPEG_COEFFICIENT_BYTES}; and {@link ExamService} processes one upload at a time
+ * ({@link ExamUploadGate}).
  */
 @Component
 class ExamFileProcessor {
@@ -89,11 +90,9 @@ class ExamFileProcessor {
     private static final Set<String> PNG_METADATA_CHUNKS = Set.of("eXIf", "tEXt", "zTXt", "iTXt", "tIME");
 
     private final AppProperties.Exams settings;
-    private final ImageDecodingGate gate;
 
-    ExamFileProcessor(AppProperties properties, ImageDecodingGate gate) {
+    ExamFileProcessor(AppProperties properties) {
         this.settings = properties.exams();
-        this.gate = gate;
     }
 
     /** A file ready to be encrypted: its type, the extension of its download name, its bytes and its orientation. */
@@ -123,7 +122,6 @@ class ExamFileProcessor {
      * @param originalName the name the user gave the file, only to compare its extension
      * @throws InvalidRequestException if the file is empty
      * @throws BusinessRuleException if the type is not admitted, does not match the extension or cannot be read
-     * @throws ec.rehabelite.shared.domain.ExternalServiceException if an image does not get its turn to be decoded
      */
     ProcessedFile process(String originalName, byte[] bytes) {
         if (bytes == null || bytes.length == 0) {
@@ -133,8 +131,8 @@ class ExamFileProcessor {
         requireMatchingExtension(originalName, contentType);
         return switch (contentType) {
             case PDF -> new ProcessedFile(PDF, "pdf", cleanPdf(bytes), 1);
-            case JPEG -> gate.run(() -> jpeg(bytes));
-            default -> gate.run(() -> png(bytes));
+            case JPEG -> jpeg(bytes);
+            default -> png(bytes);
         };
     }
 

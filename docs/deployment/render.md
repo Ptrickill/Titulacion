@@ -136,31 +136,34 @@ Hasta TEC-20, `ExamFileProcessor` solo leía reducida una imagen con el lado may
 
 - **La imagen se lee reducida** con el menor paso que la deja en 16 megapíxeles y 48 MB como máximo; con hasta 3 bytes por píxel (gris, RGB de 8 bits) el lado leído nunca queda por debajo de 2000 px (`app.exams.max-image-side`). Con 4 o más (PNG con transparencia o de 16 bits) manda la memoria: un RGBA de 3800 px se lee a 1900 px y uno de 16 bits de 3000 px, a 1500 px. Se probó primero un límite de 64 MB y no cupo junto con el búfer de un JPG progresivo.
 - **Un JPG de varios barridos** (progresivo, o secuencial con un barrido por componente) obliga a libjpeg a guardar todos los coeficientes, además de la imagen leída. Si pasan de 40 MB, 422 "La imagen JPG es demasiado grande para procesarla en este formato. Guárdela de nuevo como JPG estándar o como PNG y adjúntela otra vez.". Una foto de 12 megapíxeles a color 4:2:0 (36 MB) pasa.
-- **Una imagen a la vez:** las demás subidas esperan su turno hasta 2 minutos (`app.exams.processing-wait`), fuera de la transacción (no ocupan una conexión de la base), y después reciben 503. El frontend sube los archivos de un examen de a uno.
+- **Una subida a la vez, de cualquier tipo:** el turno cubre la subida completa, también la de un PDF: el archivo se lee de la petición (hasta entonces queda en el archivo temporal del multipart), se procesa, se cifra y se guarda dentro del turno, así solo una subida tiene sus bytes y sus copias en memoria. Las demás esperan su turno hasta 2 minutos (`app.exams.processing-wait`), fuera de la transacción (no ocupan una conexión de la base), y después reciben 503 sin que su archivo se lea. Un archivo que el examen no admite (más de 8 MB, examen con 10 archivos, paciente sin atención) se rechaza antes, sin esperar. El frontend sube los archivos de un examen de a uno.
 - **Opciones de la JVM** (`backend/Dockerfile`): fuera del montón la JVM ocupa unos 260 MB (metaspace 112, símbolos 50, clases 35, código y bibliotecas), así que con el montón de 75 % (384 MB) que tenía la imagen una sola foto de 80 megapíxeles mataba el backend. Ahora: `-XX:MaxRAMPercentage=37.5` (192 MB; con 31,25 % una imagen RGBA de 48 MB agota el montón), `-XX:TieredStopAtLevel=1` (solo el compilador C1: unos 70 MB menos y la mitad del arranque) y `MALLOC_ARENA_MAX=2`, `MALLOC_MMAP_THRESHOLD_=131072` y `MALLOC_TRIM_THRESHOLD_=131072`, para que la memoria nativa del decodificador vuelva al sistema después de cada imagen (sin los dos umbrales quedaba retenida y el backend moría a la tercera imagen pesada seguida). **Cambiar cualquiera de estas opciones exige repetir esta medición.**
 
-Medido el 22/12/2026 con la imagen de `backend/Dockerfile` (`--memory=512m --memory-swap=512m`), PostgreSQL 16 y el backend **ya caliente** (después de las 150 peticiones de la dirección de TEC-07). Arranque: **135 s** con 0,1 CPU y **23 s** con 0,5 CPU; RSS en reposo de 392 a 398 MB. Tiempos de la subida completa (validación, lectura, cifrado y guardado) y pico de RSS del proceso:
+Medido el 24/12/2026, con el turno que cubre la subida completa, con la imagen de `backend/Dockerfile` (`--memory=512m --memory-swap=512m`), PostgreSQL 16 y el backend **ya caliente** (después de las 150 peticiones de la dirección de TEC-07). Arranque: **159 s** con 0,1 CPU y **30 s** con 0,5 CPU (135 y 23 s en la medición del 22/12: varía con la máquina); RSS en reposo de 388 a 401 MB. Tiempos de la subida completa (validación, espera del turno, lectura, procesamiento, cifrado y guardado) y pico de RSS del proceso:
 
-| Imagen | Resultado | 0,5 CPU | 0,1 CPU |
+| Archivo | Resultado | 0,5 CPU | 0,1 CPU |
 |---|---|---|---|
-| JPG estándar 6000 × 6000 (36 MP) | 201 | 1,4 s · 425 MB | 9,1 s · 436 MB |
-| JPG estándar 10 000 × 8000 (80 MP) | 201 | 1,5 s · 441 MB | 13,8 s · 438 MB |
-| PNG RGB 6000 × 6000 (36 MP) | 201 | 1,9 s · 444 MB | 12,8 s · 441 MB |
-| PNG RGB 10 000 × 8000 (80 MP) | 201 | 1,8 s · 444 MB | 12,2 s · 441 MB |
-| JPG progresivo 4:2:0 de 4000 × 3000 (12 MP, 36 MB de coeficientes) | 201 | 4,7 s · 480 MB | 19,3 s · 474 MB |
-| JPG progresivo 4:2:0 de 4300 × 3100 (13 MP, 40 MB) | 201 | 5,4 s · 483 MB | 36,9 s · 478 MB |
-| JPG secuencial de varios barridos 4:4:4 de 2640 × 2640 (7 MP, casi 40 MB) | 201 | 1,3 s · 484 MB | 8,3 s · 480 MB |
-| PNG RGBA 3464 × 3464 (48 MB) | 201 | 4,5 s · 445 MB | 10,1 s · 441 MB |
-| PNG RGBA 4000 × 4000 (64 MB, se lee a 2000 px) | 201 | 1,7 s · 445 MB | 10,7 s · 440 MB |
-| PNG RGBA de 16 bits 3000 × 3000 (72 MB, se lee a 1500 px) | 201 | 1,1 s · 445 MB | 9,3 s · 440 MB |
-| JPG progresivo de 16, 21, 36 y 80 MP; de varios barridos de 11 y 12 MP | 422 (el mensaje nuevo) | 0,0 a 0,7 s | 0,2 a 6,3 s |
-| Cinco JPG de 80 MP seguidos | 201 los cinco | pico 457 MB, estable | pico 451 MB, estable |
-| JPG y PNG de 80 MP a la vez, con ingresos y `/actuator/health` durante la subida | 201 los dos; login y health siempre 200 | 2,5 y 5,1 s; login ≤ 0,7 s, health ≤ 0,1 s | 40,7 y 26,6 s; login ≤ 4,7 s, health ≤ 2,1 s |
-| Las cinco más pesadas, tres veces seguidas | 201 las 15 | picos de 492 a 499 MB, vuelve a 446–450 | picos de 487 a 493 MB, vuelve a 441–453 |
+| PDF de 7,9 MB | 201 | 1,0 s · 421 MB | 6,9 s · 420 MB |
+| JPG estándar 6000 × 6000 (36 MP) | 201 | 1,6 s · 447 MB | 11,7 s · 448 MB |
+| JPG estándar 10 000 × 8000 (80 MP) | 201 | 2,4 s · 451 MB | 12,9 s · 450 MB |
+| PNG RGB 6000 × 6000 (36 MP) | 201 | 2,0 s · 451 MB | 16,6 s · 450 MB |
+| PNG RGB 10 000 × 8000 (80 MP) | 201 | 2,0 s · 451 MB | 14,0 s · 450 MB |
+| JPG progresivo 4:2:0 de 4000 × 3000 (12 MP, 36 MB de coeficientes) | 201 | 5,8 s · 483 MB | 38,1 s · 484 MB |
+| JPG progresivo 4:2:0 de 4300 × 3100 (13 MP, 40 MB) | 201 | 7,8 s · 480 MB | 39,9 s · 488 MB |
+| JPG secuencial de varios barridos 4:4:4 de 2640 × 2640 (7 MP, casi 40 MB) | 201 | 1,3 s · 480 MB | 8,7 s · 490 MB |
+| PNG RGBA 3464 × 3464 (48 MB) | 201 | 5,2 s · 439 MB | 11,7 s · 451 MB |
+| PNG RGBA 4000 × 4000 (64 MB, se lee a 2000 px) | 201 | 1,9 s · 440 MB | 10,7 s · 451 MB |
+| PNG RGBA de 16 bits 3000 × 3000 (72 MB, se lee a 1500 px) | 201 | 1,2 s · 440 MB | 9,3 s · 450 MB |
+| JPG progresivo de 16, 21, 36 y 80 MP; de varios barridos de 11 y 12 MP | 422 (el mensaje nuevo) | 0,0 a 0,9 s | 0,2 a 7,6 s |
+| Cinco JPG de 80 MP seguidos | 201 los cinco | 1,8 a 3,0 s; pico 449 MB, estable | 13,9 a 16,0 s; pico 458 MB, estable |
+| JPG y PNG de 80 MP y el PDF a la vez, con ingresos y `/actuator/health` durante la subida | 201 los tres, uno tras otro; login y health siempre 200 | 3,0, 6,1 y 7,3 s; login ≤ 0,8 s, health ≤ 0,1 s; pico 455 MB | 21,2, 34,2 y 51,2 s; login ≤ 5,3 s, health ≤ 0,4 s; pico 466 MB |
+| Las cinco más pesadas, tres veces seguidas | 201 las 15 | picos de 481 a 491 MB, vuelve a 450 | picos de 466 a 508 MB, vuelve a 468 |
 
-En ninguna corrida el sistema mató el backend. La memoria nativa vuelve después de cada imagen: el RSS en reposo pasa de unos 395 MB a unos 445 MB tras las primeras subidas (el montón y el código ya cargados) y ahí se queda.
+En ninguna corrida el sistema mató el backend (`OOMKilled=false`; con 0,1 CPU, `memory.failcnt` en 0). Las tres subidas a la vez terminan una tras otra: el PDF también espera su turno. La memoria nativa vuelve después de cada imagen: el RSS en reposo pasa de unos 395 MB a unos 450 MB tras las primeras subidas (el montón y el código ya cargados) y, con 0,1 CPU, a 468 MB al final, con el montón de 192 MB ya ocupado entero.
 
-**El margen sigue siendo corto** (unos 15 MB en el peor caso medido): un pico de memoria reinicia el backend y Render lo levanta de nuevo (en `pruebas`, unos 2 a 3 minutos sin servicio). El resumen de IA no se midió con estos límites; se comprueba en la verificación de `demostracion`. Si el backend se reinicia por memoria con un uso normal, la demostración puede pasar a `1c-2g` (US$ 25).
+El pico más alto (508 MB de RSS con 0,1 CPU, en las rondas de las cinco más pesadas) es el montón entero más los coeficientes de un JPG progresivo de 40 MB. De esos 508 MB, unos 20 son páginas de archivos mapeados (bibliotecas, que el sistema puede liberar): la memoria anónima llegó a **494 MiB**.
+
+**El margen sigue siendo corto** (unos 18 MiB de memoria anónima en el peor caso medido): un pico de memoria reinicia el backend y Render lo levanta de nuevo (en `pruebas`, unos 2 a 3 minutos sin servicio). El resumen de IA no se midió con estos límites; se comprueba en la verificación de `demostracion`. Si el backend se reinicia por memoria con un uso normal, la demostración puede pasar a `1c-2g` (US$ 25).
 
 **Calentar el backend de `pruebas` antes de Playwright.** El backend gratuito se duerme a los 15 minutos sin tráfico y, al despertar, vuelve a arrancar la JVM: unos 2 minutos y medio con 0,1 CPU, más lo que tarde Render en levantar la imagen. Antes de correr Playwright (o cualquier prueba contra `pruebas`), pedir el health check hasta que responda, con un tiempo de espera de 10 minutos:
 
