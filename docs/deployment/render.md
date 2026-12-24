@@ -121,20 +121,51 @@ Cabeceras de todas las respuestas del sitio:
 
 ## Memoria y arranque
 
-Medido el 21/12/2026 con la imagen de `backend/Dockerfile` en Docker con los límites del plan gratuito (`--memory=512m --memory-swap=512m --cpus=0.1`) y PostgreSQL 16 con TLS:
+Medido el 21/12/2026 (TEC-07, con las opciones de la JVM anteriores a TEC-20) con la imagen de `backend/Dockerfile` en Docker con los límites del plan gratuito (`--memory=512m --memory-swap=512m --cpus=0.1`) y PostgreSQL 16 con TLS:
 
 | Configuración | Resultado |
 |---|---|
 | Con `spring-modulith-runtime`, `-observability-core` y `-actuator` (antes de TEC-07) | Se queda sin memoria (OOMKilled) a los 8 minutos, sin terminar de arrancar, también con opciones de JVM más ajustadas. |
 | Sin esos tres módulos (desde TEC-07) | Arranca en **251 s** con 0,1 CPU (`Started BackendApplication`; el proceso, 258 s) y en **41 s** con 0,5 CPU. RSS de **431 MB** en reposo y **469 MB** como máximo con 150 peticiones de la dirección seguidas y 80 en paralelo (PDF del informe, listas, auditoría, catálogo). Un examen con una imagen de 12 megapíxeles sube en 16,6 s con 0,1 CPU y en 3,1 s con 0,5; una de 24 megapíxeles, también. |
 
-Los tres módulos solo servían para observar los módulos en ejecución (un análisis de ArchUnit al arrancar, trazas y un endpoint del actuator que nunca se expuso). Las reglas de la arquitectura siguen comprobándose en `ModularityTests` con `spring-modulith-starter-test`. `JAVA_TOOL_OPTIONS` del Dockerfile (`-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError`) no cambia: con 0,1 CPU la JVM ya elige SerialGC y las opciones más ajustadas no mejoraron la medición.
+Los tres módulos solo servían para observar los módulos en ejecución (un análisis de ArchUnit al arrancar, trazas y un endpoint del actuator que nunca se expuso). Las reglas de la arquitectura siguen comprobándose en `ModularityTests` con `spring-modulith-starter-test`.
 
-**El margen es corto** (unos 40 MB): un pico de memoria reinicia el backend y Render lo levanta de nuevo (en `pruebas`, unos 4 minutos sin servicio). El resumen de IA no se midió con estos límites; se comprueba en la verificación de `demostracion`. Si el backend se reinicia por memoria con un uso normal, la demostración puede pasar a `1c-2g` (US$ 25).
+### Imágenes de los exámenes y opciones de la JVM (TEC-20, RHE-110)
 
-**Riesgo conocido: imágenes de 30 megapíxeles o más con el lado mayor por debajo de 8000 px.** Una imagen PNG de 6000 × 6000 px (36 megapíxeles, dentro del límite de 80 de MEJ-11) agota los 512 MB y el sistema mata el backend, con 0,1 y con 0,5 CPU. `ExamFileProcessor` solo lee la imagen reducida (`setSourceSubsampling`) cuando su lado mayor llega a 8000 px (cuatro veces `app.exams.max-image-side`); por debajo la decodifica entera. Las fotos de celular (12 megapíxeles, o 48 con el lado mayor de 8000 px) y las de una cámara de 24 megapíxeles caben. La corrección (leer reducida desde un lado menor) cambia el procesamiento de las imágenes de MEJ-11 y va en otro PR; hasta entonces, la verificación de `pruebas` sube solo imágenes de hasta 24 megapíxeles.
+Hasta TEC-20, `ExamFileProcessor` solo leía reducida una imagen con el lado mayor de 8000 px o más: una imagen PNG de 6000 × 6000 px (36 megapíxeles, dentro del límite de 80 de MEJ-11) se decodificaba entera y el sistema mataba el backend, con 0,1 y con 0,5 CPU. Desde TEC-20:
 
-**Calentar el backend de `pruebas` antes de Playwright.** El backend gratuito se duerme a los 15 minutos sin tráfico y, al despertar, vuelve a arrancar la JVM: más de 4 minutos con 0,1 CPU, más lo que tarde Render en levantar la imagen. Antes de correr Playwright (o cualquier prueba contra `pruebas`), pedir el health check hasta que responda, con un tiempo de espera de 10 minutos:
+- **La imagen se lee reducida** con el menor paso que la deja en 16 megapíxeles y 48 MB como máximo; con hasta 3 bytes por píxel (gris, RGB de 8 bits) el lado leído nunca queda por debajo de 2000 px (`app.exams.max-image-side`). Con 4 o más (PNG con transparencia o de 16 bits) manda la memoria: un RGBA de 3800 px se lee a 1900 px y uno de 16 bits de 3000 px, a 1500 px. Se probó primero un límite de 64 MB y no cupo junto con el búfer de un JPG progresivo.
+- **Un JPG de varios barridos** (progresivo, o secuencial con un barrido por componente) obliga a libjpeg a guardar todos los coeficientes, además de la imagen leída. Si pasan de 40 MB, 422 "La imagen JPG es demasiado grande para procesarla en este formato. Guárdela de nuevo como JPG estándar o como PNG y adjúntela otra vez.". Una foto de 12 megapíxeles a color 4:2:0 (36 MB) pasa.
+- **Una subida a la vez, de cualquier tipo:** el turno cubre la subida completa, también la de un PDF: el archivo se lee de la petición (hasta entonces queda en el archivo temporal del multipart), se procesa, se cifra y se guarda dentro del turno, así solo una subida tiene sus bytes y sus copias en memoria. Las demás esperan su turno hasta 2 minutos (`app.exams.processing-wait`), fuera de la transacción (no ocupan una conexión de la base), y después reciben 503 sin que su archivo se lea. Un archivo que el examen no admite (más de 8 MB, examen con 10 archivos, paciente sin atención) se rechaza antes, sin esperar. El frontend sube los archivos de un examen de a uno.
+- **Opciones de la JVM** (`backend/Dockerfile`): fuera del montón la JVM ocupa unos 260 MB (metaspace 112, símbolos 50, clases 35, código y bibliotecas), así que con el montón de 75 % (384 MB) que tenía la imagen una sola foto de 80 megapíxeles mataba el backend. Ahora: `-XX:MaxRAMPercentage=37.5` (192 MB; con 31,25 % una imagen RGBA de 48 MB agota el montón), `-XX:TieredStopAtLevel=1` (solo el compilador C1: unos 70 MB menos y la mitad del arranque) y `MALLOC_ARENA_MAX=2`, `MALLOC_MMAP_THRESHOLD_=131072` y `MALLOC_TRIM_THRESHOLD_=131072`, para que la memoria nativa del decodificador vuelva al sistema después de cada imagen (sin los dos umbrales quedaba retenida y el backend moría a la tercera imagen pesada seguida). **Cambiar cualquiera de estas opciones exige repetir esta medición.**
+
+Medido el 24/12/2026, con el turno que cubre la subida completa, con la imagen de `backend/Dockerfile` (`--memory=512m --memory-swap=512m`), PostgreSQL 16 y el backend **ya caliente** (después de las 150 peticiones de la dirección de TEC-07). Arranque: **159 s** con 0,1 CPU y **30 s** con 0,5 CPU (135 y 23 s en la medición del 22/12: varía con la máquina); RSS en reposo de 388 a 401 MB. Tiempos de la subida completa (validación, espera del turno, lectura, procesamiento, cifrado y guardado) y pico de RSS del proceso:
+
+| Archivo | Resultado | 0,5 CPU | 0,1 CPU |
+|---|---|---|---|
+| PDF de 7,9 MB | 201 | 1,0 s · 421 MB | 6,9 s · 420 MB |
+| JPG estándar 6000 × 6000 (36 MP) | 201 | 1,6 s · 447 MB | 11,7 s · 448 MB |
+| JPG estándar 10 000 × 8000 (80 MP) | 201 | 2,4 s · 451 MB | 12,9 s · 450 MB |
+| PNG RGB 6000 × 6000 (36 MP) | 201 | 2,0 s · 451 MB | 16,6 s · 450 MB |
+| PNG RGB 10 000 × 8000 (80 MP) | 201 | 2,0 s · 451 MB | 14,0 s · 450 MB |
+| JPG progresivo 4:2:0 de 4000 × 3000 (12 MP, 36 MB de coeficientes) | 201 | 5,8 s · 483 MB | 38,1 s · 484 MB |
+| JPG progresivo 4:2:0 de 4300 × 3100 (13 MP, 40 MB) | 201 | 7,8 s · 480 MB | 39,9 s · 488 MB |
+| JPG secuencial de varios barridos 4:4:4 de 2640 × 2640 (7 MP, casi 40 MB) | 201 | 1,3 s · 480 MB | 8,7 s · 490 MB |
+| PNG RGBA 3464 × 3464 (48 MB) | 201 | 5,2 s · 439 MB | 11,7 s · 451 MB |
+| PNG RGBA 4000 × 4000 (64 MB, se lee a 2000 px) | 201 | 1,9 s · 440 MB | 10,7 s · 451 MB |
+| PNG RGBA de 16 bits 3000 × 3000 (72 MB, se lee a 1500 px) | 201 | 1,2 s · 440 MB | 9,3 s · 450 MB |
+| JPG progresivo de 16, 21, 36 y 80 MP; de varios barridos de 11 y 12 MP | 422 (el mensaje nuevo) | 0,0 a 0,9 s | 0,2 a 7,6 s |
+| Cinco JPG de 80 MP seguidos | 201 los cinco | 1,8 a 3,0 s; pico 449 MB, estable | 13,9 a 16,0 s; pico 458 MB, estable |
+| JPG y PNG de 80 MP y el PDF a la vez, con ingresos y `/actuator/health` durante la subida | 201 los tres, uno tras otro; login y health siempre 200 | 3,0, 6,1 y 7,3 s; login ≤ 0,8 s, health ≤ 0,1 s; pico 455 MB | 21,2, 34,2 y 51,2 s; login ≤ 5,3 s, health ≤ 0,4 s; pico 466 MB |
+| Las cinco más pesadas, tres veces seguidas | 201 las 15 | picos de 481 a 491 MB, vuelve a 450 | picos de 466 a 508 MB, vuelve a 468 |
+
+En ninguna corrida el sistema mató el backend (`OOMKilled=false`; con 0,1 CPU, `memory.failcnt` en 0). Las tres subidas a la vez terminan una tras otra: el PDF también espera su turno. La memoria nativa vuelve después de cada imagen: el RSS en reposo pasa de unos 395 MB a unos 450 MB tras las primeras subidas (el montón y el código ya cargados) y, con 0,1 CPU, a 468 MB al final, con el montón de 192 MB ya ocupado entero.
+
+El pico más alto (508 MB de RSS con 0,1 CPU, en las rondas de las cinco más pesadas) es el montón entero más los coeficientes de un JPG progresivo de 40 MB. De esos 508 MB, unos 20 son páginas de archivos mapeados (bibliotecas, que el sistema puede liberar): la memoria anónima llegó a **494 MiB**.
+
+**El margen sigue siendo corto** (unos 18 MiB de memoria anónima en el peor caso medido): un pico de memoria reinicia el backend y Render lo levanta de nuevo (en `pruebas`, unos 2 a 3 minutos sin servicio). El resumen de IA no se midió con estos límites; se comprueba en la verificación de `demostracion`. Si el backend se reinicia por memoria con un uso normal, la demostración puede pasar a `1c-2g` (US$ 25).
+
+**Calentar el backend de `pruebas` antes de Playwright.** El backend gratuito se duerme a los 15 minutos sin tráfico y, al despertar, vuelve a arrancar la JVM: unos 2 minutos y medio con 0,1 CPU, más lo que tarde Render en levantar la imagen. Antes de correr Playwright (o cualquier prueba contra `pruebas`), pedir el health check hasta que responda, con un tiempo de espera de 10 minutos:
 
 ```bash
 until curl -fsS https://rehab-elite-api-pruebas.onrender.com/actuator/health; do sleep 15; done
@@ -177,7 +208,7 @@ Render no documenta todos los detalles de un rewrite hacia otro servicio. Compro
 | Sin token, `GET /api/staff` | 401 con el `ProblemDetail` en español. |
 | Con el token de la dirección, `PUT /api/reports/summary` | 405 con la cabecera `Allow: GET`. |
 | Exportar el informe PDF de la dirección | `Content-Disposition: attachment` y el archivo se descarga. |
-| Subir un examen con un PDF de casi 8 MB (fisioterapeuta) | 201: el rewrite admite el cuerpo multipart. No subir imágenes de más de 24 megapíxeles (ver "Memoria y arranque"). |
+| Subir un examen con un PDF de casi 8 MB (fisioterapeuta) | 201: el rewrite admite el cuerpo multipart. Una foto de 80 megapíxeles también sube (TEC-20, ver "Memoria y arranque"). |
 | Generar un resumen de IA (solo `demostracion`, con la clave) | Responde aunque tarde hasta 90 s. |
 | Auditoría de la dirección | La IP del ingreso es la del cliente, no la del proxy. |
 

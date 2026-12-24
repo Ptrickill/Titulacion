@@ -320,14 +320,22 @@ public record AppProperties(
     /**
      * The complementary exams (MEJ-11): the largest file accepted (8 MB), the longest side of an image after reducing it
      * (2000 px, JPEG quality 0.85), and the storage the clinic budgets for the files in the database (800 MB, the free
-     * PostgreSQL of Render has 1 GB), with the share that raises the alert (80 %).
+     * PostgreSQL of Render has 1 GB), with the share that raises the alert (80 %). Since TEC-20, images are decoded one
+     * at a time and an upload waits at most {@code processingWait} (2 minutes) for its turn.
      */
     public record Exams(
             @DefaultValue("8MB") @NotNull DataSize maxFileSize,
             @DefaultValue("2000") @Min(200) @Max(10000) int maxImageSide,
             @DefaultValue("0.85") @DecimalMin("0.5") @DecimalMax("1.0") float jpegQuality,
             @DefaultValue("800MB") @NotNull DataSize storageBudget,
-            @DefaultValue("80") @Min(1) @Max(100) int storageAlertPercent) {
+            @DefaultValue("80") @Min(1) @Max(100) int storageAlertPercent,
+            @DefaultValue("2m") @NotNull Duration processingWait) {
+
+        public Exams {
+            if (processingWait != null && (processingWait.isNegative() || processingWait.isZero())) {
+                throw new IllegalArgumentException("app.exams.processing-wait must be positive");
+            }
+        }
     }
 
     /** Synthetic development data (dev profile only, otherwise null): password of the seed accounts. */

@@ -2,6 +2,7 @@ package ec.rehabelite.clinicalrecords.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ec.rehabelite.clinicalrecords.application.ExamFileProcessor.Frame;
 import ec.rehabelite.clinicalrecords.application.ExamFileProcessor.ProcessedFile;
 import ec.rehabelite.clinicalrecords.application.ExamFileProcessor.StrippedJpeg;
 import ec.rehabelite.clinicalrecords.application.ExamService.FileContent;
@@ -36,6 +37,22 @@ class ExamByteRecordsTests {
                 .isNotEqualTo(new StrippedJpeg(BYTES.clone(), 1))
                 .isNotEqualTo(BYTES);
         assertThat(jpeg).hasToString("StrippedJpeg[3 bytes, orientation 6]");
+    }
+
+    @Test
+    void aJpegFrameIsEqualToAnotherWithTheSameSamplingFactors() {
+        Frame frame = new Frame(4000, 3000, true, new int[] {2, 1, 1}, new int[] {2, 1, 1});
+
+        assertThat(frame).isEqualTo(new Frame(4000, 3000, true, new int[] {2, 1, 1}, new int[] {2, 1, 1}))
+                .hasSameHashCodeAs(new Frame(4000, 3000, true, new int[] {2, 1, 1}, new int[] {2, 1, 1}))
+                .isNotEqualTo(new Frame(4000, 3000, true, new int[] {1, 1, 1}, new int[] {2, 1, 1}))
+                .isNotEqualTo(new Frame(4000, 3000, true, new int[] {2, 1, 1}, new int[] {1, 1, 1}))
+                .isNotEqualTo(new Frame(4000, 3000, false, new int[] {2, 1, 1}, new int[] {2, 1, 1}))
+                .isNotEqualTo(new Frame(4001, 3000, true, new int[] {2, 1, 1}, new int[] {2, 1, 1}))
+                .isNotEqualTo(new Frame(4000, 3001, true, new int[] {2, 1, 1}, new int[] {2, 1, 1}))
+                .isNotEqualTo("frame");
+        assertThat(frame).hasToString("Frame[4000x3000, progressive true, [2, 1, 1]x[2, 1, 1]]");
+        assertThat(frame.coefficientBytes()).isEqualTo(36_096_000L);
     }
 
     @Test

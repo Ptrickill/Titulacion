@@ -10,6 +10,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Proveedor de correo (TEC-07, RHE-59):** los correos de las cuentas salen en producción por la API de Resend en lugar de la de Brevo. La variable `BREVO_API_KEY` se reemplaza por `RESEND_API_KEY`.
 
+### Corregido
+
+- **Memoria al subir imágenes de exámenes (TEC-20, RHE-110):** una imagen grande ya no agota los 512 MB del backend en Render. La imagen se lee reducida: como máximo 16 megapíxeles y 48 MB, y nunca por debajo de 2000 px de lado salvo una imagen PNG con transparencia o de 16 bits. Las subidas de exámenes se procesan de a una, también los PDF: el turno cubre la subida completa (el archivo se lee de la petición solo dentro del turno) y se espera fuera de la transacción; una subida espera su turno hasta 2 minutos y después responde 503 sin guardar nada (`app.exams.processing-wait`). Un archivo que el examen no admite (demasiado grande, examen lleno) se rechaza sin esperar. Un JPG de varios barridos (progresivo) cuyo búfer pasaría de 40 MB responde 422 y pide guardarlo como JPG estándar o PNG. La página de exámenes sube los archivos de a uno ("En espera") y sigue con los demás si uno falla. El Dockerfile limita el montón de la JVM al 37,5 %, usa solo el compilador C1 y devuelve la memoria nativa de cada imagen al terminar.
+
 ### Seguridad
 
 - **IP de la auditoría (TEC-21, RHE-114):** el cliente ya no puede escribir la IP que se registra. El backend lee `X-Forwarded-For` desde el final, omite los proxies conocidos e ignora la cabecera `Forwarded`. La variable opcional `TRUSTED_PROXY_RANGES` agrega otros proxies.
