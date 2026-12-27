@@ -47,9 +47,9 @@ import org.springframework.stereotype.Component;
  * JPEG is then written again with {@code app.exams.jpeg-quality}, with the orientation already applied.</li>
  * </ul>
  * The processing writes nothing to disk: everything happens in memory. Memory (TEC-20): an image is read at a fraction
- * of its size so the decoded image never has more than 4 · max-image-side² pixels (16 MP) nor 12 · max-image-side² bytes (48 MB)
- * ({@link #readStep}); a JPEG with several scans, whose decoder keeps all its coefficients in native memory, is refused
- * above {@link #MAX_JPEG_COEFFICIENT_BYTES}; and {@link ExamService} processes one upload at a time
+ * of its size so the decoded image never has more than 4 · max-image-side² pixels (16 MP) nor 12 · max-image-side²
+ * bytes (48 MB) ({@link #readStep}); a JPEG with several scans, whose decoder keeps all its coefficients in native
+ * memory, is refused above {@link #MAX_JPEG_COEFFICIENT_BYTES}; and {@link ExamService} processes one upload at a time
  * ({@link ExamUploadGate}).
  */
 @Component
