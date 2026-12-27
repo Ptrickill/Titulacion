@@ -48,7 +48,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <li>adding or editing them needs a patient who can receive care ({@link PatientConsents#checkCareAllowed}), like the
  * rest of the record;</li>
  * <li>a file is checked and cleaned by {@link ExamFileProcessor} and stored encrypted with the clinical data key
- * (D67); nothing goes to disk. Exams and files are never deleted (D70).</li>
+ * (D67); only the multipart temporary file of the request, deleted when it ends, touches the disk. Exams and files are
+ * never deleted (D70).</li>
  * </ul>
  */
 @Service
