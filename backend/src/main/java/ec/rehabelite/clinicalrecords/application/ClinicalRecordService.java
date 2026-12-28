@@ -43,6 +43,8 @@ public class ClinicalRecordService {
     static final String PATIENT_WITHOUT_CLINICAL_RECORD = "El paciente no tiene historial clínico.";
     static final String CLINICAL_RECORD_EXISTS = "El paciente ya tiene un historial clínico.";
     static final String DIAGNOSIS_NOT_FOUND = "El diagnóstico CIE-10 no existe en el catálogo.";
+    static final String DIAGNOSIS_NOT_SELECTABLE =
+            "Ese código CIE-10 no se puede usar como diagnóstico principal. Elija otro del catálogo.";
     /** Problem property with the id of the record the patient already has. */
     static final String EXISTING_CLINICAL_RECORD_ID = "existingClinicalRecordId";
 

@@ -1,7 +1,7 @@
 package ec.rehabelite.clinicalrecords.web;
 
 import ec.rehabelite.clinicalrecords.application.Icd10CatalogService;
-import ec.rehabelite.clinicalrecords.web.ClinicalRecordResponses.Icd10DiagnosisResponse;
+import ec.rehabelite.clinicalrecords.web.ClinicalRecordResponses.Icd10SearchResult;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -26,13 +26,16 @@ class Icd10DiagnosisController {
 
     @GetMapping
     @Operation(summary = "Buscar diagnósticos CIE-10",
-            description = "Hasta 20 diagnósticos cuyo código empieza por la búsqueda o cuya descripción la contiene, "
-                    + "sin distinguir tildes ni mayúsculas. Sin búsqueda lista el inicio del catálogo.")
-    @ApiResponse(responseCode = "200", description = "Diagnósticos del catálogo, ordenados por código")
-    List<Icd10DiagnosisResponse> search(
+            description = "Hasta 20 diagnósticos que un tratamiento puede tener (los de diagnóstico principal de la "
+                    + "lista del DEIS, sin U82–U85) cuyo código empieza por la búsqueda, con o sin el punto (M545) o "
+                    + "con la X de la lista (G20X), o cuya descripción la contiene, sin distinguir tildes ni "
+                    + "mayúsculas. Primero los frecuentes en fisioterapia, después los que empiezan por el código y "
+                    + "luego los demás, cada grupo por código. Sin búsqueda lista primero los frecuentes.")
+    @ApiResponse(responseCode = "200", description = "Diagnósticos del catálogo que se pueden elegir")
+    List<Icd10SearchResult> search(
             @Parameter(description = "Inicio del código o parte de la descripción", example = "lumbago")
             @RequestParam(defaultValue = "") @Size(max = 100) String q) {
-        return mapper.toDiagnosisResponses(catalogService.search(q));
+        return mapper.toSearchResults(catalogService.search(q));
     }
 
 }

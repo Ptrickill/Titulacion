@@ -13,6 +13,8 @@ export type Severity = 'MILD' | 'MODERATE' | 'SEVERE';
 export interface Icd10Diagnosis {
   code: string;
   description: string;
+  /** MEJ-23: frequent in physiotherapy; only the search sends it, and offers those first. */
+  frequent?: boolean;
 }
 
 /**

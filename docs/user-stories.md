@@ -139,3 +139,6 @@ Mejoras que pidió la clínica después de v0.7.0, cada una con su clave de Jira
 - MEJ-22 (RHE-111) Como paciente, quiero recibir un solo correo para aceptar mi consentimiento y crear mi acceso al portal, para no seguir dos enlaces distintos.
   - Desde el enlace leo, marco y creo la contraseña en tres pasos; si acepté con el código en el mostrador, el mismo enlace crea mi acceso.
   - Como miembro del personal, acepto las condiciones de uso y confidencialidad al activar mi cuenta o en mi próximo ingreso.
+- MEJ-23 (RHE-112) Como fisioterapeuta, quiero buscar el diagnóstico en la CIE-10 completa, para registrar cualquier diagnóstico principal y no solo los más frecuentes.
+  - El buscador ofrece primero los códigos frecuentes en fisioterapia, marcados "Frecuente", y acepta el código con o sin el punto (M54.5, M545) o con la X (G20X).
+  - Solo puedo elegir códigos de diagnóstico principal; los de asterisco, de causa externa y U82–U85 no se ofrecen. Un tratamiento conserva el código que ya tenía.

@@ -66,10 +66,10 @@ class PhysioPatientsIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].code").value(hasItem("M54.4")))
                 .andExpect(jsonPath("$[0].description").value("Ciática"));
-        // MEJ-19 (V25): M54.1, M54.3, M54.6 and M54.9 join the three of V2
+        // MEJ-23 (V31): the full list has the nine M54 codes of the DEIS (Icd10CatalogIntegrationTests orders them)
         diagnoses("m54", physioToken)
                 .andExpect(jsonPath("$[*].code").value(everyItem(startsWith("M54"))))
-                .andExpect(jsonPath("$.length()").value(7));
+                .andExpect(jsonPath("$.length()").value(9));
         diagnoses("hemiplejia", physioToken)
                 .andExpect(jsonPath("$[*].code").value(hasItem("G81.1")))
                 .andExpect(jsonPath("$[*].description").value(hasItem("Hemiplejía espástica")));

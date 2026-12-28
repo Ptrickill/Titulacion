@@ -137,7 +137,7 @@ class AdmissionFlowIntegrationTests extends AbstractIntegrationTest {
         assertThat(treatmentRow()).containsEntry("initial_pain_score", 0);
 
         perform(physio, put("/api/treatments/{id}/plan", treatmentId).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"diagnosisCode\":\"Z99.9\",\"severity\":\"SEVERE\",\"plannedSessions\":12}"))
+                .content("{\"diagnosisCode\":\"M54.7\",\"severity\":\"SEVERE\",\"plannedSessions\":12}"))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value("El diagnóstico CIE-10 no existe en el catálogo."));
         perform(physio, put("/api/treatments/{id}/plan", treatmentId).contentType(MediaType.APPLICATION_JSON)
