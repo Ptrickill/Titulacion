@@ -27,8 +27,8 @@ public final class SummarySections {
         }
     }
 
-    private static final String FORMAT = "format";
-    private static final String SECTIONS = "sections";
+    private static final String FORMAT_PROPERTY = "format";
+    private static final String SECTIONS_PROPERTY = "sections";
 
     private final SummaryFormat format;
     private final List<Section> sections;
@@ -66,19 +66,19 @@ public final class SummarySections {
         Map<String, String> texts = new LinkedHashMap<>();
         sections.forEach(section -> texts.put(section.key(), section.text()));
         Map<String, Object> content = new LinkedHashMap<>();
-        content.put(FORMAT, format.version());
-        content.put(SECTIONS, texts);
+        content.put(FORMAT_PROPERTY, format.version());
+        content.put(SECTIONS_PROPERTY, texts);
         return jsonMapper.writeValueAsString(content);
     }
 
     /** @throws IllegalStateException if the stored content has not the sections of its format */
     static SummarySections fromJson(String json, JsonMapper jsonMapper) {
         JsonNode content = jsonMapper.readTree(json);
-        boolean withFormat = content.has(SECTIONS);
-        SummaryFormat format = withFormat ? SummaryFormat.ofVersion(content.path(FORMAT).asInt(0)).orElse(null)
+        boolean withFormat = content.has(SECTIONS_PROPERTY);
+        SummaryFormat format = withFormat ? SummaryFormat.ofVersion(content.path(FORMAT_PROPERTY).asInt(0)).orElse(null)
                 : SummaryFormat.V1;
         return Optional.ofNullable(format)
-                .flatMap(f -> of(f, texts(withFormat ? content.get(SECTIONS) : content)))
+                .flatMap(f -> of(f, texts(withFormat ? content.get(SECTIONS_PROPERTY) : content)))
                 .orElseThrow(() -> new IllegalStateException(
                         "The stored AI summary has not the sections of its format"));
     }
