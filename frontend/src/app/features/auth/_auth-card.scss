@@ -153,3 +153,42 @@ mat-icon[matPrefix] {
     flex-shrink: 0;
   }
 }
+
+// The password rules of the account links (MEJ-01) and of the consent link (MEJ-22)
+.rules {
+  display: grid;
+  gap: 6px;
+  margin: -4px 0 16px;
+  padding: 12px 14px;
+  list-style: none;
+  background: var(--re-gray-50);
+  border: 1px solid var(--re-gray-200);
+  border-radius: var(--re-radius-sm);
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--re-gray-600);
+    font-size: 13px;
+
+    mat-icon {
+      width: 18px;
+      height: 18px;
+      color: var(--re-gray-400);
+      font-size: 18px;
+    }
+
+    &.met {
+      color: var(--re-success);
+
+      mat-icon {
+        color: var(--re-success);
+      }
+    }
+  }
+}
+
+.full {
+  width: 100%;
+}

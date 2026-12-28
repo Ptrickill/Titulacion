@@ -646,15 +646,16 @@
           </section>
         }
         @if (announcesConsent()) {
-          <!-- MEJ-16: only the patient (or its representative) accepts its consents -->
+          <!-- MEJ-16: only the patient (or its representative) accepts its consents; MEJ-22: one email -->
           <div class="account-note" role="note">
             <mat-icon aria-hidden="true">{{ data.email ? 'pin' : 'draw' }}</mat-icon>
             <span>
               @if (data.email) {
-                Al registrar se enviará a {{ data.email }} un código de un solo uso para que
+                Al registrar se enviará a {{ data.email }} un solo correo con un código de un solo uso
+                para que
                 {{ data.representative ? 'su representante acepte' : 'el paciente acepte' }} el
-                consentimiento para el tratamiento de sus datos, aquí en el mostrador o desde el
-                enlace del correo.
+                consentimiento para el tratamiento de sus datos aquí en el mostrador, y un enlace
+                para aceptarlo desde donde esté y crear su acceso al portal.
               } @else {
                 El paciente no tiene correo: después de registrarlo, registre en su ficha la firma
                 física del consentimiento, con su motivo.

@@ -29,6 +29,8 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +49,8 @@ class AccountProvisioningService implements AccountProvisioning {
     static final String CURRENT_CREDENTIAL_WRONG = "La contraseña actual no es correcta.";
     static final String LOCKED_ACCOUNT =
             "Demasiados intentos con una contraseña equivocada: la cuenta quedó bloqueada 15 minutos.";
+    // MEJ-22: a pending portal account activated from the consent link
+    static final String NOT_PENDING = "La cuenta ya está activada o desactivada: ya no se puede activar con este enlace.";
 
     private static final Logger log = LoggerFactory.getLogger(AccountProvisioningService.class);
 
@@ -57,6 +61,7 @@ class AccountProvisioningService implements AccountProvisioning {
     private final AuditLogService auditLogService;
     private final ApplicationEventPublisher events;
     private final PasswordCheckAttempts passwordChecks;
+    private final PasswordEncoder passwordEncoder;
     private final Clock clock;
 
     @Override
@@ -83,6 +88,43 @@ class AccountProvisioningService implements AccountProvisioning {
         log.info("User account created pending activation userId={} role={} createdBy={}", user.getId(), role,
                 createdBy);
         return user.getId();
+    }
+
+    @Override
+    public Long createActivated(String email, String fullName, Role role, String password) {
+        if (role != Role.PATIENT) {
+            throw new IllegalArgumentException("Only a patient account is created already activated");
+        }
+        String normalized = EmailAddress.normalize(email);
+        if (!userRepository.findByEmailOrPendingEmail(normalized, normalized).isEmpty()) {
+            throw new ConflictException(EMAIL_IN_USE, Map.of());
+        }
+        Instant now = clock.instant();
+        User user;
+        try {
+            // uq_users_email: another patient sharing the email may create its account at the same time (D153)
+            user = userRepository.saveAndFlush(User.create(normalized, passwordEncoder.encode(password), fullName,
+                    role, null, now));
+        } catch (DataIntegrityViolationException ex) {
+            throw new ConflictException(EMAIL_IN_USE, Map.of());
+        }
+        auditLogService.recordFor(user.getId(), AuditAction.CREATE, AUDITED_ENTITY, user.getId());
+        auditLogService.recordFor(user.getId(), AuditAction.ACTIVATION, AUDITED_ENTITY, user.getId());
+        log.info("Portal account created activated from the consent link userId={}", user.getId());
+        return user.getId();
+    }
+
+    @Override
+    public void activatePending(Long userId, String password) {
+        User user = find(userId);
+        if (!user.isActive() || !user.isPendingActivation()) {
+            throw new BusinessRuleException(NOT_PENDING);
+        }
+        Instant now = clock.instant();
+        user.completeActivation(passwordEncoder.encode(password), now);
+        tokenService.revoke(user.getId(), AccountTokenPurpose.ACTIVATION, now);
+        auditLogService.recordFor(user.getId(), AuditAction.ACTIVATION, AUDITED_ENTITY, user.getId());
+        log.info("Pending account activated from the consent link userId={}", user.getId());
     }
 
     @Override

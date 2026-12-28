@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 
 /** A legal text in force (MEJ-06), versioned in the backend repository; `content` is Markdown. */
 export interface LegalText {
@@ -32,7 +32,10 @@ export const CONSENT_TEXT_KEYS: Record<ConsentType, string> = {
   EMAIL_COMMUNICATIONS: 'consent-email-communications',
 };
 
-/** The privacy notice and, since MEJ-16, the consent texts: both public. */
+/** MEJ-22 (D159): the key of the terms of use and confidentiality of the staff. */
+export const STAFF_TERMS_KEY = 'staff-terms';
+
+/** The privacy notice, since MEJ-16 the consent texts and, since MEJ-22, the terms of the staff: all public. */
 @Injectable({ providedIn: 'root' })
 export class LegalApi {
   private readonly http = inject(HttpClient);
@@ -43,5 +46,12 @@ export class LegalApi {
 
   consentTexts(): Observable<LegalText[]> {
     return this.http.get<LegalText[]>('/api/legal/consents');
+  }
+
+  /** MEJ-22: the terms of the staff in force (the API sends them without a key). */
+  staffTerms(): Observable<LegalText> {
+    return this.http
+      .get<Omit<LegalText, 'key'>>('/api/legal/staff-terms')
+      .pipe(map((terms) => ({ ...terms, key: STAFF_TERMS_KEY })));
   }
 }

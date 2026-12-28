@@ -52,10 +52,11 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void appliesV1ToV28() {
+    void appliesV1ToV29() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
                 .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28");
+                        "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28",
+                        "29");
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -329,6 +330,63 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
                     SELECT table_name FROM information_schema.columns
                     WHERE column_name = 'personal_data_reviewed_at' AND data_type = 'timestamp with time zone'
                     ORDER BY 1""", String.class)).containsExactly("patients", "staff_records");
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
+        }
+    }
+
+    /**
+     * MEJ-22: V29 on a database at V28 with an open consent request and a used one. No data changes: both keep their
+     * state and get code_used_at null; a request whose code was used can still be closed (adjustment 1), and an
+     * account accepts each version of the staff terms once.
+     */
+    @Test
+    void v29AddsTheUsedCodeAndTheStaffTermsWithoutChangingAnyData() {
+        String database = "mej22_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE DATABASE " + database);
+        try {
+            String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+            DriverManagerDataSource dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                    POSTGRES.getPassword());
+            JdbcTemplate other = new JdbcTemplate(dataSource);
+            configure(dataSource).target("28").load().migrate();
+            Long user = other.queryForObject("""
+                    INSERT INTO users (email, password_hash, full_name, role, email_verified_at)
+                    VALUES ('fisio@rehabelite.test', '$2a$10$hash', 'Fisio Uno', 'PHYSIOTHERAPIST', now())
+                    RETURNING id""", Long.class);
+            Long patient = other.queryForObject("""
+                    INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex,
+                                          email)
+                    VALUES ('1710034065', '1710034065', 'Rosa', 'Ortiz', DATE '1968-04-12', 'FEMALE',
+                            'rosa@rehabelite.test')
+                    RETURNING id""", Long.class);
+            String request = """
+                    INSERT INTO consent_requests (patient_id, code_hash, code_salt, link_token_hash, code_expires_at,
+                                                  link_expires_at, used_at, created_at)
+                    VALUES (?, repeat('a', 64), repeat('b', 32), ?, now() + interval '10 minutes',
+                            now() + interval '2 days', %s, now() - interval '1 minute')""";
+            other.update(request.formatted("now()"), patient, "c".repeat(64));
+            other.update(request.formatted("NULL"), patient, "d".repeat(64));
+
+            configure(dataSource).load().migrate();
+
+            assertThat(other.queryForList("""
+                    SELECT used_at IS NOT NULL FROM consent_requests WHERE code_used_at IS NULL ORDER BY id""",
+                    Boolean.class)).containsExactly(true, false);
+            other.update("UPDATE consent_requests SET code_used_at = now() WHERE used_at IS NULL");
+            other.update("UPDATE consent_requests SET closed_at = now() WHERE used_at IS NULL");
+            assertThat(other.queryForObject("""
+                    SELECT count(*) FROM consent_requests WHERE code_used_at IS NOT NULL AND closed_at IS NOT NULL""",
+                    Integer.class)).isEqualTo(1);
+            assertThatThrownBy(() -> other.update("""
+                    UPDATE consent_requests SET code_used_at = created_at - interval '1 second'"""))
+                    .hasMessageContaining("ck_consent_requests_code_used");
+
+            other.update("INSERT INTO staff_terms_acceptances (user_id, version, accepted_at) VALUES (?, '1.0', now())",
+                    user);
+            assertThatThrownBy(() -> other.update("""
+                    INSERT INTO staff_terms_acceptances (user_id, version, accepted_at) VALUES (?, '1.0', now())""",
+                    user)).hasMessageContaining("uq_staff_terms_acceptances_user_version");
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
         }

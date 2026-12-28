@@ -131,3 +131,11 @@ Mejoras (MEJ) y tareas técnicas (TEC) que pidió la clínica o que exigió el d
 - TEC-16 (RHE-88) Envío de los correos de las cuentas por una API HTTP en producción (Brevo; Resend desde TEC-07), donde Render no permite SMTP.
 - TEC-17 (RHE-92) Cancelación automática de las citas futuras de un fisioterapeuta desactivado y de un paciente que revocó su consentimiento o fue bloqueado.
 - TEC-18 (RHE-100) Estándar de diseño (anchos por tipo de página, reflujo sin desplazamiento horizontal) y menú del usuario.
+
+## PB-10 Mejoras de la clínica (Sprint 6)
+
+Mejoras que pidió la clínica después de v0.7.0, cada una con su clave de Jira. Su detalle está en `CLAUDE.md`.
+
+- MEJ-22 (RHE-111) Como paciente, quiero recibir un solo correo para aceptar mi consentimiento y crear mi acceso al portal, para no seguir dos enlaces distintos.
+  - Desde el enlace leo, marco y creo la contraseña en tres pasos; si acepté con el código en el mostrador, el mismo enlace crea mi acceso.
+  - Como miembro del personal, acepto las condiciones de uso y confidencialidad al activar mi cuenta o en mi próximo ingreso.

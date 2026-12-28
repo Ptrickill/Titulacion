@@ -6,7 +6,6 @@ import ec.rehabelite.auth.AccountProvisioning;
 import ec.rehabelite.auth.AccountSummary;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.patients.domain.Patient;
-import ec.rehabelite.patients.domain.PatientRepository;
 import ec.rehabelite.shared.domain.BusinessRuleException;
 import ec.rehabelite.shared.domain.ConflictException;
 import ec.rehabelite.shared.domain.ResourceNotFoundException;
@@ -34,14 +33,16 @@ public class PortalAccountService {
 
     private static final Logger log = LoggerFactory.getLogger(PortalAccountService.class);
 
-    private final PatientRepository patientRepository;
     private final AccountProvisioning accounts;
     private final AuditLogService auditLogService;
     private final ConsentService consentService;
+    private final ConsentRequestService consentRequests;
 
     /**
      * Creates the PATIENT account with the patient's email and names, links it to the patient and emails the
      * activation link (MEJ-01), in one transaction. Audited as CREATE User, UPDATE Patient and INVITATION_SENT User.
+     * The open consent request is closed (MEJ-22, D156), so its link cannot create a second way into the portal; the
+     * patient is locked like the acceptance of that link.
      *
      * @throws ResourceNotFoundException if the patient does not exist
      * @throws ConflictException if the patient already has an account, or another account uses the patient's email
@@ -52,8 +53,7 @@ public class PortalAccountService {
      */
     @Transactional
     public AccountSummary create(Long patientId) {
-        Patient patient = patientRepository.findById(patientId)
-                .orElseThrow(() -> new ResourceNotFoundException(PatientRegistrationService.PATIENT_NOT_FOUND));
+        Patient patient = consentService.lockPatient(patientId);
         if (patient.getPortalUserId() != null) {
             throw new ConflictException(Patient.ALREADY_LINKED, Map.of(EXISTING_USER_ID, patient.getPortalUserId()));
         }
@@ -68,6 +68,7 @@ public class PortalAccountService {
             throw new ConflictException(EMAIL_IN_USE, Map.of(PatientIdentityRules.FIELD, "email"));
         }
 
+        consentRequests.closeOpen(patient.getId());
         Long userId = accounts.create(patient.getEmail(), patient.fullName(), Role.PATIENT);
         patient.linkPortalAccount(userId);
         auditLogService.record(AuditAction.UPDATE, PatientRegistrationService.AUDITED_ENTITY, patient.getId());

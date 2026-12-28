@@ -436,6 +436,30 @@ class RoleAccessIntegrationTests extends AbstractIntegrationTest {
         mockMvc.perform(post("/api/auth/forgot-password").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"nadie-" + UUID.randomUUID() + "@rehabelite.test\"}"))
                 .andExpect(status().isAccepted());
+        // MEJ-22: the activation page reads the staff terms before the password
+        mockMvc.perform(post("/api/auth/activation/lookup").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"no-existe\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("El enlace no es válido o ya venció. Solicite uno nuevo."));
+        mockMvc.perform(get("/api/legal/staff-terms")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").isNotEmpty());
+    }
+
+    /** MEJ-22 (D160): only a staff account accepts the staff terms; a patient gets the audited 403. */
+    @Test
+    void theStaffTermsAreAcceptedByTheStaffOnly() throws Exception {
+        for (Role role : List.of(ADMINISTRATOR, PHYSIOTHERAPIST, OPERATIONS_DIRECTOR)) {
+            String token = tokenService.issue(createUser(role), Instant.now()).token();
+            mockMvc.perform(post("/api/users/me/staff-terms").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"version\":\"0.0\"}"))
+                    .andExpect(status().isBadRequest());
+        }
+        String patient = tokenService.issue(createUser(PATIENT), Instant.now()).token();
+        mockMvc.perform(post("/api/users/me/staff-terms").header(HttpHeaders.AUTHORIZATION, "Bearer " + patient)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"version\":\"0.0\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/users/me/staff-terms").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":\"0.0\"}")).andExpect(status().isUnauthorized());
     }
 
     /** Invalid consent links are limited per IP (MEJ-16): this test uses an address of its own. */
@@ -458,7 +482,7 @@ class RoleAccessIntegrationTests extends AbstractIntegrationTest {
         mockMvc.perform(post("/api/consent-requests/lookup").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"token\":\"no-existe\"}").with(OWN_ADDRESS)).andExpect(status().isBadRequest());
         mockMvc.perform(post("/api/consent-requests/acceptance").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"token\":\"no-existe\",\"dataProcessingVersion\":\"0.1-borrador\"}")
+                .content("{\"token\":\"no-existe\",\"dataProcessingVersion\":\"1.0\"}")
                 .with(OWN_ADDRESS)).andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/consent-requests/lookup")).andExpect(status().isUnauthorized());
         for (Role role : Role.values()) {

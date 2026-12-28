@@ -123,15 +123,22 @@ import { ConsentHistoryEntry, PatientConsents, PatientPrivacyApi } from './patie
               <p class="sent" role="status">
                 <mat-icon aria-hidden="true">mark_email_read</mat-icon>
                 <span>
-                  Código enviado el {{ sent.sentAt | date: 'dd/MM/yyyy, HH:mm' }}: vence a las
-                  {{ sent.codeExpiresAt | date: 'HH:mm' }} ({{ attemptsLabel(sent.attemptsLeft) }}).
-                  El enlace del correo vence el {{ sent.linkExpiresAt | date: 'dd/MM/yyyy, HH:mm' }}.
+                  @if (sent.codeUsed) {
+                    El paciente ya aceptó con el código. El enlace del correo sigue vigente hasta el
+                    {{ sent.linkExpiresAt | date: 'dd/MM/yyyy, HH:mm' }} para que cree su acceso al
+                    portal.
+                  } @else {
+                    Código enviado el {{ sent.sentAt | date: 'dd/MM/yyyy, HH:mm' }}: vence a las
+                    {{ sent.codeExpiresAt | date: 'HH:mm' }} ({{ attemptsLabel(sent.attemptsLeft) }}).
+                    El enlace del correo vence el
+                    {{ sent.linkExpiresAt | date: 'dd/MM/yyyy, HH:mm' }}.
+                  }
                 </span>
               </p>
             }
             @if (pendingOf(data).length > 0) {
               <div class="actions">
-                @if (data.openRequest) {
+                @if (data.openRequest && !data.openRequest.codeUsed) {
                   <button
                     mat-flat-button
                     type="button"

@@ -137,9 +137,9 @@ class PatientConsentController {
             @Schema(description = "Código de 6 dígitos", example = "123456")
             @NotBlank(message = "Escriba el código que recibió el paciente.") @Size(max = 20) String code,
             @Schema(description = "Versión vigente del tratamiento de datos, o null si ya está vigente",
-                    example = "0.1-borrador") @Size(max = 30) String dataProcessingVersion,
+                    example = "1.0") @Size(max = 30) String dataProcessingVersion,
             @Schema(description = "Versión vigente de las comunicaciones por correo, o null para no aceptarlas",
-                    example = "0.1-borrador") @Size(max = 30) String emailCommunicationsVersion) {
+                    example = "1.0") @Size(max = 30) String emailCommunicationsVersion) {
 
         /** Never print the code, e.g. in logs or debugger views. */
         @Override
@@ -151,7 +151,7 @@ class PatientConsentController {
 
     @Schema(description = "Firma física de un paciente sin correo, con su motivo")
     record PhysicalSignatureRequest(
-            @Schema(description = "Versión vigente del texto firmado", example = "0.1-borrador")
+            @Schema(description = "Versión vigente del texto firmado", example = "1.0")
             @NotBlank @Size(max = 30) String version,
             @Schema(description = "Por qué firma en papel, de 10 a 300 caracteres",
                     example = "Paciente adulto mayor sin correo electrónico.")
@@ -172,11 +172,13 @@ class PatientConsentController {
             @Schema(description = "Cuándo se envió") Instant sentAt,
             @Schema(description = "Cuándo vence el código") Instant codeExpiresAt,
             @Schema(description = "Cuándo vence el enlace") Instant linkExpiresAt,
-            @Schema(description = "Intentos que le quedan al código", example = "5") int attemptsLeft) {
+            @Schema(description = "Intentos que le quedan al código", example = "5") int attemptsLeft,
+            @Schema(description = "MEJ-22: el paciente ya aceptó con el código; el enlace sigue vigente para que cree "
+                    + "su acceso al portal", example = "false") boolean codeUsed) {
 
         static SentCodeResponse of(SentRequest sent) {
             return new SentCodeResponse(sent.sentAt(), sent.codeExpiresAt(), sent.linkExpiresAt(),
-                    sent.attemptsLeft());
+                    sent.attemptsLeft(), sent.codeUsed());
         }
 
     }

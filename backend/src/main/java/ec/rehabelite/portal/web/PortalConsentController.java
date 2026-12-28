@@ -40,7 +40,7 @@ class PortalConsentController {
     @Schema(description = "Aceptación del texto vigente de un consentimiento")
     record AcceptConsentRequest(
             @Schema(description = "Tipo de consentimiento", example = "EMAIL_COMMUNICATIONS") @NotNull ConsentType type,
-            @Schema(description = "Versión vigente del texto mostrado", example = "0.1-borrador")
+            @Schema(description = "Versión vigente del texto mostrado", example = "1.0")
             @NotBlank @Size(max = 30) String version) {
     }
 

@@ -40,7 +40,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @AutoConfigureMockMvc
 class PatientAuthenticatedConsentIntegrationTests extends AbstractIntegrationTest {
 
-    private static final String SUBJECT = "Acepte el consentimiento de Rehab Elite";
+    private static final String SUBJECT = "Acepte el consentimiento y cree su acceso a Rehab Elite";
     private static final String CODE_NOT_VALID = "El código venció o ya no es válido. Envíe uno nuevo.";
     private static final String INVALID_LINK = "El enlace no es válido o ya venció. Pida uno nuevo en la recepción de "
             + "la clínica.";
@@ -101,7 +101,8 @@ class PatientAuthenticatedConsentIntegrationTests extends AbstractIntegrationTes
                 .andExpect(jsonPath("$.consents[0].status").value("CURRENT"))
                 .andExpect(jsonPath("$.consents[0].channel").value("EMAIL_CODE"))
                 .andExpect(jsonPath("$.consents[1].status").value("PENDING"))
-                .andExpect(jsonPath("$.openRequest").doesNotExist());
+                // MEJ-22 (D152): only the code is spent; the link still creates the portal access
+                .andExpect(jsonPath("$.openRequest.codeUsed").value(true));
         assertThat(jdbc.queryForList("""
                 SELECT a.user_id FROM audit_logs a JOIN patient_consents c ON c.id = a.entity_id
                 WHERE a.action = 'CREATE' AND a.entity_type = 'PatientConsent' AND c.patient_id = ?
@@ -195,9 +196,10 @@ class PatientAuthenticatedConsentIntegrationTests extends AbstractIntegrationTes
                     .andExpect(status().isUnprocessableContent());
         }
         acceptWithCode(patientId, last, TestPatients.DATA_PROCESSING_VERSION, null).andExpect(status().isOk());
+        // MEJ-22 (D152): the code is spent, the request stays open for the portal
         assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM consent_requests WHERE patient_id = ? AND used_at IS NULL AND closed_at IS NULL""",
-                Integer.class, patientId)).isZero();
+                SELECT count(*) FROM consent_requests WHERE patient_id = ? AND used_at IS NULL AND closed_at IS NULL
+                AND code_used_at IS NOT NULL""", Integer.class, patientId)).isEqualTo(1);
         perform(post("/api/patients/{id}/consents/code", patientId)).andExpect(status().isUnprocessableContent());
     }
 
@@ -211,7 +213,9 @@ class PatientAuthenticatedConsentIntegrationTests extends AbstractIntegrationTes
         // Public: no session
         lookup(token, address).andExpect(status().isOk())
                 .andExpect(jsonPath("$.firstName").value("Rosa Elena"))
+                .andExpect(jsonPath("$.patientFirstName").value("Rosa Elena"))
                 .andExpect(jsonPath("$.forRepresentative").value(false))
+                .andExpect(jsonPath("$.portalAccess").value("CAN_CREATE"))
                 .andExpect(jsonPath("$.dataProcessingCurrent").value(false))
                 .andExpect(jsonPath("$.texts[0].version").value(TestPatients.DATA_PROCESSING_VERSION))
                 .andExpect(jsonPath("$.email").doesNotExist())
@@ -294,6 +298,7 @@ class PatientAuthenticatedConsentIntegrationTests extends AbstractIntegrationTes
                 .contains("Como representante legal de Rosa Elena");
         lookup(RecordingMailSender.tokenOf(message), uniqueAddress())
                 .andExpect(jsonPath("$.firstName").value("María José"))
+                .andExpect(jsonPath("$.patientFirstName").value("Rosa Elena"))
                 .andExpect(jsonPath("$.forRepresentative").value(true));
         acceptWithCode(patientId, RecordingMailSender.consentCodeOf(message), TestPatients.DATA_PROCESSING_VERSION,
                 null)

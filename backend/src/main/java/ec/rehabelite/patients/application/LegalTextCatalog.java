@@ -2,21 +2,16 @@ package ec.rehabelite.patients.application;
 
 import ec.rehabelite.patients.ConsentType;
 import ec.rehabelite.patients.LegalText;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
+import ec.rehabelite.shared.legal.LegalDocument;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 /**
  * The legal texts in force (MEJ-06), versioned in the repository under {@code resources/legal}: the privacy notice and
- * the text of each consent. Each file starts with a header between {@code ---} lines with its {@code version} and
- * {@code title}, followed by its Markdown content. They are read once at startup, and a missing or malformed file
- * stops the application. Publishing a new version means editing the file and its version: the consents given for an
+ * the text of each consent, with the header of {@link LegalDocument}. They are read once at startup, and a missing or
+ * malformed file stops the application. Publishing a new version means editing the file and its version: the consents given for an
  * earlier version stay valid and show as "Versión anterior".
  */
 @Component
@@ -56,41 +51,15 @@ public class LegalTextCatalog {
     }
 
     static LegalText parse(String key, String source) {
-        String text = source.replace("\r\n", "\n");
-        if (!text.startsWith("---\n")) {
-            throw new IllegalStateException("Legal text without header: " + key);
-        }
-        int end = text.indexOf("\n---\n", 4);
-        if (end < 0) {
-            throw new IllegalStateException("Legal text with an unterminated header: " + key);
-        }
-        String version = null;
-        String title = null;
-        for (String line : text.substring(4, end).split("\n")) {
-            int colon = line.indexOf(':');
-            if (colon < 0) {
-                continue;
-            }
-            String name = line.substring(0, colon).strip();
-            String value = line.substring(colon + 1).strip();
-            if (name.equals("version")) {
-                version = value;
-            } else if (name.equals("title")) {
-                title = value;
-            }
-        }
-        if (version == null || version.isEmpty() || version.length() > 30 || title == null || title.isEmpty()) {
-            throw new IllegalStateException("Legal text without a version (at most 30 characters) or a title: " + key);
-        }
-        return new LegalText(key, version, title, text.substring(end + 5).strip());
+        return of(LegalDocument.parse(key, source));
     }
 
     private static LegalText read(String key) {
-        try (InputStream in = new ClassPathResource("legal/" + key + ".md").getInputStream()) {
-            return parse(key, new String(in.readAllBytes(), StandardCharsets.UTF_8));
-        } catch (IOException e) {
-            throw new UncheckedIOException("Missing legal text " + key, e);
-        }
+        return of(LegalDocument.read(key));
+    }
+
+    private static LegalText of(LegalDocument document) {
+        return new LegalText(document.key(), document.version(), document.title(), document.content());
     }
 
 }

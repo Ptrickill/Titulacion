@@ -6,9 +6,18 @@
     <p class="brand-name">Rehab<span>Elite</span></p>
     <p class="tagline">Plataforma de Gestión Clínica &amp; Seguimiento Terapéutico</p>
 
-    <h1 id="consent-link-title" class="auth-title">Consentimiento para el tratamiento de datos</h1>
+    <h1 id="consent-link-title" class="auth-title">Consentimiento y acceso al portal</h1>
 
-    @if (done()) {
+    @if (outcome() === 'portal') {
+      <div class="success" role="status">
+        <mat-icon aria-hidden="true">check_circle</mat-icon>
+        <span>
+          Registramos su aceptación y su acceso al portal está listo. Ingrese con el correo donde
+          recibió este enlace y la contraseña que acaba de crear.
+        </span>
+      </div>
+      <a mat-flat-button class="submit full" routerLink="/login">Ir a iniciar sesión</a>
+    } @else if (outcome() === 'consents') {
       <div class="success" role="status">
         <mat-icon aria-hidden="true">check_circle</mat-icon>
         <span>
@@ -30,78 +39,218 @@
       <p class="auth-intro">
         Hola, {{ data.firstName }}.
         @if (data.forRepresentative) {
-          Como representante legal del paciente, lea los textos y acepte los que autoriza en su
-          nombre.
-        } @else {
-          Lea los textos y acepte los que autoriza.
+          Está aceptando por {{ data.patientFirstName }}, como su representante legal.
         }
       </p>
 
-      <div class="texts">
-        @if (dataText) {
-          <mat-expansion-panel>
-            <mat-expansion-panel-header>
-              <mat-panel-title>{{ dataText.title }}</mat-panel-title>
-            </mat-expansion-panel-header>
-            <app-legal-text-view [text]="dataText" />
-          </mat-expansion-panel>
-          @if (data.dataProcessingCurrent) {
-            <p class="optional">Este consentimiento ya está vigente.</p>
-          } @else {
+      <mat-stepper linear labelPosition="bottom" class="steps re-link-stepper">
+        <mat-step label="Leer" [completed]="true">
+          <p class="step-intro">
+            Lea los textos. Explican qué datos trata la clínica, para qué y cómo revocar su
+            consentimiento.
+          </p>
+          <div class="texts">
+            @if (dataText) {
+              <mat-expansion-panel>
+                <mat-expansion-panel-header>
+                  <mat-panel-title>{{ dataText.title }}</mat-panel-title>
+                </mat-expansion-panel-header>
+                <app-legal-text-view [text]="dataText" />
+              </mat-expansion-panel>
+            }
+            @if (emailText) {
+              <mat-expansion-panel>
+                <mat-expansion-panel-header>
+                  <mat-panel-title>{{ emailText.title }}</mat-panel-title>
+                </mat-expansion-panel-header>
+                <app-legal-text-view [text]="emailText" />
+              </mat-expansion-panel>
+            }
+          </div>
+          <div class="links">
+            <a class="auth-link" routerLink="/privacy-notice" target="_blank" rel="noopener">
+              Ver el aviso de privacidad
+            </a>
+          </div>
+          <div class="actions">
+            <button mat-flat-button type="button" matStepperNext>Siguiente</button>
+          </div>
+        </mat-step>
+
+        <mat-step label="Marcar" [completed]="marked(data)">
+          <p class="step-intro">
+            Marque los consentimientos que autoriza. El tratamiento de datos es necesario para su
+            atención; las comunicaciones por correo son opcionales.
+          </p>
+          @if (dataText) {
             <mat-checkbox
               class="choice"
-              [checked]="dataProcessing()"
+              [checked]="data.dataProcessingCurrent || dataProcessing()"
+              [disabled]="data.dataProcessingCurrent"
               (change)="dataProcessing.set($event.checked)"
             >
-              Leí y acepto el tratamiento de los datos personales y de salud (versión
+              Leí y acepto el tratamiento de mis datos personales y de salud (versión
               {{ dataText.version }}).
+              @if (data.dataProcessingCurrent) {
+                <span class="already">Ya aceptado</span>
+              }
             </mat-checkbox>
           }
-        }
-        @if (emailText) {
-          <mat-expansion-panel>
-            <mat-expansion-panel-header>
-              <mat-panel-title>{{ emailText.title }}</mat-panel-title>
-            </mat-expansion-panel-header>
-            <app-legal-text-view [text]="emailText" />
-          </mat-expansion-panel>
-          @if (data.emailCommunicationsCurrent) {
-            <p class="optional">Este consentimiento ya está vigente.</p>
-          } @else {
+          @if (emailText) {
             <mat-checkbox
               class="choice"
-              [checked]="emailCommunications()"
+              [checked]="data.emailCommunicationsCurrent || emailCommunications()"
+              [disabled]="data.emailCommunicationsCurrent"
               (change)="emailCommunications.set($event.checked)"
             >
-              Acepto recibir comunicaciones por correo (opcional, versión {{ emailText.version }}).
+              Acepto recibir comunicaciones por correo (opcional, versión
+              {{ emailText.version }}).
+              @if (data.emailCommunicationsCurrent) {
+                <span class="already">Ya aceptado</span>
+              }
             </mat-checkbox>
           }
-        }
-      </div>
+          @if (!marked(data)) {
+            <p class="hint">Marque el tratamiento de datos para continuar.</p>
+          }
+          <div class="actions">
+            <button mat-button type="button" matStepperPrevious>Anterior</button>
+            <button mat-flat-button type="button" matStepperNext [disabled]="!marked(data)">
+              Siguiente
+            </button>
+          </div>
+        </mat-step>
 
-      @if (errorMessage(); as message) {
-        <div class="error" role="alert">
-          <mat-icon aria-hidden="true">error</mat-icon>
-          <span>{{ message }}</span>
-        </div>
-      }
+        <mat-step label="Contraseña">
+          @if (portalAvailable(data)) {
+            <p class="step-intro">
+              @if (data.forRepresentative) {
+                Cree la contraseña del acceso de {{ data.patientFirstName }} al portal del
+                paciente, donde verá su avance, sus citas y sus consentimientos.
+              } @else {
+                Cree la contraseña de su acceso al portal del paciente, donde verá su avance, sus
+                citas y sus consentimientos.
+              }
+              El usuario es el correo donde recibió este enlace.
+            </p>
+            <form [formGroup]="passwordForm" (ngSubmit)="accept(data, true)" novalidate>
+              <label class="field-label" for="consent-password">Contraseña</label>
+              <mat-form-field appearance="fill" subscriptSizing="dynamic">
+                <mat-icon matPrefix aria-hidden="true">key</mat-icon>
+                <input
+                  id="consent-password"
+                  matInput
+                  [type]="hidePassword() ? 'password' : 'text'"
+                  formControlName="password"
+                  autocomplete="new-password"
+                  aria-describedby="consent-password-rules"
+                />
+                <button
+                  mat-icon-button
+                  matSuffix
+                  type="button"
+                  [attr.aria-label]="hidePassword() ? 'Mostrar contraseña' : 'Ocultar contraseña'"
+                  (click)="hidePassword.set(!hidePassword())"
+                >
+                  <mat-icon>{{ hidePassword() ? 'visibility' : 'visibility_off' }}</mat-icon>
+                </button>
+                @if (passwordForm.controls.password.hasError('required')) {
+                  <mat-error>Ingrese la contraseña.</mat-error>
+                } @else if (passwordForm.controls.password.invalid) {
+                  <mat-error>La contraseña no cumple las reglas.</mat-error>
+                }
+              </mat-form-field>
 
-      <button
-        mat-flat-button
-        type="button"
-        class="submit full"
-        [disabled]="submitting() || !canAccept(data)"
-        (click)="accept(data)"
-      >
-        @if (submitting()) {
-          <mat-spinner diameter="20" aria-label="Registrando" />
-        } @else {
-          Aceptar
-        }
-      </button>
-      <div class="links">
-        <a class="auth-link" routerLink="/privacy-notice">Ver el aviso de privacidad</a>
-      </div>
+              <label class="field-label" for="consent-password-confirmation">
+                Confirmar contraseña
+              </label>
+              <mat-form-field appearance="fill" subscriptSizing="dynamic">
+                <mat-icon matPrefix aria-hidden="true">key</mat-icon>
+                <input
+                  id="consent-password-confirmation"
+                  matInput
+                  [type]="hidePassword() ? 'password' : 'text'"
+                  formControlName="passwordConfirmation"
+                  autocomplete="new-password"
+                />
+                @if (passwordForm.controls.passwordConfirmation.hasError('required')) {
+                  <mat-error>Confirme la contraseña.</mat-error>
+                } @else if (passwordForm.controls.passwordConfirmation.hasError('mismatch')) {
+                  <mat-error>Las contraseñas no coinciden.</mat-error>
+                }
+              </mat-form-field>
+
+              <ul id="consent-password-rules" class="rules" aria-label="Reglas de la contraseña">
+                @for (rule of rules(); track rule.label) {
+                  <li [class.met]="rule.met">
+                    <mat-icon aria-hidden="true">{{
+                      rule.met ? 'check_circle' : 'radio_button_unchecked'
+                    }}</mat-icon>
+                    <span>{{ rule.label }}</span>
+                    <span class="re-visually-hidden">{{
+                      rule.met ? '(cumplida)' : '(pendiente)'
+                    }}</span>
+                  </li>
+                }
+              </ul>
+
+              @if (errorMessage(); as message) {
+                <div class="error" role="alert">
+                  <mat-icon aria-hidden="true">error</mat-icon>
+                  <span>{{ message }}</span>
+                </div>
+              }
+
+              <button mat-flat-button type="submit" class="submit full" [disabled]="submitting()">
+                @if (submitting()) {
+                  <mat-spinner diameter="20" aria-label="Registrando" />
+                } @else {
+                  Aceptar y crear mi acceso
+                }
+              </button>
+            </form>
+            @if (somethingToAccept(data)) {
+              <button
+                mat-stroked-button
+                type="button"
+                class="full without-portal"
+                [disabled]="submitting()"
+                (click)="accept(data, false)"
+              >
+                Aceptar sin crear mi acceso al portal
+              </button>
+            }
+          } @else {
+            <p class="note" role="note">{{ portalNote(data) }}</p>
+            @if (errorMessage(); as message) {
+              <div class="error" role="alert">
+                <mat-icon aria-hidden="true">error</mat-icon>
+                <span>{{ message }}</span>
+              </div>
+            }
+            @if (somethingToAccept(data)) {
+              <button
+                mat-flat-button
+                type="button"
+                class="submit full"
+                [disabled]="submitting()"
+                (click)="accept(data, false)"
+              >
+                @if (submitting()) {
+                  <mat-spinner diameter="20" aria-label="Registrando" />
+                } @else {
+                  Aceptar
+                }
+              </button>
+            } @else {
+              <p class="hint">No queda nada por aceptar: ya puede cerrar esta página.</p>
+            }
+          }
+          <div class="actions">
+            <button mat-button type="button" matStepperPrevious>Anterior</button>
+          </div>
+        </mat-step>
+      </mat-stepper>
     } @else {
       <mat-spinner diameter="32" aria-label="Cargando los textos" class="loading" />
     }

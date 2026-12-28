@@ -364,7 +364,8 @@ class AccountActivationIntegrationTests extends AbstractIntegrationTest {
     private ResultActions setPassword(String path, String token, String password, String confirmation)
             throws Exception {
         return mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content("""
-                {"token":"%s","password":"%s","passwordConfirmation":"%s"}""".formatted(token, password, confirmation)));
+                {"token":"%s","password":"%s","passwordConfirmation":"%s","staffTermsVersion":"%s"}""".formatted(token,
+                password, confirmation, TestStaff.STAFF_TERMS_VERSION)));
     }
 
     private ResultActions forgotPassword(String email) throws Exception {

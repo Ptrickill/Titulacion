@@ -55,6 +55,22 @@ class AccountTokenService {
         return stored.getUserId();
     }
 
+    /**
+     * MEJ-22: the account of a link that still works, without spending it nor locking it (the page reads it before
+     * the owner acts).
+     *
+     * @throws InvalidRequestException with the same generic message in every failure case
+     */
+    Long peek(String token, AccountTokenPurpose purpose, Instant now) {
+        if (token == null || token.isBlank()) {
+            throw new InvalidRequestException(INVALID_LINK);
+        }
+        return tokenRepository.findByTokenHashAndPurpose(AccountTokens.sha256Hex(token.trim()), purpose)
+                .filter(t -> t.isUsable(now))
+                .map(AccountToken::getUserId)
+                .orElseThrow(() -> new InvalidRequestException(INVALID_LINK));
+    }
+
     /** The unused links of a purpose stop working, e.g. a cancelled change of email (MEJ-02). */
     void revoke(Long userId, AccountTokenPurpose purpose, Instant now) {
         tokenRepository.markUnusedAsUsed(userId, purpose, now);
