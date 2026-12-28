@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import ec.rehabelite.aisummary.application.RecordingSummaryGenerator;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
@@ -176,8 +177,7 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
         // HU-17: the summary approved with a section the physiotherapist edited
         perform(physio, post("/api/ai-summaries/{id}/approve", ((Number) JsonPath.read(summary, "$.id")).longValue())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(("{\"painEvolution\":\"%s\",\"treatmentResponse\":\"Buena\",\"interventions\":\"TENS\","
-                        + "\"attendance\":\"Una\",\"pointsToReview\":\"Ninguno\"}").formatted(OBSERVATION)))
+                .content(RecordingSummaryGenerator.approvalBody("painEvolution", OBSERVATION)))
                 .andExpect(status().isOk());
         // MEJ-11: an exam with private findings and a file whose name carries the patient's name and metadata
         String exams = "/api/patients/" + patientId + "/clinical-record/exams";

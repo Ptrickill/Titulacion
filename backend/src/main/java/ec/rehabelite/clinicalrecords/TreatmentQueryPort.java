@@ -94,9 +94,10 @@ public interface TreatmentQueryPort {
     Set<String> consentedInterventions(Long treatmentId);
 
     /**
-     * The coded starting point of the treatment for an AI summary (HU-16): severity, frequency, planned interventions
-     * and SMART goals, never a free text. An unknown treatment gives an empty basis. Three statements (treatment, plan
-     * and goals). Not audited here: the caller audits its read.
+     * The coded data of the treatment for an AI summary (HU-16, MEJ-24): the plan, the goals of the templates with
+     * their progress, the age by decades and the sex, the medical history, the anamnesis, the alerts, every assessment
+     * with its changes and the types of the exams; never a free text nor a date. An unknown treatment gives an empty
+     * basis. Not audited here: the caller audits its read.
      */
     TreatmentSummaryBasis summaryBasis(Long treatmentId);
 

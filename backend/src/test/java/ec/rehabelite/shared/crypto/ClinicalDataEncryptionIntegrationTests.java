@@ -159,7 +159,7 @@ class ClinicalDataEncryptionIntegrationTests extends AbstractIntegrationTest {
 
         Map<String, List<String>> listed = new TreeMap<>();
         ClinicalTextColumns.ALL.stream().filter(table -> fromEntities.containsKey(table.name()))
-                .forEach(table -> listed.put(table.name(), table.columns()));
+                .forEach(table -> listed.put(table.name(), columnsOf(table.name())));
         assertThat(listed).isEqualTo(fromEntities);
         // The versioned entities have their _aud table listed with the same columns; ai_summaries (HU-16) has no Envers
         assertThat(ClinicalTextColumns.ALL.stream().map(ClinicalTextColumns.Table::name))
@@ -176,13 +176,14 @@ class ClinicalDataEncryptionIntegrationTests extends AbstractIntegrationTest {
         // V11 only knows the tables it found: the later ones are never written in plain text
         assertThat(ClinicalTextColumns.AT_V11.stream().map(ClinicalTextColumns.Table::name))
                 .doesNotContain("clinical_backgrounds", "assessments");
-        assertThat(Arrays.stream(new String[] {"generated_content", "final_content"}).toList())
+        assertThat(Arrays.stream(new String[] {"generated_content", "final_content", "system_facts"}).toList())
                 .isEqualTo(columnsOf("ai_summaries"));
     }
 
     private static List<String> columnsOf(String table) {
-        return ClinicalTextColumns.ALL.stream().filter(t -> t.name().equals(table)).findFirst().orElseThrow()
-                .columns();
+        // MEJ-24: ai_summaries has columns of two migrations, V1 and V32
+        return ClinicalTextColumns.ALL.stream().filter(t -> t.name().equals(table))
+                .flatMap(t -> t.columns().stream()).toList();
     }
 
     private ResultActions perform(User user, MockHttpServletRequestBuilder request) throws Exception {

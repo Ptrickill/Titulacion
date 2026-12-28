@@ -52,11 +52,11 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void appliesV1ToV31() {
+    void appliesV1ToV32() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
                 .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
                         "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28",
-                        "29", "30", "31");
+                        "29", "30", "31", "32");
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -1431,6 +1431,54 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
             assertThatThrownBy(() -> other.update("UPDATE ai_summaries SET discard_reason = 'OTHER' "
                     + "WHERE status = 'DISCARDED'")).rootCause()
                     .hasMessageContaining("ck_ai_summaries_discard_reason");
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
+        }
+    }
+
+    /**
+     * MEJ-24: V32 on a database at V31 with an approved summary of HU-16. The summary keeps its five sections and no
+     * facts, and a new one can save them.
+     */
+    @Test
+    void v32AddsTheFactsOfTheSystemWithoutChangingTheSummariesOfBefore() {
+        String database = "v32_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE DATABASE " + database);
+        try {
+            String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+            DriverManagerDataSource dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                    POSTGRES.getPassword());
+            JdbcTemplate other = new JdbcTemplate(dataSource);
+            configure(dataSource).target("31").load().migrate();
+            Long physio = other.queryForObject("""
+                    INSERT INTO users (email, password_hash, full_name, role, email_verified_at)
+                    VALUES ('fisio@rehabelite.test', '$2a$10$hash', 'Fisio Uno', 'PHYSIOTHERAPIST', now())
+                    RETURNING id""", Long.class);
+            Long patient = other.queryForObject("""
+                    INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex)
+                    VALUES ('1710034065', '1710034065', 'Rosa', 'Ortiz', DATE '1968-04-12', 'FEMALE')
+                    RETURNING id""", Long.class);
+            Long record = other.queryForObject("INSERT INTO clinical_records (patient_id) VALUES (?) RETURNING id",
+                    Long.class, patient);
+            Long treatment = other.queryForObject("""
+                    INSERT INTO treatments (clinical_record_id, chief_complaint, start_date, status)
+                    VALUES (?, 'enc:v1:m', DATE '2026-11-01', 'IN_ASSESSMENT') RETURNING id""", Long.class, record);
+            other.update("""
+                    INSERT INTO ai_summaries (treatment_id, generated_by_id, generated_content, final_content, status,
+                                              reviewed_by_id, reviewed_at, model, sessions_included,
+                                              last_session_sequence)
+                    VALUES (?, ?, 'enc:v1:a', 'enc:v1:b', 'APPROVED', ?, now(), 'claude-opus-5-5', 3, 3)""",
+                    treatment, physio, physio);
+            Map<String, Object> before = other.queryForMap("SELECT * FROM ai_summaries");
+
+            configure(dataSource).load().migrate();
+
+            Map<String, Object> after = other.queryForMap("SELECT * FROM ai_summaries");
+            assertThat(after).containsAllEntriesOf(before).containsEntry("system_facts", null)
+                    .hasSize(before.size() + 1);
+            other.update("""
+                    INSERT INTO ai_summaries (treatment_id, generated_by_id, generated_content, system_facts)
+                    VALUES (?, ?, 'enc:v1:c', 'enc:v1:d')""", treatment, physio);
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
         }

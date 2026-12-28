@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /** MEJ-22 (D161, D162): the legal texts are read with one parser and the four of them are final. */
 class LegalDocumentTests {
@@ -40,17 +40,43 @@ class LegalDocumentTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"privacy-notice", "consent-data-processing", "consent-email-communications",
-            "staff-terms"})
-    void theTextsAreFinal(String key) {
+    @CsvSource({"privacy-notice, 1.1", "consent-data-processing, 1.1", "consent-email-communications, 1.0",
+        "staff-terms, 1.0"})
+    void theTextsAreFinal(String key, String version) {
         LegalDocument document = LegalDocument.read(key);
         String text = (document.title() + "\n" + document.content()).toLowerCase(Locale.ROOT);
 
-        assertThat(document.version()).isEqualTo("1.0");
+        // MEJ-24: the notice and the data consent are 1.1; the email consent and the staff terms stay 1.0
+        assertThat(document.version()).isEqualTo(version);
         // Adjustment 6 of MEJ-22: no draft, example or placeholder reaches a visible text
         for (String forbidden : List.of("borrador", "ejemplo", "sin validez legal", "[", "]", "todo:")) {
             assertThat(text).as("%s must not contain %s", key, forbidden).doesNotContain(forbidden);
         }
+    }
+
+    /** MEJ-24: the consent to process the data cites the version of the notice in force, never an older one. */
+    @Test
+    void theDataConsentCitesTheCurrentVersionOfTheNotice() {
+        String notice = LegalDocument.read("privacy-notice").version();
+        String consent = LegalDocument.read("consent-data-processing").content();
+
+        assertThat(consent).contains("el aviso de privacidad, versión " + notice + ".");
+        assertThat(consent.split("aviso de privacidad, versión ", -1)).hasSize(2);
+    }
+
+    /**
+     * MEJ-24 (D181): the notice names each kind of data the AI summary sends (SummaryInput); the table of the PR maps
+     * each one to these phrases.
+     */
+    @Test
+    void theNoticeNamesWhatTheAiSummarySends() {
+        String notice = LegalDocument.read("privacy-notice").content();
+
+        assertThat(notice).contains("su rango de edad por décadas y su sexo")
+                .contains("los factores que lo agravan o lo alivian y el patrón de 24 horas")
+                .contains("la tolerancia, la comparación con la sesión anterior y el material usado")
+                .contains("la asistencia frente a las sesiones planificadas y si hay una reevaluación pendiente")
+                .contains("Nunca le envía su nombre, su identificación, sus fechas, sus datos de contacto, su aseguradora");
     }
 
     @Test

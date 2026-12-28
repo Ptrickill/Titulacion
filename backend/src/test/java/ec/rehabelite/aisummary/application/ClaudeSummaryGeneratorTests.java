@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * HU-16: the Claude adapter against a local HTTP server of the JDK (it never calls Anthropic). It sends the input with
- * the system prompt, the JSON schema of the five sections, the configured effort and the server-side fallback; above
+ * the system prompt, the JSON schema of the nine sections, the configured effort and the server-side fallback; above
  * 16000 max tokens it streams. A refusal, a truncated or malformed answer, an error status or a timeout is a
  * {@link SummaryGenerationException}, and neither the input nor the answer reach the exception or the logs.
  */
@@ -38,8 +38,11 @@ class ClaudeSummaryGeneratorTests {
     private static final String API_KEY = "test-only-anthropic-key";
     private static final String INPUT = "Tratamiento\n- Diagnóstico CIE-10: M54.5 Lumbago no especificado\n"
             + "Sesiones registradas (1)\nSesión 1 · día 1 del tratamiento · Realizada · EVA 6/10";
-    private static final String SECTIONS_JSON = "{\"painEvolution\":\"La EVA bajó de 6 a 4 en la sesión 3.\","
-            + "\"treatmentResponse\":\"Tolerancia buena.\",\"interventions\":\"Terapia manual.\","
+    private static final String SECTIONS_JSON = "{\"synthesis\":\"Mejora desde la sesión 1.\","
+            + "\"initialState\":\"EVA 6 (valoración inicial).\","
+            + "\"painEvolution\":\"La EVA bajó de 6 a 4 en la sesión 3.\","
+            + "\"functionalEvolution\":\"Sin dato: reevaluaciones.\",\"treatmentResponse\":\"Tolerancia buena.\","
+            + "\"interventions\":\"Terapia manual.\",\"goals\":\"Sin dato: objetivos.\","
             + "\"attendance\":\"Tres sesiones realizadas de diez.\",\"pointsToReview\":\"Revisar la meta.\"}";
 
     private final JsonMapper json = JsonMapper.builder().build();
@@ -93,14 +96,14 @@ class ClaudeSummaryGeneratorTests {
         answers.add(json(200, message("end_turn", SECTIONS_JSON)));
 
         SummaryGenerator.GeneratedSummary summary;
-        try (ClaudeSummaryGenerator generator = generator(8000, Duration.ofSeconds(10))) {
+        try (ClaudeSummaryGenerator generator = generator(16000, Duration.ofSeconds(10))) {
             assertThat(generator.available()).isTrue();
             summary = generator.generate(INPUT);
         }
 
         assertThat(summary.model()).isEqualTo("claude-opus-5-5");
-        assertThat(summary.sections().painEvolution()).isEqualTo("La EVA bajó de 6 a 4 en la sesión 3.");
-        assertThat(summary.sections().pointsToReview()).isEqualTo("Revisar la meta.");
+        assertThat(text(summary, "painEvolution")).isEqualTo("La EVA bajó de 6 a 4 en la sesión 3.");
+        assertThat(text(summary, "pointsToReview")).isEqualTo("Revisar la meta.");
         assertThat(received).hasSize(1);
         Exchange exchange = received.getFirst();
         assertThat(exchange.path()).isEqualTo("/v1/messages");
@@ -108,17 +111,19 @@ class ClaudeSummaryGeneratorTests {
         assertThat(exchange.beta()).contains(ClaudeSummaryGenerator.FALLBACK_BETA);
         JsonNode body = json.readTree(exchange.body());
         assertThat(body.get("model").asString()).isEqualTo("claude-opus-5-5");
-        assertThat(body.get("max_tokens").asInt()).isEqualTo(8000);
+        assertThat(body.get("max_tokens").asInt()).isEqualTo(16000);
         assertThat(body.has("stream")).isFalse();
         assertThat(body.get("fallbacks").asString()).isEqualTo("default");
         assertThat(body.get("output_config").get("effort").asString()).isEqualTo("medium");
         JsonNode format = body.get("output_config").get("format");
         assertThat(format.get("type").asString()).isEqualTo("json_schema");
         assertThat(format.get("schema").get("required").valueStream().map(JsonNode::asString).toList())
-                .containsExactly("painEvolution", "treatmentResponse", "interventions", "attendance",
-                        "pointsToReview");
+                .containsExactlyElementsOf(SummaryFormat.CURRENT.sections().stream().map(SummaryFormat.Section::key)
+                        .toList())
+                .hasSize(9);
         assertThat(format.get("schema").get("additionalProperties").asBoolean()).isFalse();
-        assertThat(body.get("system").toString()).contains("no inventes");
+        assertThat(body.get("system").toString()).contains("no inventes", "Sin dato: ", "(reevaluación 2)",
+                "No propongas diagnósticos ni indiques tratamientos", "sin Markdown");
         assertThat(body.get("messages").get(0).get("role").asString()).isEqualTo("user");
         assertThat(body.get("messages").get(0).toString()).contains("M54.5 Lumbago no especificado");
         assertThat(output).doesNotContain(API_KEY, "Lumbago", "La EVA bajó");
@@ -134,7 +139,7 @@ class ClaudeSummaryGeneratorTests {
         }
 
         assertThat(json.readTree(received.getFirst().body()).get("stream").asBoolean()).isTrue();
-        assertThat(summary.sections().attendance()).isEqualTo("Tres sesiones realizadas de diez.");
+        assertThat(text(summary, "attendance")).isEqualTo("Tres sesiones realizadas de diez.");
         assertThat(summary.model()).isEqualTo("claude-opus-5-5");
     }
 
@@ -142,7 +147,7 @@ class ClaudeSummaryGeneratorTests {
     void aRefusalIsAFailureWithoutTheInput(CapturedOutput output) {
         answers.add(json(200, message("refusal", "")));
 
-        try (ClaudeSummaryGenerator generator = generator(8000, Duration.ofSeconds(10))) {
+        try (ClaudeSummaryGenerator generator = generator(16000, Duration.ofSeconds(10))) {
             assertThatThrownBy(() -> generator.generate(INPUT))
                     .isInstanceOf(SummaryGenerationException.class)
                     .hasMessageContaining("refusal")
@@ -155,7 +160,7 @@ class ClaudeSummaryGeneratorTests {
     void aTruncatedAnswerIsAFailure() {
         answers.add(json(200, message("max_tokens", "{\"painEvolution\":\"La EVA")));
 
-        try (ClaudeSummaryGenerator generator = generator(8000, Duration.ofSeconds(10))) {
+        try (ClaudeSummaryGenerator generator = generator(16000, Duration.ofSeconds(10))) {
             assertThatThrownBy(() -> generator.generate(INPUT))
                     .isInstanceOf(SummaryGenerationException.class)
                     .hasMessageContaining("max_tokens");
@@ -166,7 +171,7 @@ class ClaudeSummaryGeneratorTests {
     void anAnswerThatIsNotTheSchemaIsAFailure(CapturedOutput output) {
         answers.add(json(200, message("end_turn", "La EVA bajó de 6 a 4")));
 
-        try (ClaudeSummaryGenerator generator = generator(8000, Duration.ofSeconds(10))) {
+        try (ClaudeSummaryGenerator generator = generator(16000, Duration.ofSeconds(10))) {
             assertThatThrownBy(() -> generator.generate(INPUT))
                     .isInstanceOf(SummaryGenerationException.class)
                     .hasMessage("malformed answer");
@@ -178,7 +183,7 @@ class ClaudeSummaryGeneratorTests {
     void anAnswerWithAnEmptySectionIsAFailure() {
         answers.add(json(200, message("end_turn", SECTIONS_JSON.replace("Revisar la meta.", " "))));
 
-        try (ClaudeSummaryGenerator generator = generator(8000, Duration.ofSeconds(10))) {
+        try (ClaudeSummaryGenerator generator = generator(16000, Duration.ofSeconds(10))) {
             assertThatThrownBy(() -> generator.generate(INPUT))
                     .isInstanceOf(SummaryGenerationException.class)
                     .hasMessage("incomplete answer");
@@ -186,26 +191,27 @@ class ClaudeSummaryGeneratorTests {
     }
 
     @Test
-    void aServerErrorIsRetriedOnce() {
-        answers.add(json(500, "{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"Internal\"}}"));
-        answers.add(json(200, message("end_turn", SECTIONS_JSON)));
-
-        try (ClaudeSummaryGenerator generator = generator(8000, Duration.ofSeconds(10))) {
-            assertThat(generator.generate(INPUT).sections().interventions()).isEqualTo("Terapia manual.");
+    void anAnswerWithoutASectionOrWithAnotherOneIsAFailure() {
+        for (String body : List.of(SECTIONS_JSON.replace("\"goals\"", "\"objectives\""),
+                RecordingSummaryGenerator.V1_CONTENT, "[]")) {
+            answers.clear();
+            answers.add(json(200, message("end_turn", body)));
+            try (ClaudeSummaryGenerator generator = generator(16000, Duration.ofSeconds(10))) {
+                assertThatThrownBy(() -> generator.generate(INPUT)).hasMessage("incomplete answer");
+            }
         }
-        assertThat(received).hasSize(2);
     }
 
     @Test
-    void aServerErrorTwiceIsAFailureWithItsStatus(CapturedOutput output) {
+    void aServerErrorIsAFailureWithItsStatusAndIsNotRetried(CapturedOutput output) {
         answers.add(json(529, "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"x\"}}"));
 
-        try (ClaudeSummaryGenerator generator = generator(8000, Duration.ofSeconds(10))) {
+        try (ClaudeSummaryGenerator generator = generator(16000, Duration.ofSeconds(10))) {
             assertThatThrownBy(() -> generator.generate(INPUT))
                     .isInstanceOf(SummaryGenerationException.class)
                     .hasMessageContaining("529");
         }
-        assertThat(received).hasSize(2);
+        assertThat(received).hasSize(1);
         assertThat(output).contains("status=529").doesNotContain("Lumbago", API_KEY);
     }
 
@@ -213,7 +219,7 @@ class ClaudeSummaryGeneratorTests {
     void aRejectedRequestIsNotRetried() {
         answers.add(json(400, "{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"x\"}}"));
 
-        try (ClaudeSummaryGenerator generator = generator(8000, Duration.ofSeconds(10))) {
+        try (ClaudeSummaryGenerator generator = generator(16000, Duration.ofSeconds(10))) {
             assertThatThrownBy(() -> generator.generate(INPUT))
                     .isInstanceOf(SummaryGenerationException.class)
                     .hasMessageContaining("400");
@@ -222,21 +228,22 @@ class ClaudeSummaryGeneratorTests {
     }
 
     @Test
-    void anAnswerSlowerThanTheTimeoutIsAFailure() {
+    void anAnswerSlowerThanTheTimeoutIsAFailureAndIsNotRetried() {
         answers.add(new Answer(200, "application/json", message("end_turn", SECTIONS_JSON), Duration.ofSeconds(5)));
         long start = System.nanoTime();
 
-        try (ClaudeSummaryGenerator generator = generator(8000, Duration.ofMillis(300))) {
+        try (ClaudeSummaryGenerator generator = generator(16000, Duration.ofMillis(300))) {
             assertThatThrownBy(() -> generator.generate(INPUT))
                     .isInstanceOf(SummaryGenerationException.class)
                     .hasMessageNotContaining("Lumbago");
         }
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
+        assertThat(received).hasSize(1);
     }
 
     @Test
     void withoutAnApiKeyItIsNotAvailableAndSendsNothing() {
-        try (ClaudeSummaryGenerator generator = new ClaudeSummaryGenerator(properties(null, 8000,
+        try (ClaudeSummaryGenerator generator = new ClaudeSummaryGenerator(properties(null, 16000,
                 Duration.ofSeconds(10)), json)) {
             assertThat(generator.available()).isFalse();
             assertThatThrownBy(() -> generator.generate(INPUT)).isInstanceOf(SummaryGenerationException.class);
@@ -246,7 +253,12 @@ class ClaudeSummaryGeneratorTests {
 
     @Test
     void theSettingsNeverPrintTheApiKey() {
-        assertThat(properties(API_KEY, 8000, Duration.ofSeconds(10)).toString()).doesNotContain(API_KEY);
+        assertThat(properties(API_KEY, 16000, Duration.ofSeconds(10)).toString()).doesNotContain(API_KEY);
+    }
+
+    private static String text(SummaryGenerator.GeneratedSummary summary, String key) {
+        return summary.sections().sections().stream().filter(s -> s.key().equals(key)).findFirst().orElseThrow()
+                .text();
     }
 
     private ClaudeSummaryGenerator generator(int maxTokens, Duration timeout) {

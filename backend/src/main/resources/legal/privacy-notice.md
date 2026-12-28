@@ -1,5 +1,5 @@
 ---
-version: 1.0
+version: 1.1
 title: Aviso de privacidad
 ---
 Este aviso explica cómo Rehab Elite, clínica de fisioterapia de propiedad de Juan Diego Monta Salazar, trata sus datos personales en su sistema de gestión clínica, según la Ley Orgánica de Protección de Datos Personales (LOPDP).
@@ -76,11 +76,11 @@ Enviar datos a estos proveedores es una transferencia internacional (LOPDP, arts
 
 Su fisioterapeuta puede pedir un resumen de su tratamiento a un modelo de inteligencia artificial de Anthropic. El sistema le envía solo datos codificados:
 
-- Del tratamiento: el diagnóstico CIE-10, el estado y la gravedad, el plan con sus intervenciones y sus categorías de la Clasificación Internacional del Funcionamiento (CIF), los objetivos de las plantillas y su avance, y la asistencia frente a las sesiones planificadas.
+- Del tratamiento: el diagnóstico CIE-10, el estado y la gravedad, el plan con sus intervenciones y sus categorías de la Clasificación Internacional del Funcionamiento (CIF), los objetivos de las plantillas y su avance, y la asistencia frente a las sesiones planificadas y si hay una reevaluación pendiente.
 - De usted: su rango de edad por décadas y su sexo.
 - Sus antecedentes codificados: las enfermedades elegidas de la lista, sus hábitos y sus contraindicaciones.
-- Su anamnesis codificada: cuántos días antes del tratamiento empezó el problema, el mecanismo, la evolución, la irritabilidad y los factores que lo agravan o lo alivian.
-- De cada valoración y cada sesión: su número, el día del tratamiento en que ocurrió ("día 15"), la intensidad del dolor, las mediciones, las pruebas especiales, las escalas funcionales, el mapa del dolor por zonas, las intervenciones, los ejercicios, las alertas clínicas codificadas, los tipos de equipo usados y los tipos de examen registrados.
+- Su anamnesis codificada: cuántos días antes del tratamiento empezó el problema, el mecanismo, la evolución, la irritabilidad, los factores que lo agravan o lo alivian y el patrón de 24 horas.
+- De cada valoración y cada sesión: su número, el día del tratamiento en que ocurrió ("día 15"), la intensidad del dolor, las mediciones, las pruebas especiales, las escalas funcionales, el mapa del dolor por zonas, las intervenciones, los ejercicios, la tolerancia, la comparación con la sesión anterior y el material usado, las alertas clínicas codificadas, los tipos de equipo usados y los tipos de examen registrados.
 
 Nunca le envía su nombre, su identificación, sus fechas, sus datos de contacto, su aseguradora, lo que el personal escribió con sus propias palabras ni los archivos de sus exámenes.
 

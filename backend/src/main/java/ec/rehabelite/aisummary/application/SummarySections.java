@@ -1,54 +1,110 @@
 package ec.rehabelite.aisummary.application;
 
-import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The five sections of an AI summary (HU-16, adjustment C), the structured output the model must follow. Each one is
- * plain text: the frontend shows it as is, never as Markdown or HTML. Stored as JSON in ai_summaries.
- *
- * @param painEvolution     evolution of the pain (EVA)
- * @param treatmentResponse response to the treatment: comparison, tolerance, measurements and goals
- * @param interventions     interventions applied and home exercises
- * @param attendance        attendance against the planned sessions
- * @param pointsToReview    points the physiotherapist may want to review
+ * The texts of the sections of an AI summary (HU-16), one per section of its {@link SummaryFormat}. Each one is plain
+ * text: the frontend shows it as is, never as Markdown or HTML. Stored in ai_summaries as JSON,
+ * {@code {"format": 2, "sections": {"synthesis": "..."}}}; the summaries before MEJ-24 stored only their five sections,
+ * without the format.
  */
-public record SummarySections(String painEvolution, String treatmentResponse, String interventions,
-        String attendance, String pointsToReview) {
+public final class SummarySections {
 
-    /** The Spanish titles of the sections, in their order, as the frontend shows them. */
-    public static final List<String> TITLES = List.of("Evolución del dolor", "Respuesta al tratamiento",
-            "Intervenciones", "Asistencia", "Puntos a revisar");
+    /** A section with its key, its title and its text. */
+    public record Section(String key, String title, String text) {
 
-    /** The texts of the sections, in the order of {@link #TITLES}. */
-    public List<String> texts() {
-        return Arrays.asList(painEvolution, treatmentResponse, interventions, attendance, pointsToReview);
+        /** Never print clinical data, e.g. in logs or debugger views. */
+        @Override
+        public String toString() {
+            return "Section[key=" + key + "]";
+        }
     }
 
-    /** The same sections without the blank space around each text (HU-17: the reviewer's edition). */
-    public SummarySections stripped() {
-        return new SummarySections(strip(painEvolution), strip(treatmentResponse), strip(interventions),
-                strip(attendance), strip(pointsToReview));
+    private static final String FORMAT = "format";
+    private static final String SECTIONS = "sections";
+
+    private final SummaryFormat format;
+    private final List<Section> sections;
+
+    private SummarySections(SummaryFormat format, List<Section> sections) {
+        this.format = format;
+        this.sections = sections;
     }
 
-    private static String strip(String section) {
-        return section == null ? null : section.strip();
+    /**
+     * The sections with their texts by key, without the blank space around each text.
+     *
+     * @return empty when the keys are not exactly the ones of the format, or a text is missing or blank
+     */
+    public static Optional<SummarySections> of(SummaryFormat format, Map<String, String> texts) {
+        Set<String> keys = format.sections().stream().map(SummaryFormat.Section::key).collect(Collectors.toSet());
+        if (!keys.equals(texts.keySet())
+                || texts.values().stream().anyMatch(text -> text == null || text.isBlank())) {
+            return Optional.empty();
+        }
+        return Optional.of(new SummarySections(format, format.sections().stream()
+                .map(s -> new Section(s.key(), s.title(), texts.get(s.key()).strip())).toList()));
     }
 
-    /** Whether every section has text. */
-    public boolean complete() {
-        return hasText(painEvolution) && hasText(treatmentResponse) && hasText(interventions)
-                && hasText(attendance) && hasText(pointsToReview);
+    public SummaryFormat format() {
+        return format;
     }
 
-    private static boolean hasText(String section) {
-        return section != null && !section.isBlank();
+    /** The sections in the order of the format. */
+    public List<Section> sections() {
+        return sections;
+    }
+
+    String toJson(JsonMapper jsonMapper) {
+        Map<String, String> texts = new LinkedHashMap<>();
+        sections.forEach(section -> texts.put(section.key(), section.text()));
+        Map<String, Object> content = new LinkedHashMap<>();
+        content.put(FORMAT, format.version());
+        content.put(SECTIONS, texts);
+        return jsonMapper.writeValueAsString(content);
+    }
+
+    /** @throws IllegalStateException if the stored content has not the sections of its format */
+    static SummarySections fromJson(String json, JsonMapper jsonMapper) {
+        JsonNode content = jsonMapper.readTree(json);
+        boolean withFormat = content.has(SECTIONS);
+        SummaryFormat format = withFormat ? SummaryFormat.ofVersion(content.path(FORMAT).asInt(0)).orElse(null)
+                : SummaryFormat.V1;
+        return Optional.ofNullable(format)
+                .flatMap(f -> of(f, texts(withFormat ? content.get(SECTIONS) : content)))
+                .orElseThrow(() -> new IllegalStateException(
+                        "The stored AI summary has not the sections of its format"));
+    }
+
+    /** The texts of a JSON object by key; a value that is not a text is null. */
+    static Map<String, String> texts(JsonNode object) {
+        Map<String, String> texts = new LinkedHashMap<>();
+        object.properties()
+                .forEach(p -> texts.put(p.getKey(), p.getValue().isString() ? p.getValue().asString() : null));
+        return texts;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof SummarySections that && format == that.format && sections.equals(that.sections);
+    }
+
+    @Override
+    public int hashCode() {
+        return 31 * format.hashCode() + sections.hashCode();
     }
 
     /** Never print clinical data, e.g. in logs or debugger views. */
     @Override
     public String toString() {
-        return "SummarySections[...]";
+        return "SummarySections[format=" + format.version() + "]";
     }
 
 }

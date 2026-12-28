@@ -14,6 +14,7 @@ import ec.rehabelite.sessions.domain.SoapDetails.AppliedIntervention;
 import ec.rehabelite.sessions.domain.TherapySession;
 import ec.rehabelite.sessions.domain.TherapySessionRepository;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -89,9 +90,21 @@ class TherapySessionQueryService implements TherapySessionQueryPort {
         return sessionRepository.findTimeline(treatmentId, null, null).stream()
                 .map(session -> new CodedSessionView(session.getSequenceNumber(), session.getSessionDate(),
                         session.getStatus().name(), session.getStatus() == SessionStatus.COMPLETED,
-                        session.getPainScore(), session.soap().describe().stream()
-                                .map(line -> new CodedDetail(line.get(0), line.get(1))).toList()))
+                        session.getPainScore(), codedDetails(session.soap())))
                 .toList();
+    }
+
+    /** The SOAP details and, since MEJ-24, the types of the equipment used; never the unit's name or code. */
+    private static List<CodedDetail> codedDetails(SoapDetails soap) {
+        List<CodedDetail> details = new ArrayList<>();
+        soap.describe().forEach(line -> details.add(new CodedDetail(line.get(0), line.get(1))));
+        String equipment = String.join(", ", soap.interventions().stream()
+                .filter(intervention -> intervention.equipmentUnitId() != null)
+                .map(intervention -> intervention.equipmentType().label()).distinct().toList());
+        if (!equipment.isEmpty()) {
+            details.add(new CodedDetail("Tipos de equipo usados", equipment));
+        }
+        return details;
     }
 
     static SessionPainMap painMapOf(TherapySession session) {

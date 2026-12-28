@@ -38,15 +38,14 @@ class ApprovedSummariesService implements ApprovedSummaries {
     }
 
     private ApprovedSummary approvedOf(AiSummary summary) {
-        SummarySections sections = AiSummaryService.sectionsOf(summary, jsonMapper);
-        List<String> texts = sections.texts();
-        List<ApprovedSummary.Section> titled = new ArrayList<>();
-        for (int i = 0; i < SummarySections.TITLES.size(); i++) {
-            titled.add(new ApprovedSummary.Section(SummarySections.TITLES.get(i), texts.get(i)));
-        }
+        SystemFacts facts = AiSummaryService.factsOf(summary, jsonMapper);
         return new ApprovedSummary(summary.getGeneratedAt(), summary.getGeneratedById(), summary.getReviewedAt(),
                 summary.getReviewedById(), summary.getModel(), summary.getSessionsIncluded(),
-                summary.getLastSessionSequence(), AiSummaryService.edited(summary, jsonMapper), titled);
+                summary.getLastSessionSequence(), AiSummaryService.edited(summary, jsonMapper),
+                facts == null ? List.of() : facts.describe().stream()
+                        .map(line -> new ApprovedSummary.Section(line.get(0), line.get(1))).toList(),
+                AiSummaryService.sectionsOf(summary, jsonMapper).sections().stream()
+                        .map(section -> new ApprovedSummary.Section(section.title(), section.text())).toList());
     }
 
 }

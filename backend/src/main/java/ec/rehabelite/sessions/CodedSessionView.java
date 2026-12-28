@@ -5,8 +5,9 @@ import java.util.List;
 
 /**
  * A therapy session as coded data only (HU-16, D98), for an AI summary: when it was, whether it took place, the pain
- * reported and its SOAP details from the catalogs. It never carries a free text the physiotherapist wrote (activities,
- * notes, instructions, session type), the clinical observations nor the progress status, nor who registered it.
+ * reported, its SOAP details from the catalogs and the types of equipment used. It never carries a free text the
+ * physiotherapist wrote (activities, notes, instructions, session type), the clinical observations nor the progress
+ * status, nor who registered it.
  *
  * @param sequenceNumber sequence number of the session in its treatment
  * @param status         value of therapy_sessions.status: COMPLETED, RESCHEDULED or NO_SHOW
