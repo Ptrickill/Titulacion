@@ -25,14 +25,20 @@ record LoginResponse(
 
         @Schema(description = "MEJ-06: segundos antes del cierre por inactividad en que se avisa (app.session.idle-warning)",
                 example = "120")
-        long idleWarningSeconds) {
+        long idleWarningSeconds,
+
+        @Schema(description = "MEJ-22 (D160): la cuenta es del personal y no aceptó la versión vigente de las "
+                + "condiciones de uso y confidencialidad; la interfaz las pide antes de seguir "
+                + "(POST /api/users/me/staff-terms)", example = "false")
+        boolean staffTermsPending) {
 
     static final String BEARER = "Bearer";
 
-    static LoginResponse from(LoginResult result, Duration idleTimeout, Duration idleWarning) {
+    static LoginResponse from(LoginResult result, Duration idleTimeout, Duration idleWarning,
+            boolean staffTermsPending) {
         return new LoginResponse(result.token(), BEARER, result.expiresAt(),
                 new UserSummary(result.userId(), result.email(), result.fullName(), result.role()),
-                idleTimeout.toSeconds(), idleWarning.toSeconds());
+                idleTimeout.toSeconds(), idleWarning.toSeconds(), staffTermsPending);
     }
 
     @Schema(description = "Usuario autenticado")

@@ -17,6 +17,7 @@ export function fakeLoginResponse(
     user,
     idleTimeoutSeconds: 900,
     idleWarningSeconds: 120,
+    staffTermsPending: false,
   };
 }
 

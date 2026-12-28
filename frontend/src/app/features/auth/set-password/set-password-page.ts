@@ -1,7 +1,9 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatExpansionModule } from '@angular/material/expansion';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -14,7 +16,9 @@ import {
   passwordRules,
   passwordsMatchValidator,
 } from '../../../shared/validation/password';
-import { AccountApi, SetPasswordRequest } from '../account-api';
+import { LegalText, STAFF_TERMS_KEY } from '../../../shared/legal/legal-api';
+import { LegalTextView } from '../../../shared/legal/legal-text-view';
+import { AccountApi, ActivationLookup, SetPasswordRequest } from '../account-api';
 import { takeLinkToken } from '../link-privacy';
 
 /** Which emailed link the page serves: set in the route data. */
@@ -54,7 +58,8 @@ const TEXTS: Record<SetPasswordMode, ModeTexts> = {
 /**
  * Public pages of the emailed links (MEJ-01): /activar-cuenta sets the first password of a pending account and
  * /restablecer-contrasena sets a new one. The token is read once, removed from the address bar and kept only in
- * memory; while the page is open no request sends a Referer (see {@link takeLinkToken}).
+ * memory; while the page is open no request sends a Referer (see {@link takeLinkToken}). MEJ-22 (D159): before the
+ * password, a staff account reads and accepts the terms of use and confidentiality in force, without spending the link.
  */
 @Component({
   selector: 'app-set-password-page',
@@ -64,8 +69,11 @@ const TEXTS: Record<SetPasswordMode, ModeTexts> = {
     MatFormFieldModule,
     MatInputModule,
     MatButtonModule,
+    MatCheckboxModule,
+    MatExpansionModule,
     MatIconModule,
     MatProgressSpinnerModule,
+    LegalTextView,
   ],
   templateUrl: './set-password-page.html',
   styleUrl: './set-password-page.scss',
@@ -93,16 +101,41 @@ export class SetPasswordPage {
     passwordRules(this.value().password ?? '', this.value().passwordConfirmation ?? ''),
   );
 
+  /** MEJ-22: what the activation link asks for (the terms of the staff), read before the password. */
+  protected readonly lookup = rxResource<ActivationLookup, string | undefined>({
+    // undefined keeps the resource idle: the reset, or an activation without a token, reads nothing
+    params: () => (this.mode === 'activate' ? (this.token ?? undefined) : undefined),
+    stream: ({ params }) => this.api.activationLookup(params),
+  });
+  /** The terms of the staff as a legal text, or null for a patient or while loading. */
+  protected readonly staffTerms = computed<LegalText | null>(() => {
+    const terms = this.lookup.hasValue() ? this.lookup.value().staffTerms : null;
+    return terms ? { ...terms, key: STAFF_TERMS_KEY } : null;
+  });
+  protected readonly termsAccepted = signal(false);
+  /** The activation waits for its lookup; the reset needs none. */
+  protected readonly ready = computed(() => this.mode === 'reset' || this.lookup.hasValue());
+
   protected readonly hidePassword = signal(true);
   protected readonly submitting = signal(false);
   protected readonly done = signal(false);
   /** The link cannot be used: missing token, or the API rejected it. */
-  protected readonly invalidLink = signal(this.token === null);
+  private readonly rejectedLink = signal(this.token === null);
+  protected readonly invalidLink = computed(
+    () => this.rejectedLink() || this.lookup.error() !== undefined,
+  );
   protected readonly errorMessage = signal<string | null>(null);
 
   protected submit(): void {
-    if (this.form.invalid || this.submitting() || this.token === null) {
+    const terms = this.staffTerms();
+    if (this.form.invalid || this.submitting() || this.token === null || !this.ready()) {
       this.form.markAllAsTouched();
+      return;
+    }
+    if (terms && !this.termsAccepted()) {
+      this.errorMessage.set(
+        'Lea y acepte las condiciones de uso y confidencialidad para activar su cuenta.',
+      );
       return;
     }
     this.submitting.set(true);
@@ -110,6 +143,9 @@ export class SetPasswordPage {
 
     const { password, passwordConfirmation } = this.form.getRawValue();
     const request: SetPasswordRequest = { token: this.token, password, passwordConfirmation };
+    if (terms) {
+      request.staffTermsVersion = terms.version;
+    }
     const call: Observable<void> =
       this.mode === 'activate' ? this.api.activate(request) : this.api.resetPassword(request);
     call.subscribe({
@@ -124,7 +160,7 @@ export class SetPasswordPage {
           'No se pudo guardar la contraseña. Intente nuevamente.',
         );
         if (message === INVALID_LINK_MESSAGE) {
-          this.invalidLink.set(true);
+          this.rejectedLink.set(true);
         } else {
           this.errorMessage.set(message);
         }

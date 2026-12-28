@@ -7,6 +7,21 @@ export interface SetPasswordRequest {
   token: string;
   password: string;
   passwordConfirmation: string;
+  /** MEJ-22 (D159): the terms of the staff accepted when the account activates; never for a patient. */
+  staffTermsVersion?: string;
+}
+
+/** The terms of use and confidentiality of the staff (MEJ-22). */
+export interface StaffTerms {
+  version: string;
+  title: string;
+  content: string;
+}
+
+/** POST /api/auth/activation/lookup (MEJ-22): what the activation asks for, without spending the link. */
+export interface ActivationLookup {
+  /** The terms a staff account accepts to activate itself; null for a patient. */
+  staffTerms: StaffTerms | null;
 }
 
 /** Answer of POST /api/auth/forgot-password: always the same message, whether or not the account exists. */
@@ -18,6 +33,10 @@ export interface ForgotPasswordResponse {
 @Injectable({ providedIn: 'root' })
 export class AccountApi {
   private readonly http = inject(HttpClient);
+
+  activationLookup(token: string): Observable<ActivationLookup> {
+    return this.http.post<ActivationLookup>('/api/auth/activation/lookup', { token });
+  }
 
   activate(request: SetPasswordRequest): Observable<void> {
     return this.http.post<void>('/api/auth/activate', request);

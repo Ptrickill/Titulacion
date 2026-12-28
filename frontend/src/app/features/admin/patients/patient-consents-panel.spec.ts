@@ -19,6 +19,7 @@ const SENT: SentCode = {
   codeExpiresAt: '2026-12-10T15:10:00Z',
   linkExpiresAt: '2026-12-12T15:00:00Z',
   attemptsLeft: 4,
+  codeUsed: false,
 };
 
 function entry(overrides: Partial<ConsentHistoryEntry>): ConsentHistoryEntry {

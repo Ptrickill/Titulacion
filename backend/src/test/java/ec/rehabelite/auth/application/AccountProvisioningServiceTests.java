@@ -28,6 +28,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** MEJ-02: accounts are created and changed only through a registered person. */
@@ -46,7 +47,8 @@ class AccountProvisioningServiceTests {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final PasswordCheckAttempts passwordChecks = mock(PasswordCheckAttempts.class);
     private final AccountProvisioningService service = new AccountProvisioningService(userRepository, tokenService,
-            linkSender, currentUserProvider, auditLogService, events, passwordChecks, Clock.fixed(NOW, ZoneOffset.UTC));
+            linkSender, currentUserProvider, auditLogService, events, passwordChecks, new BCryptPasswordEncoder(4),
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void setUp() {

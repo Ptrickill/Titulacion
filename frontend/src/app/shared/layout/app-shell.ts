@@ -22,6 +22,7 @@ import { PersonalDataApi } from '../people/personal-data-api';
 import { openPersonalDataReviewDialog } from '../people/personal-data-review-dialog';
 import { StatusBadge } from '../ui/status-badge';
 import { IdleWarningChoice, IdleWarningDialog } from './idle-warning-dialog';
+import { openStaffTermsDialog } from './staff-terms-dialog';
 import { layoutOf, PageLayout } from './page-layout';
 import { NAV_ITEMS, PANEL_LABELS, ROLE_TONES } from './nav-items';
 
@@ -30,7 +31,8 @@ import { NAV_ITEMS, PANEL_LABELS, ROLE_TONES } from './nav-items';
  * and "Cerrar sesión"; MEJ-20: "Mis datos"), and the content area where role pages are rendered, as wide as the layout
  * of the route ({@link PageLayout}). MEJ-06: it watches the inactivity of the session and shows the warning before
  * closing it ({@link IdleSession}). MEJ-20: once per login, it offers to review the own personal data while it is
- * pending; "Más tarde" never blocks the system.
+ * pending; "Más tarde" never blocks the system. MEJ-22 (D160): before that, a staff account that has not accepted the
+ * terms of use in force accepts them or closes the session.
  */
 @Component({
   selector: 'app-shell',
@@ -121,7 +123,11 @@ export class AppShell {
       }
     });
 
-    this.offerPersonalDataReview(destroyRef);
+    if (this.auth.staffTermsPending()) {
+      this.askForStaffTerms(destroyRef);
+    } else {
+      this.offerPersonalDataReview(destroyRef);
+    }
 
     // Pages scroll inside the sidenav content, which the router does not reset: a new page starts at the top
     this.router.events
@@ -142,6 +148,20 @@ export class AppShell {
     this.idle.end();
     this.auth.logout();
     void this.router.navigate(['/login']);
+  }
+
+  /** MEJ-22 (D160): the terms of the staff, then the review of the own data (MEJ-20). */
+  private askForStaffTerms(destroyRef: DestroyRef): void {
+    openStaffTermsDialog(this.dialog)
+      .pipe(takeUntilDestroyed(destroyRef))
+      .subscribe((choice) => {
+        if (choice === 'accepted') {
+          this.auth.markStaffTermsAccepted();
+          this.offerPersonalDataReview(destroyRef);
+        } else if (choice === 'logout') {
+          this.logout();
+        }
+      });
   }
 
   /**

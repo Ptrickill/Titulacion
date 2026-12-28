@@ -17,7 +17,9 @@ import org.hibernate.type.SqlTypes;
  * A consent request emailed to a patient (MEJ-16): the hashes of its one-time code and of its link, when each one
  * expires and how many wrong codes were typed. It is spent ({@code usedAt}) when the patient accepts with either, and
  * closed ({@code closedAt}) when a newer request replaces it, the patient's email changes or the patient is blocked.
- * A patient has at most one open request (uq_consent_requests_open). Never deleted.
+ * MEJ-22 (D152): accepting with the code at the desk spends only the code ({@code codeUsedAt}) while the patient can
+ * still get its portal access, so the link keeps working to create its password. A patient has at most one open
+ * request (uq_consent_requests_open). Never deleted.
  */
 @Entity
 @Table(name = "consent_requests")
@@ -60,6 +62,10 @@ public class ConsentRequest {
     @Column(name = "closed_at")
     private Instant closedAt;
 
+    /** MEJ-22: the code was accepted at the reception desk; the link may still be open. */
+    @Column(name = "code_used_at")
+    private Instant codeUsedAt;
+
     @Column(name = "sent_by")
     private Long sentBy;
 
@@ -84,9 +90,13 @@ public class ConsentRequest {
         return usedAt == null && closedAt == null;
     }
 
-    /** Open, not expired and with attempts left: a code may still be typed. */
+    /** Open, not used, not expired and with attempts left: a code may still be typed. */
     public boolean acceptsCode(Instant now, int maxAttempts) {
-        return isOpen() && now.isBefore(codeExpiresAt) && failedAttempts < maxAttempts;
+        return isOpen() && codeUsedAt == null && now.isBefore(codeExpiresAt) && failedAttempts < maxAttempts;
+    }
+
+    public boolean isCodeUsed() {
+        return codeUsedAt != null;
     }
 
     /** Open and not expired: the link still works. */
@@ -104,6 +114,11 @@ public class ConsentRequest {
 
     public void markUsed(Instant now) {
         usedAt = now;
+    }
+
+    /** MEJ-22: only the code is spent; the link keeps working until it expires. */
+    public void markCodeUsed(Instant now) {
+        codeUsedAt = now;
     }
 
     public void close(Instant now) {

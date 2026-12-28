@@ -30,6 +30,8 @@ final class RoleAccessRules {
     static final List<Rule> RULES = List.of(
             // Reception area (HU-02, HU-03; the ADMINISTRATOR role is the reception since MEJ-05)
             new Rule("/api/admin/**", Role.ADMINISTRATOR),
+            // MEJ-22 (D160): a staff account accepts the terms of the staff itself; before /api/users/**
+            new Rule("/api/users/me/**", Role.ADMINISTRATOR, Role.PHYSIOTHERAPIST, Role.OPERATIONS_DIRECTOR),
             // Account actions (HU-03, MEJ-01): the reception on patient accounts, the operations director on staff
             // accounts; UserManagementService answers 403 for an account of the other side (MEJ-05)
             new Rule("/api/users/**", Role.ADMINISTRATOR, Role.OPERATIONS_DIRECTOR),

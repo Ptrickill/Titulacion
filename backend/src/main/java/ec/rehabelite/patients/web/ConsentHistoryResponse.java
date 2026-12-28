@@ -11,7 +11,7 @@ import java.time.Instant;
 record ConsentHistoryResponse(
         @Schema(example = "7") Long id,
         @Schema(description = "Tipo", example = "DATA_PROCESSING") ConsentType type,
-        @Schema(description = "Versión del texto aceptado", example = "0.1-borrador") String textVersion,
+        @Schema(description = "Versión del texto aceptado", example = "1.0") String textVersion,
         @Schema(description = "Cómo se dio", example = "PHYSICAL_SIGNATURE") ConsentChannel channel,
         @Schema(description = "Fecha y hora en que se dio") Instant grantedAt,
         @Schema(description = "Reemplazado por la aceptación de una versión nueva; null si no") Instant replacedAt,

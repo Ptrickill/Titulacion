@@ -26,10 +26,10 @@ describe('PrivacyNoticePage', () => {
 
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('h1')?.textContent).toBe('Aviso de privacidad');
-    expect(element.querySelector('.notice')?.textContent).toContain('BORRADOR.');
+    expect(element.querySelector('.notice')?.textContent).toContain('Importante.');
     expect(element.querySelector('h3')?.textContent).toBe('Finalidad');
     expect(element.querySelectorAll('li')).toHaveLength(2);
-    expect(element.textContent).toContain('Versión 0.1-borrador');
+    expect(element.textContent).toContain('Versión 1.0');
     expect(element.querySelector('a.back')?.getAttribute('href')).toBe('/login');
   });
 

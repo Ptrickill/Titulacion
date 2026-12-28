@@ -3,6 +3,8 @@ package ec.rehabelite.auth.web;
 import ec.rehabelite.auth.application.AccountAccessService;
 import ec.rehabelite.auth.application.AuthService;
 import ec.rehabelite.auth.application.InvalidCredentialsException;
+import ec.rehabelite.auth.application.LoginResult;
+import ec.rehabelite.auth.application.StaffTermsService;
 import ec.rehabelite.shared.config.AppProperties;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -34,6 +36,7 @@ class AuthController {
 
     private final AuthService authService;
     private final AccountAccessService accountAccessService;
+    private final StaffTermsService staffTerms;
     private final AppProperties properties;
 
     @PostMapping(path = "/login", consumes = MediaType.APPLICATION_JSON_VALUE,
@@ -59,8 +62,25 @@ class AuthController {
                               "instance": "/api/auth/login"
                             }""")))
     LoginResponse login(@Valid @RequestBody LoginRequest request) {
-        return LoginResponse.from(authService.login(request.email(), request.password()),
-                properties.session().idleTimeout(), properties.session().idleWarning());
+        LoginResult result = authService.login(request.email(), request.password());
+        return LoginResponse.from(result, properties.session().idleTimeout(), properties.session().idleWarning(),
+                staffTerms.pendingFor(result.userId(), result.role()));
+    }
+
+    @PostMapping(path = "/activation/lookup", consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    @SecurityRequirements
+    @Operation(summary = "Leer qué pide un enlace de activación",
+            description = "Público (MEJ-22, D159). Sin gastar el enlace, dice si la cuenta debe aceptar las condiciones "
+                    + "de uso y confidencialidad del personal para activarse y las devuelve; para un paciente, "
+                    + "staffTerms es null. No se audita.")
+    @ApiResponse(responseCode = "200", description = "El enlace sirve")
+    @ApiResponse(responseCode = "400", description = "Enlace inexistente, usado, reemplazado o vencido, o de una "
+            + "cuenta desactivada o ya activada (mismo mensaje en todos los casos)", content = @Content(
+            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
+    ActivationLookupResponse activationLookup(@Valid @RequestBody ActivationLookupRequest request) {
+        return new ActivationLookupResponse(accountAccessService.activationTerms(request.token())
+                .map(StaffTermsResponse::of).orElse(null));
     }
 
     @PostMapping(path = "/activate", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -69,15 +89,17 @@ class AuthController {
     @Operation(summary = "Activar la cuenta",
             description = "Público. Con el enlace del correo de activación, define la primera contraseña (de 8 a 72 "
                     + "caracteres, con al menos una letra y un número) y marca el correo como verificado. El enlace "
-                    + "vence en 48 horas y sirve una sola vez; uno nuevo reemplaza a los anteriores. Queda auditado "
-                    + "como ACTIVATION.")
+                    + "vence en 48 horas y sirve una sola vez; uno nuevo reemplaza a los anteriores. El personal "
+                    + "acepta además las condiciones de uso y confidencialidad vigentes con staffTermsVersion (MEJ-22). "
+                    + "Queda auditado como ACTIVATION y, para el personal, CREATE StaffTermsAcceptance.")
     @ApiResponse(responseCode = "204", description = "Cuenta activada; ya puede iniciar sesión")
-    @ApiResponse(responseCode = "400", description = "Contraseña que no cumple las reglas, confirmación distinta, o "
-            + "enlace inexistente, usado, reemplazado o vencido (mismo mensaje en todos los casos del enlace)",
-            content = @Content(
+    @ApiResponse(responseCode = "400", description = "Contraseña que no cumple las reglas, confirmación distinta, "
+            + "enlace inexistente, usado, reemplazado o vencido (mismo mensaje en todos los casos del enlace), o "
+            + "personal que no aceptó las condiciones vigentes; el enlace no se gasta", content = @Content(
             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
-    void activate(@Valid @RequestBody SetPasswordRequest request) {
-        accountAccessService.activate(request.token(), request.password(), request.passwordConfirmation());
+    void activate(@Valid @RequestBody ActivateAccountRequest request) {
+        accountAccessService.activate(request.token(), request.password(), request.passwordConfirmation(),
+                request.staffTermsVersion());
     }
 
     @PostMapping(path = "/forgot-password", consumes = MediaType.APPLICATION_JSON_VALUE,

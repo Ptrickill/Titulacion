@@ -120,9 +120,10 @@ body {
   }
 }
 
-// The stepper of "Registrar usuario" (PersonFormDialog); on a phone only the label of the current step fits, and it
-// wraps instead of being cut (TEC-18)
-.re-person-stepper {
+// The stepper of "Registrar usuario" (PersonFormDialog) and of the consent link (MEJ-22); on a phone only the label of
+// the current step fits, and it wraps instead of being cut (TEC-18)
+.re-person-stepper,
+.re-link-stepper {
   background: transparent;
 
   .mat-horizontal-stepper-header-container {

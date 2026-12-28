@@ -274,6 +274,12 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
         perform(reception, put("/api/patients/{id}", foreignId).contentType(MediaType.APPLICATION_JSON)
                 .content(passportBody(renewedPassport, foreignEmail))).andExpect(status().isOk());
         perform(reception, get("/api/patients/{id}/data-export.pdf", foreignId)).andExpect(status().isOk());
+        // MEJ-22: the single email's link accepts and creates the portal password
+        String foreignToken = RecordingMailSender.tokenOf(mailSender.messagesTo(foreignEmail).getFirst());
+        mockMvc.perform(post("/api/consent-requests/acceptance").contentType(MediaType.APPLICATION_JSON).content("""
+                {"token":"%s","dataProcessingVersion":"%s","password":"Clave.Enlace2026",
+                 "passwordConfirmation":"Clave.Enlace2026"}""".formatted(foreignToken,
+                TestPatients.DATA_PROCESSING_VERSION))).andExpect(status().isNoContent());
 
         assertThat(userRepository.findById(userId).orElseThrow().isActive()).isFalse();
         assertThat(jdbc.queryForList("SELECT cancellation_reason FROM appointments WHERE id IN (?, ?) ORDER BY id",
@@ -285,7 +291,7 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
                 "zoraida.", PHONE, NEW_PHONE, HABITS, OBSERVATION, ASSESSMENT_TEXT, "Dolor lumbar al levantar peso",
                 "Clave.Privada2026", TestExamFiles.SECRET, INSURER_TEXT, passport, renewedPassport, foreignEmail,
                 consentToken, "código: " + consentCode, "code=" + consentCode, SELF_PHONE, SELF_OCCUPATION,
-                SELF_STREET, selfEmail, "Clave.Equivocada2026")) {
+                SELF_STREET, selfEmail, "Clave.Equivocada2026", foreignToken, "Clave.Enlace2026")) {
             assertThat(logs).as("logs must not contain %s", value).doesNotContain(value);
         }
     }

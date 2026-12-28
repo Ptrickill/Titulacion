@@ -12,6 +12,7 @@ import ec.rehabelite.patients.LegalText;
 import ec.rehabelite.patients.PatientCareRestricted;
 import ec.rehabelite.patients.PatientConsentView;
 import ec.rehabelite.patients.PatientConsents;
+import ec.rehabelite.patients.domain.ConsentRequestRepository;
 import ec.rehabelite.patients.domain.LegalRepresentative;
 import ec.rehabelite.patients.domain.Patient;
 import ec.rehabelite.patients.domain.PatientConsent;
@@ -67,6 +68,7 @@ public class ConsentService implements PatientConsents {
 
     private final PatientRepository patientRepository;
     private final PatientConsentRepository consentRepository;
+    private final ConsentRequestRepository requestRepository;
     private final LegalTextCatalog legalTexts;
     private final AccountProvisioning accounts;
     private final CurrentUserProvider currentUserProvider;
@@ -326,6 +328,8 @@ public class ConsentService implements PatientConsents {
         auditLogService.record(AuditAction.STATUS_CHANGE, AUDITED_ENTITY, open.getId());
         log.info("Consent revoked patientId={} type={} channel={} by={}", patient.getId(), type, channel, userId);
         if (type == ConsentType.DATA_PROCESSING) {
+            // MEJ-22 (adjustment 3): a link still open after the code could create the portal account
+            requestRepository.closeOpen(patient.getId(), clock.instant());
             if (patient.getPortalUserId() != null) {
                 accounts.deactivate(patient.getPortalUserId());
             }

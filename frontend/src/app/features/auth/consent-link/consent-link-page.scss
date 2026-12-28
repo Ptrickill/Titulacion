@@ -5,11 +5,38 @@
   max-width: 640px;
 }
 
+// MEJ-22 (D149): read, mark and create the password
+.steps {
+  margin-bottom: 8px;
+  text-align: left;
+  background: transparent;
+}
+
+.step-intro {
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+
 .texts {
   display: grid;
   gap: 12px;
-  margin-bottom: 16px;
-  text-align: left;
+  margin-bottom: 12px;
+
+  // A long title wraps instead of being cut by the panel's fixed height
+  mat-expansion-panel-header {
+    height: auto;
+    min-height: 48px;
+    padding-block: 10px;
+  }
+}
+
+// On a phone the card keeps the screen's width: its padding is narrower and it never grows with its content
+.auth-card.consent {
+  min-width: 0;
+
+  @media (max-width: 599.98px) {
+    padding-inline: 16px;
+  }
 }
 
 .choice {
@@ -17,10 +44,33 @@
   margin-top: 4px;
 }
 
-.optional {
-  margin: 0;
+.already {
+  margin-left: 6px;
+  color: var(--re-success);
+  font-weight: 600;
+}
+
+.hint,
+.note {
+  margin: 8px 0;
   color: var(--re-gray-600);
   font-size: 13px;
+}
+
+.note {
+  color: var(--re-navy);
+  font-size: 14px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.without-portal {
+  margin-top: 8px;
 }
 
 .loading {

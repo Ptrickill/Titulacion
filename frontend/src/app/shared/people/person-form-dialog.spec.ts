@@ -532,7 +532,7 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
 
       const review = stepContent().textContent ?? '';
       expect(review).toContain(
-        'Al registrar se enviará a juan.perez@correo.ec un código de un solo uso para que el paciente acepte',
+        'Al registrar se enviará a juan.perez@correo.ec un solo correo con un código de un solo uso para que el paciente acepte',
       );
       expect(review).toContain('Consentimiento pendiente');
       expect(element.querySelector('.consent-check')).toBeNull();
