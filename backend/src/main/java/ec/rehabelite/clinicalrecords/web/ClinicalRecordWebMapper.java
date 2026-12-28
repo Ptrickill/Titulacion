@@ -18,6 +18,7 @@ import ec.rehabelite.clinicalrecords.web.ClinicalRecordResponses.ClinicalRecordR
 import ec.rehabelite.clinicalrecords.web.ClinicalRecordResponses.ClinicalRecordViewResponse;
 import ec.rehabelite.clinicalrecords.web.ClinicalRecordResponses.CurrentTreatmentResponse;
 import ec.rehabelite.clinicalrecords.web.ClinicalRecordResponses.Icd10DiagnosisResponse;
+import ec.rehabelite.clinicalrecords.web.ClinicalRecordResponses.Icd10SearchResult;
 import ec.rehabelite.clinicalrecords.web.ClinicalRecordResponses.PatientProfileResponse;
 import ec.rehabelite.clinicalrecords.web.ClinicalRecordResponses.PhysioPatientResponse;
 import ec.rehabelite.clinicalrecords.web.ClinicalRecordResponses.PhysiotherapistResponse;
@@ -39,6 +40,10 @@ interface ClinicalRecordWebMapper {
     Icd10DiagnosisResponse toResponse(Icd10Diagnosis diagnosis);
 
     List<Icd10DiagnosisResponse> toDiagnosisResponses(List<Icd10Diagnosis> diagnoses);
+
+    Icd10SearchResult toSearchResult(Icd10Diagnosis diagnosis);
+
+    List<Icd10SearchResult> toSearchResults(List<Icd10Diagnosis> diagnoses);
 
     @Mapping(target = "clinicalRecordId", expression = "java(treatment.getClinicalRecord().getId())")
     @Mapping(target = "patientId", expression = "java(treatment.getClinicalRecord().getPatientId())")

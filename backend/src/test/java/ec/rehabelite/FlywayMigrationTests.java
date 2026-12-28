@@ -52,11 +52,11 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
     }
 
     @Test
-    void appliesV1ToV29() {
+    void appliesV1ToV31() {
         assertThat(Arrays.stream(flyway.info().applied()).map(MigrationInfo::getVersion).map(Object::toString))
                 .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
                         "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28",
-                        "29");
+                        "29", "30", "31");
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied());
         assertThat(flyway.info().pending()).isEmpty();
     }
@@ -137,7 +137,7 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
                     INSERT INTO treatments (clinical_record_id, chief_complaint, status, start_date, diagnosis_code)
                     VALUES (?, 'x', 'IN_ASSESSMENT', DATE '2026-12-01', 'S72.0')""", record);
 
-            configure(dataSource).load().migrate();
+            configure(dataSource).target("25").load().migrate();
 
             assertThat(other.queryForObject("SELECT count(*) FROM icd10_diagnoses", Integer.class)).isEqualTo(152);
             assertThat(other.queryForList("""
@@ -387,6 +387,82 @@ class FlywayMigrationTests extends AbstractIntegrationTest {
             assertThatThrownBy(() -> other.update("""
                     INSERT INTO staff_terms_acceptances (user_id, version, accepted_at) VALUES (?, '1.0', now())""",
                     user)).hasMessageContaining("uq_staff_terms_acceptances_user_version");
+        } finally {
+            jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
+        }
+    }
+
+    /**
+     * MEJ-23: V30 and V31 on a database at V29 with a treatment (abandoned, so a record can have several) for each of
+     * the 152 codes loaded by V2 and V25. The catalog becomes the full DEIS list; every treatment keeps its code, which
+     * stays principal, selectable and frequent; five descriptions take the DEIS text, the frequent ones are those 152
+     * and three more, and the new checks keep the kind, the selection and the category consistent.
+     */
+    @Test
+    void v30AndV31LoadTheFullIcd10ListKeepingTheCodesOfTheTreatments() {
+        String database = "mej23_" + UUID.randomUUID().toString().replace("-", "");
+        jdbc.execute("CREATE DATABASE " + database);
+        try {
+            String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
+            DriverManagerDataSource dataSource = new DriverManagerDataSource(url, POSTGRES.getUsername(),
+                    POSTGRES.getPassword());
+            JdbcTemplate other = new JdbcTemplate(dataSource);
+            configure(dataSource).target("29").load().migrate();
+            Long patient = other.queryForObject("""
+                    INSERT INTO patients (national_id, medical_record_number, first_name, last_name, birth_date, sex)
+                    VALUES ('1710034065', '1710034065', 'Rosa', 'Ortiz', DATE '1968-04-12', 'FEMALE')
+                    RETURNING id""", Long.class);
+            Long record = other.queryForObject(
+                    "INSERT INTO clinical_records (patient_id) VALUES (?) RETURNING id", Long.class, patient);
+            other.update("""
+                    INSERT INTO treatments (clinical_record_id, chief_complaint, status, start_date, diagnosis_code)
+                    SELECT ?, 'x', 'ABANDONED', DATE '2026-12-01', code FROM icd10_diagnoses""", record);
+            assertThat(other.queryForObject("SELECT count(*) FROM treatments", Integer.class)).isEqualTo(152);
+
+            configure(dataSource).load().migrate();
+
+            assertThat(other.queryForObject("SELECT count(*) FROM icd10_diagnoses", Integer.class))
+                    .isEqualTo(12_548);
+            assertThat(other.queryForObject("""
+                    SELECT count(*) FROM treatments t JOIN icd10_diagnoses d ON d.code = t.diagnosis_code
+                    WHERE d.code_kind = 'PRINCIPAL' AND d.selectable AND d.frequent""", Integer.class))
+                    .isEqualTo(152);
+            assertThat(other.queryForList("""
+                    SELECT code FROM icd10_diagnoses d WHERE frequent
+                    AND NOT EXISTS (SELECT 1 FROM treatments t WHERE t.diagnosis_code = d.code) ORDER BY code""",
+                    String.class)).containsExactly("G21.4", "M79.7", "R29.6");
+            assertThat(other.queryForList("""
+                    SELECT code || ' ' || description FROM icd10_diagnoses
+                    WHERE code IN ('G80.0', 'G80.1', 'G80.9', 'S46.0', 'S83.6', 'G20', 'M54.5') ORDER BY code""",
+                    String.class))
+                    .containsExactly(
+                            "G20 Enfermedad de Parkinson",
+                            "G80.0 Parálisis cerebral espástica cuadripléjica",
+                            "G80.1 Parálisis cerebral espástica dipléjica",
+                            "G80.9 Parálisis cerebral, sin otra especificación",
+                            "M54.5 Lumbago no especificado",
+                            "S46.0 Traumatismo del músculo(s) y tendón(es) del manguito rotatorio del hombro",
+                            "S83.6 Esguinces y torceduras de otras partes y de las no especificadas de la rodilla");
+            assertThat(other.queryForMap("""
+                    SELECT parent_code, code_kind, selectable FROM icd10_diagnoses WHERE code = 'G99.0'"""))
+                    .containsEntry("parent_code", "G99").containsEntry("code_kind", "COMPLEMENTARY")
+                    .containsEntry("selectable", false);
+            // Defaults dropped: a new code states its kind and whether it can be chosen
+            assertThatThrownBy(() -> other.update(
+                    "INSERT INTO icd10_diagnoses (code, description) VALUES ('Z99.7', 'x')"))
+                    .hasMessageContaining("code_kind");
+            assertThatThrownBy(() -> other.update("""
+                    INSERT INTO icd10_diagnoses (code, description, parent_code, code_kind, selectable)
+                    VALUES ('Y99.7', 'x', 'Y99', 'EXTERNAL_CAUSE', true)"""))
+                    .hasMessageContaining("ck_icd10_diagnoses_selectable");
+            assertThatThrownBy(() -> other.update("""
+                    INSERT INTO icd10_diagnoses (code, description, parent_code, code_kind, selectable)
+                    VALUES ('Z99.7', 'x', 'Z98', 'PRINCIPAL', true)"""))
+                    .hasMessageContaining("ck_icd10_diagnoses_parent_code");
+            assertThatThrownBy(() -> other.update("""
+                    INSERT INTO icd10_diagnoses (code, description, parent_code, code_kind, selectable)
+                    VALUES ('Z97.9', 'x', 'Z97', 'OTHER', false)"""))
+                    .hasMessageContaining("ck_icd10_diagnoses_code_kind");
         } finally {
             jdbc.execute("DROP DATABASE IF EXISTS " + database + " WITH (FORCE)");
         }

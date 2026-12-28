@@ -22,7 +22,9 @@ import { ClinicalRecordApi, Icd10Diagnosis } from './clinical-record-api';
 
 /**
  * ICD-10 diagnosis selector (HU-07): searches the catalog by code or description (accents ignored) as the user
- * types and only accepts an entry chosen from the list. Use it as a form control (formControlName); its value is
+ * types and only accepts an entry chosen from the list. Since MEJ-23 the catalog is the full ICD-10 list: the API
+ * offers only the codes a treatment can take, the frequent ones first, marked "Frecuente", and reads a code with or
+ * without its dot (M545) or with the X of the list (G20X). Use it as a form control (formControlName); its value is
  * the chosen {@link Icd10Diagnosis}, or null while none is chosen.
  */
 @Component({
@@ -47,7 +49,7 @@ import { ClinicalRecordApi, Icd10Diagnosis } from './clinical-record-api';
         [errorStateMatcher]="errorMatcher"
         (input)="onInput()"
         (blur)="onTouched()"
-        placeholder="Buscar por código o descripción"
+        placeholder="Buscar por código (M54.5) o descripción"
         autocomplete="off"
       />
       @if (loading()) {
@@ -61,6 +63,9 @@ import { ClinicalRecordApi, Icd10Diagnosis } from './clinical-record-api';
         @for (diagnosis of options(); track diagnosis.code) {
           <mat-option [value]="diagnosis">
             <span class="code">{{ diagnosis.code }}</span> {{ diagnosis.description }}
+            @if (diagnosis.frequent) {
+              <span class="frequent">Frecuente</span>
+            }
           </mat-option>
         } @empty {
           @if (!loading()) {
@@ -84,6 +89,18 @@ import { ClinicalRecordApi, Icd10Diagnosis } from './clinical-record-api';
       color: var(--re-text-teal);
       font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
       font-weight: 700;
+    }
+    .frequent {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 0 8px;
+      border-radius: 999px;
+      background: var(--re-teal-100);
+      color: var(--re-navy);
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 20px;
+      vertical-align: middle;
     }
   `,
 })

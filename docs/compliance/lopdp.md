@@ -152,7 +152,7 @@ Lo que el sistema no puede cumplir por sí solo:
 | Catálogo | Titular y licencia | Uso |
 |---|---|---|
 | **CIF** (Clasificación Internacional del Funcionamiento, de la Discapacidad y de la Salud), 29 categorías en `PlanCatalog.IcfItem` (MEJ-08) | © Organización Mundial de la Salud, 2001. Licencia **CC BY-NC-SA 3.0 IGO**. | Académico, no comercial, con atribución. Un uso comercial del sistema requiere revisar la licencia con la OMS. |
-| CIE-10 (`icd10_diagnoses`) | Organización Mundial de la Salud | Catálogo de diagnósticos (HU-07) |
+| CIE-10 (`icd10_diagnoses`), lista completa desde MEJ-23 (V31) | © Organización Mundial de la Salud; edición en español de la OPS. Archivo de la lista tabular publicado por el Departamento de Estadísticas e Información de Salud (DEIS) del Ministerio de Salud de Chile (`https://deis.minsal.cl/centrofic/`), sin cambios en los códigos ni en las descripciones. | Catálogo de diagnósticos (HU-07, MEJ-23). Son datos de referencia sin datos personales. Fuente, conteos y huella del archivo en `docs/catalogs/cie10.md`. |
 | Silueta del mapa corporal (MEJ-09) | Propia del proyecto: polígonos dibujados para Rehab Elite (`frontend/src/app/shared/body-chart/body-zones.ts`), sin figuras de terceros. | Libre dentro del proyecto. |
 | Plantillas de ejercicios para casa (MEJ-10) | Propias del proyecto: nombres genéricos en `PlanCatalog.HomeExercise`, sin textos, imágenes ni protocolos de terceros. | Libre dentro del proyecto; validación clínica en `docs/clinical/validacion-clinica.md`. |
 | Escalas funcionales (Oswestry, NDI, QuickDASH, LEFS, Lysholm) | Sus autores | El sistema solo guarda el nombre, el rango y el puntaje; **nunca reproduce los cuestionarios**. Fuentes de las bandas en `docs/clinical/validacion-clinica.md`. |

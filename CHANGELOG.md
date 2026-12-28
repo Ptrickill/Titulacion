@@ -10,8 +10,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Condiciones del personal (MEJ-22, RHE-111):** el personal acepta las condiciones de uso y confidencialidad (versión 1.0) al activar su cuenta. Quien ya tenía la cuenta activa las acepta en su próximo ingreso; hasta aceptarlas, solo puede cerrar la sesión. La aceptación queda registrada y auditada (V29, `staff_terms_acceptances`).
 
+- **CIE-10 completa (MEJ-23, RHE-112):** el buscador de diagnósticos tiene la lista tabular completa de la CIE-10 (12.548 códigos, de la "Lista tabular CIE-10 - agosto 2026" que publica el DEIS del Ministerio de Salud de Chile; © OMS, edición en español de la OPS). Solo se pueden elegir los 8.891 códigos de diagnóstico principal: los de asterisco, los de causa externa y U82–U85 se cargan, pero no se ofrecen y el plan los rechaza. Los 155 frecuentes en fisioterapia (los 152 de antes, Fibromialgia, Parkinsonismo vascular y Tendencia a caer) salen primero, marcados "Frecuente". La búsqueda acepta el código sin el punto (M545) o con la X de la lista (G20X) (V30 y V31).
+
 ### Cambiado
 
+- **Descripciones CIE-10 (MEJ-23, RHE-112):** G80.0, G80.1, G80.9, S46.0 y S83.6 toman el texto de la lista del DEIS. Los tratamientos conservan su código.
 - **Un solo correo para el consentimiento y el acceso al portal (MEJ-22, RHE-111):** al registrar a un paciente con correo sale un solo correo, "Acepte el consentimiento y cree su acceso a Rehab Elite". Trae el código para el mostrador y el enlace. Desde el enlace, en tres pasos (leer, marcar y crear la contraseña), el paciente o su representante acepta y crea su acceso al portal en una sola operación. Si aceptó con el código en el mostrador, el mismo enlace sigue sirviendo para crear la contraseña. Revocar el tratamiento de datos cierra el enlace abierto.
 - **Textos legales 1.0 (MEJ-22, RHE-111):** el aviso de privacidad, los dos consentimientos y las condiciones del personal tienen ya los datos de la clínica y dejan de ser borradores. Los consentimientos firmados con la versión anterior siguen vigentes.
 

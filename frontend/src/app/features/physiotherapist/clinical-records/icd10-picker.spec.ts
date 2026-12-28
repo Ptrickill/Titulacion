@@ -74,6 +74,38 @@ describe('Icd10Picker', () => {
     backend.expectOne((r) => r.url === '/api/icd10-diagnoses').flush([]);
   });
 
+  it('marks the frequent codes that the API offers first (MEJ-23)', async () => {
+    await waitForDebounce();
+    backend.expectOne((r) => r.url === '/api/icd10-diagnoses').flush([
+      { ...LUMBAGO, frequent: true },
+      { code: 'M54.0', description: 'Paniculitis que afecta regiones del cuello y de la espalda', frequent: false },
+    ]);
+    input().dispatchEvent(new Event('focusin'));
+    await fixture.whenStable();
+
+    const options = Array.from(document.querySelectorAll('mat-option'));
+    expect(options.map((option) => option.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'M54.5 Lumbago no especificado Frecuente',
+      'M54.0 Paniculitis que afecta regiones del cuello y de la espalda',
+    ]);
+  });
+
+  it('sends a code written without its dot or with the X of the list as typed', async () => {
+    await waitForDebounce();
+    backend.expectOne((r) => r.url === '/api/icd10-diagnoses').flush([]);
+
+    input().value = 'G20X';
+    input().dispatchEvent(new Event('input'));
+    await waitForDebounce();
+    backend
+      .expectOne((r) => r.url === '/api/icd10-diagnoses' && r.params.get('q') === 'G20X')
+      .flush([{ code: 'G20', description: 'Enfermedad de Parkinson', frequent: true }]);
+    await fixture.whenStable();
+    expect(picker()['options']()).toEqual([
+      { code: 'G20', description: 'Enfermedad de Parkinson', frequent: true },
+    ]);
+  });
+
   it('shows the chosen value as code and description and the required error when touched', async () => {
     await waitForDebounce();
     backend.expectOne((r) => r.url === '/api/icd10-diagnoses').flush([]);

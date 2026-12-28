@@ -148,8 +148,9 @@ class AssessmentController {
                     + "UPDATE Treatment si cambian el diagnóstico, la severidad o las sesiones. Un tratamiento en "
                     + "valoración con el mapa del dolor inicial registrado pasa a activo (STATUS_CHANGE Treatment).")
     @ApiResponse(responseCode = "200", description = "Plan guardado")
-    @ApiResponse(responseCode = "422", description = "El diagnóstico no existe en el catálogo CIE-10, el tratamiento "
-            + "no está activo ni en valoración, o el paciente no puede recibir atención", content = @Content(
+    @ApiResponse(responseCode = "422", description = "El diagnóstico no existe en el catálogo CIE-10 o, desde "
+            + "MEJ-23, no se puede usar como diagnóstico principal (salvo el que el tratamiento ya tiene), el "
+            + "tratamiento no está activo ni en valoración, o el paciente no puede recibir atención", content = @Content(
                     mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemDetail.class)))
     PlanResponse savePlan(@PathVariable Long treatmentId, @Valid @RequestBody PlanRequest request) {
