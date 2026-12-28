@@ -142,3 +142,7 @@ Mejoras que pidió la clínica después de v0.7.0, cada una con su clave de Jira
 - MEJ-23 (RHE-112) Como fisioterapeuta, quiero buscar el diagnóstico en la CIE-10 completa, para registrar cualquier diagnóstico principal y no solo los más frecuentes.
   - El buscador ofrece primero los códigos frecuentes en fisioterapia, marcados "Frecuente", y acepta el código con o sin el punto (M54.5, M545) o con la X (G20X).
   - Solo puedo elegir códigos de diagnóstico principal; los de asterisco, de causa externa y U82–U85 no se ofrecen. Un tratamiento conserva el código que ya tenía.
+- MEJ-24 (RHE-113) Como fisioterapeuta, quiero un resumen de IA que use también las valoraciones, el mapa del dolor y los objetivos, para preparar la atención con una visión completa del tratamiento.
+  - El resumen tiene nueve secciones y, aparte, lo que el sistema calculó: EVA, asistencia, objetivos, reevaluación y alertas. Los resúmenes anteriores se siguen leyendo.
+  - Al servicio de IA solo van datos codificados que el aviso de privacidad nombra, y puedo ver exactamente el texto antes de enviarlo.
+  - Dado que la respuesta se corta, entonces la pestaña sigue esperando y muestra el resumen cuando está listo, sin pedirlo dos veces.

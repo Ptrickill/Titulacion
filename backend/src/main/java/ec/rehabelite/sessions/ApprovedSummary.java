@@ -11,11 +11,15 @@ import java.util.List;
  * @param sessionsIncluded    how many sessions it read, or null as the model
  * @param lastSessionSequence the most recent session it read, or null as the model
  * @param edited              whether the reviewer changed the text of the model
+ * @param systemFacts         what the system calculated when it was generated (MEJ-24), each as its label and its text;
+ *                            empty in the summaries before it
  */
 public record ApprovedSummary(Instant generatedAt, Long generatedById, Instant reviewedAt, Long reviewedById,
-        String model, Integer sessionsIncluded, Integer lastSessionSequence, boolean edited, List<Section> sections) {
+        String model, Integer sessionsIncluded, Integer lastSessionSequence, boolean edited, List<Section> systemFacts,
+        List<Section> sections) {
 
     public ApprovedSummary {
+        systemFacts = List.copyOf(systemFacts);
         sections = List.copyOf(sections);
     }
 

@@ -1,8 +1,8 @@
 ---
-version: 1.0
+version: 1.1
 title: Consentimiento para el tratamiento de datos personales y de salud
 ---
-Como paciente de Rehab Elite, clínica de fisioterapia de propiedad de Juan Diego Monta Salazar, o como representante legal de un paciente menor de 15 años, autorizo de forma libre, específica, informada e inequívoca a Rehab Elite a tratar mis datos personales y mis datos de salud como explica el aviso de privacidad, versión 1.0.
+Como paciente de Rehab Elite, clínica de fisioterapia de propiedad de Juan Diego Monta Salazar, o como representante legal de un paciente menor de 15 años, autorizo de forma libre, específica, informada e inequívoca a Rehab Elite a tratar mis datos personales y mis datos de salud como explica el aviso de privacidad, versión 1.1.
 
 ## Qué autorizo
 

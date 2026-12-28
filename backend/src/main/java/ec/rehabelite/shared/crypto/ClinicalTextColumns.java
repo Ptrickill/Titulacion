@@ -54,8 +54,11 @@ public final class ClinicalTextColumns {
             new Table("exams_aud", List.of("findings")),
             new Table("exam_files", List.of("original_name")));
 
-    /** Every encrypted column. */
-    public static final List<Table> ALL = Stream.of(AT_V11, MEJ_08, MEJ_11).flatMap(List::stream).toList();
+    /** What the system calculated for an AI summary (MEJ-24, V32); the texts of the summary are in {@link #AT_V11}. */
+    static final List<Table> MEJ_24 = List.of(new Table("ai_summaries", List.of("system_facts")));
+
+    /** Every encrypted column; a table with columns of several migrations is listed once per migration. */
+    public static final List<Table> ALL = Stream.of(AT_V11, MEJ_08, MEJ_11, MEJ_24).flatMap(List::stream).toList();
 
     private ClinicalTextColumns() {
     }

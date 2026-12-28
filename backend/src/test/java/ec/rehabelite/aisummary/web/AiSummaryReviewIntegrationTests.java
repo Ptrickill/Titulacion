@@ -1,6 +1,7 @@
 package ec.rehabelite.aisummary.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -22,7 +23,9 @@ import ec.rehabelite.shared.domain.ClinicCalendar;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -104,8 +107,8 @@ class AiSummaryReviewIntegrationTests extends AbstractIntegrationTest {
         perform(author, approve(summaryId, "  " + EDITED_PAIN + "\n"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("APPROVED"))
-                .andExpect(jsonPath("$.sections.painEvolution").value(EDITED_PAIN))
-                .andExpect(jsonPath("$.sections.attendance").value(RecordingSummaryGenerator.SECTIONS.attendance()))
+                .andExpect(jsonPath(sectionOf("painEvolution")).value(EDITED_PAIN))
+                .andExpect(jsonPath(sectionOf("attendance")).value(RecordingSummaryGenerator.TEXTS.get("attendance")))
                 .andExpect(jsonPath("$.reviewedBy.id").value(author.getId()))
                 .andExpect(jsonPath("$.reviewedBy.fullName").value(author.getFullName()))
                 .andExpect(jsonPath("$.reviewedAt").isNotEmpty())
@@ -126,7 +129,7 @@ class AiSummaryReviewIntegrationTests extends AbstractIntegrationTest {
         perform(responsible, get("/api/treatments/{id}/ai-summaries", treatmentId))
                 .andExpect(jsonPath("$.generationBlocked").isEmpty())
                 .andExpect(jsonPath("$.summaries[0].status").value("APPROVED"))
-                .andExpect(jsonPath("$.summaries[0].sections.painEvolution").value(EDITED_PAIN))
+                .andExpect(jsonPath("$.summaries[0].sections[2].text").value(EDITED_PAIN))
                 .andExpect(jsonPath("$.summaries[0].reviewedBy.fullName").value(author.getFullName()))
                 .andExpect(jsonPath("$.summaries[0].edited").value(true));
 
@@ -140,15 +143,23 @@ class AiSummaryReviewIntegrationTests extends AbstractIntegrationTest {
                         .value(author.getFullName()))
                 .andExpect(jsonPath("$.clinicalRecord.treatments[0].aiSummaries[0].reviewedAt").isNotEmpty())
                 .andExpect(jsonPath("$.clinicalRecord.treatments[0].aiSummaries[0].edited").value(true))
-                .andExpect(jsonPath("$.clinicalRecord.treatments[0].aiSummaries[0].sections[0].title")
-                        .value("Evolución del dolor"))
-                .andExpect(jsonPath("$.clinicalRecord.treatments[0].aiSummaries[0].sections[0].text")
-                        .value(EDITED_PAIN));
+                .andExpect(jsonPath("$.clinicalRecord.treatments[0].aiSummaries[0].sections[*].title",
+                        contains("Síntesis", "Estado inicial", "Evolución del dolor", "Evolución funcional",
+                                "Respuesta al tratamiento", "Intervenciones", "Objetivos", "Asistencia",
+                                "Puntos a revisar")))
+                .andExpect(jsonPath("$.clinicalRecord.treatments[0].aiSummaries[0].sections[2].text")
+                        .value(EDITED_PAIN))
+                // MEJ-24: what the system calculated goes apart from the text of the model
+                .andExpect(jsonPath("$.clinicalRecord.treatments[0].aiSummaries[0].systemFacts[0].title")
+                        .value("EVA inicial y actual"))
+                .andExpect(jsonPath("$.clinicalRecord.treatments[0].aiSummaries[0].systemFacts[0].text")
+                        .value("7/10 → 5/10"));
         byte[] pdf = perform(responsible, get("/api/patients/{id}/clinical-record/export.pdf", patientId))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
         try (PDDocument document = Loader.loadPDF(pdf)) {
             assertThat(new PDFTextStripper().getText(document).replaceAll("\\s+", " "))
                     .contains("Resúmenes IA validados (1)", "editado por el fisioterapeuta", "Evolución del dolor",
+                            "Calculado por el sistema",
                             "el fisioterapeuta lo confirma");
         }
     }
@@ -157,7 +168,7 @@ class AiSummaryReviewIntegrationTests extends AbstractIntegrationTest {
     void approvingTheTextAsItCameIsNotAnEdition() throws Exception {
         Long summaryId = generate(author);
 
-        perform(author, approve(summaryId, RecordingSummaryGenerator.SECTIONS.painEvolution()))
+        perform(author, approve(summaryId, RecordingSummaryGenerator.TEXTS.get("painEvolution")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.edited").value(false));
     }
@@ -262,10 +273,60 @@ class AiSummaryReviewIntegrationTests extends AbstractIntegrationTest {
 
         perform(author, approve(summaryId, "   ")).andExpect(status().isBadRequest());
         perform(author, approve(summaryId, "x".repeat(4001))).andExpect(status().isBadRequest());
+        // MEJ-24: exactly the sections of the summary, each one once
+        Map<String, String> missing = new LinkedHashMap<>(RecordingSummaryGenerator.TEXTS);
+        missing.remove("goals");
+        Map<String, String> unknown = new LinkedHashMap<>(RecordingSummaryGenerator.TEXTS);
+        unknown.put("diagnosis", "Otra sección");
+        String repeated = RecordingSummaryGenerator.approvalBody(RecordingSummaryGenerator.TEXTS)
+                .replace("]}", ",{\"key\":\"goals\",\"text\":\"Otra vez\"}]}");
+        for (String body : List.of(RecordingSummaryGenerator.approvalBody(missing),
+                RecordingSummaryGenerator.approvalBody(unknown), repeated)) {
+            perform(author, approveWith(summaryId, body)).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value(
+                            "Envíe cada sección del resumen una sola vez y con su texto."));
+        }
+        perform(author, approveWith(summaryId, "{\"sections\":[]}")).andExpect(status().isBadRequest());
+        perform(author, approveWith(summaryId, "{}")).andExpect(status().isBadRequest());
         perform(author, post("/api/ai-summaries/{id}/discard", summaryId).contentType(MediaType.APPLICATION_JSON)
                 .content("{}")).andExpect(status().isBadRequest());
         perform(author, discard(summaryId, "BORING")).andExpect(status().isBadRequest());
         assertThat(statusOf(summaryId)).isEqualTo("PENDING_REVIEW");
+    }
+
+    /** MEJ-24 (D179): a summary of HU-16, with its five sections and no facts, is still read, approved and exported. */
+    @Test
+    void aSummaryOfTheFirstFormatIsReadApprovedAndExportedWithItsFiveSections() throws Exception {
+        Long summaryId = jdbc.queryForObject("""
+                INSERT INTO ai_summaries (treatment_id, generated_by_id, generated_content, model, sessions_included,
+                                          last_session_sequence)
+                VALUES (?, ?, ?, 'claude-opus-5-5', 1, 1) RETURNING id""", Long.class, treatmentId, author.getId(),
+                TestClinicalText.encrypt(RecordingSummaryGenerator.V1_CONTENT));
+        String[] titles = {"Evolución del dolor", "Respuesta al tratamiento", "Intervenciones", "Asistencia",
+                "Puntos a revisar"};
+        perform(author, get("/api/treatments/{id}/ai-summaries", treatmentId))
+                .andExpect(jsonPath("$.summaries[0].format").value(1))
+                .andExpect(jsonPath("$.summaries[0].systemFacts").isEmpty())
+                .andExpect(jsonPath("$.summaries[0].sections[*].title", contains(titles)))
+                .andExpect(jsonPath("$.summaries[0].sections[0].text").value("La EVA bajó de 7/10 a 4/10."));
+
+        // The nine sections are not the ones of this summary
+        perform(author, approve(summaryId, EDITED_PAIN)).andExpect(status().isBadRequest());
+        Map<String, String> texts = new LinkedHashMap<>();
+        texts.put("painEvolution", "La EVA bajó de 7/10 a 4/10.");
+        texts.put("treatmentResponse", "La tolerancia fue buena.");
+        texts.put("interventions", "Se aplicó terapia manual.");
+        texts.put("attendance", "Tres sesiones realizadas de diez.");
+        texts.put("pointsToReview", "Revisar el objetivo de corto plazo.");
+        perform(author, approveWith(summaryId, RecordingSummaryGenerator.approvalBody(texts)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.format").value(1))
+                .andExpect(jsonPath("$.edited").value(false));
+
+        perform(author, get("/api/patients/{id}/clinical-record/export.json", patientId))
+                .andExpect(jsonPath("$.clinicalRecord.treatments[0].aiSummaries[0].sections[*].title",
+                        contains(titles)))
+                .andExpect(jsonPath("$.clinicalRecord.treatments[0].aiSummaries[0].systemFacts.length()").value(0));
     }
 
     @Test
@@ -284,28 +345,21 @@ class AiSummaryReviewIntegrationTests extends AbstractIntegrationTest {
 
     /** Approves with the sections of the model, except the pain evolution. */
     private static MockHttpServletRequestBuilder approve(Long summaryId, String painEvolution) {
-        var s = RecordingSummaryGenerator.SECTIONS;
-        String body = toJson(List.of(painEvolution, s.treatmentResponse(), s.interventions(), s.attendance(),
-                s.pointsToReview()));
+        return approveWith(summaryId, RecordingSummaryGenerator.approvalBody("painEvolution", painEvolution));
+    }
+
+    private static MockHttpServletRequestBuilder approveWith(Long summaryId, String body) {
         return post("/api/ai-summaries/{id}/approve", summaryId).contentType(MediaType.APPLICATION_JSON)
                 .content(body);
+    }
+
+    private static String sectionOf(String key) {
+        return "$.sections[?(@.key == '" + key + "')].text";
     }
 
     private static MockHttpServletRequestBuilder discard(Long summaryId, String reason) {
         return post("/api/ai-summaries/{id}/discard", summaryId).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"reason\":\"" + reason + "\"}");
-    }
-
-    private static String toJson(List<String> texts) {
-        List<String> keys = List.of("painEvolution", "treatmentResponse", "interventions", "attendance",
-                "pointsToReview");
-        StringBuilder json = new StringBuilder("{");
-        for (int i = 0; i < keys.size(); i++) {
-            json.append(i == 0 ? "" : ",").append('"').append(keys.get(i)).append("\":\"")
-                    .append(texts.get(i).replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n"))
-                    .append('"');
-        }
-        return json.append('}').toString();
     }
 
     private String statusOf(Long summaryId) {

@@ -1,4 +1,79 @@
-import { AiSummary, AiSummaryList, SummaryInput } from './ai-summary-api';
+import {
+  AiSummary,
+  AiSummaryList,
+  SummaryInput,
+  SummarySection,
+  SystemFacts,
+} from './ai-summary-api';
+
+/** The nine sections of a summary (MEJ-24). */
+export function fakeSections(): SummarySection[] {
+  return [
+    { key: 'synthesis', title: 'Síntesis', text: 'Menos dolor y mejor función que al inicio.' },
+    { key: 'initialState', title: 'Estado inicial', text: 'EVA 7/10 (valoración inicial).' },
+    {
+      key: 'painEvolution',
+      title: 'Evolución del dolor',
+      text: 'La EVA bajó de 7/10 en la valoración inicial a 4/10 en la sesión 4.',
+    },
+    {
+      key: 'functionalEvolution',
+      title: 'Evolución funcional',
+      text: 'La flexión de tronco ganó 15° (reevaluación 1).',
+    },
+    {
+      key: 'treatmentResponse',
+      title: 'Respuesta al tratamiento',
+      text: 'Tolerancia buena desde la sesión 2.',
+    },
+    {
+      key: 'interventions',
+      title: 'Intervenciones',
+      text: 'Terapia manual y TENS en cada sesión.',
+    },
+    { key: 'goals', title: 'Objetivos', text: 'Uno de dos objetivos logrado.' },
+    {
+      key: 'attendance',
+      title: 'Asistencia',
+      text: 'Cuatro sesiones realizadas de diez planificadas.',
+    },
+    {
+      key: 'pointsToReview',
+      title: 'Puntos a revisar',
+      text: 'Revisar el objetivo de corto plazo.\nComparar con la próxima reevaluación.',
+    },
+  ];
+}
+
+/** The five sections of a summary before MEJ-24. */
+export function fakeFirstFormatSections(): SummarySection[] {
+  const keys = [
+    'painEvolution',
+    'treatmentResponse',
+    'interventions',
+    'attendance',
+    'pointsToReview',
+  ];
+  return fakeSections().filter((section) => keys.includes(section.key));
+}
+
+export function fakeSystemFacts(overrides: Partial<SystemFacts> = {}): SystemFacts {
+  return {
+    initialPainScore: 7,
+    currentPainScore: 4,
+    completedSessions: 4,
+    plannedSessions: 10,
+    rescheduledSessions: 1,
+    missedSessions: 0,
+    goalsAchieved: 1,
+    goalsTotal: 2,
+    reassessmentDue: false,
+    sessionsSinceAssessment: 4,
+    reassessmentEvery: 6,
+    alerts: [],
+    ...overrides,
+  };
+}
 
 /** A pending AI summary (HU-16) of treatment 30. */
 export function fakeAiSummary(overrides: Partial<AiSummary> = {}): AiSummary {
@@ -11,13 +86,8 @@ export function fakeAiSummary(overrides: Partial<AiSummary> = {}): AiSummary {
     sessionsIncluded: 4,
     lastSessionSequence: 4,
     newerSessions: false,
-    sections: {
-      painEvolution: 'La EVA bajó de 7/10 en la evaluación inicial a 4/10 en la sesión 4.',
-      treatmentResponse: 'Tolerancia buena desde la sesión 2.',
-      interventions: 'Terapia manual y TENS en cada sesión.',
-      attendance: 'Cuatro sesiones realizadas de diez planificadas.',
-      pointsToReview: 'Revisar el objetivo de corto plazo.\nComparar con la próxima reevaluación.',
-    },
+    sections: fakeSections(),
+    systemFacts: fakeSystemFacts(),
     reviewedAt: null,
     reviewedBy: null,
     edited: false,
@@ -28,7 +98,13 @@ export function fakeAiSummary(overrides: Partial<AiSummary> = {}): AiSummary {
 }
 
 export function fakeAiSummaryList(overrides: Partial<AiSummaryList> = {}): AiSummaryList {
-  return { available: true, generationBlocked: null, summaries: [], ...overrides };
+  return {
+    available: true,
+    generating: false,
+    generationBlocked: null,
+    summaries: [],
+    ...overrides,
+  };
 }
 
 export function fakeSummaryInput(overrides: Partial<SummaryInput> = {}): SummaryInput {

@@ -92,8 +92,8 @@ public record AppProperties(
             String anthropicApiKey,
             @DefaultValue("claude-opus-5-5") @NotBlank String model,
             @DefaultValue("https://api.anthropic.com") @NotBlank String baseUrl,
-            @DefaultValue("90s") @NotNull Duration timeout,
-            @DefaultValue("8000") @Min(1024) @Max(128000) int maxTokens,
+            @DefaultValue("150s") @NotNull Duration timeout,
+            @DefaultValue("16000") @Min(1024) @Max(128000) int maxTokens,
             @DefaultValue("medium") @NotNull @Pattern(regexp = "low|medium|high|xhigh|max") String effort) {
 
         /** Whether there is a key: without it no request is ever sent. */

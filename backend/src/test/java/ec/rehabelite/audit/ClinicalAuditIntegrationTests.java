@@ -17,6 +17,7 @@ import ec.rehabelite.TestSessions;
 import ec.rehabelite.TestStaff;
 import ec.rehabelite.TestTreatments;
 import ec.rehabelite.TestUnique;
+import ec.rehabelite.aisummary.application.RecordingSummaryGenerator;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
@@ -836,7 +837,7 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
         assertSingleEntry(stranger, "ACCESS_DENIED", "ai-summaries", approved);
 
         perform(author, post("/api/ai-summaries/{id}/approve", approved).contentType(MediaType.APPLICATION_JSON)
-                .content(APPROVED_SECTIONS)).andExpect(status().isOk());
+                .content(RecordingSummaryGenerator.approvalBody("painEvolution", "La EVA bajó."))).andExpect(status().isOk());
         assertSingleEntry(author, "STATUS_CHANGE", "AiSummary", approved);
 
         Long discarded = generateSummary(author, treatmentId);
@@ -852,10 +853,6 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(status().isUnprocessableContent());
         assertThat(entriesOf(author)).hasSize(before);
     }
-
-    private static final String APPROVED_SECTIONS = """
-            {"painEvolution":"La EVA bajó.","treatmentResponse":"Buena tolerancia.","interventions":"TENS.",
-             "attendance":"Una sesión.","pointsToReview":"Ninguno."}""";
 
     private Long generateSummary(User author, Long treatmentId) throws Exception {
         String body = perform(author, post("/api/treatments/{id}/ai-summaries", treatmentId))

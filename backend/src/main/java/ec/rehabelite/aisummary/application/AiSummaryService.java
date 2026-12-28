@@ -11,19 +11,24 @@ import ec.rehabelite.auth.CurrentUserProvider;
 import ec.rehabelite.auth.StaffDirectory;
 import ec.rehabelite.clinicalrecords.TreatmentQueryPort;
 import ec.rehabelite.clinicalrecords.TreatmentSummary;
+import ec.rehabelite.clinicalrecords.TreatmentSummaryBasis;
 import ec.rehabelite.patients.PatientConsents;
 import ec.rehabelite.sessions.SessionSummary;
 import ec.rehabelite.sessions.TherapySessionQueryPort;
 import ec.rehabelite.shared.domain.BusinessRuleException;
 import ec.rehabelite.shared.domain.ExternalServiceException;
 import ec.rehabelite.shared.domain.ForbiddenOperationException;
+import ec.rehabelite.shared.domain.InvalidRequestException;
 import ec.rehabelite.shared.domain.ResourceNotFoundException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -51,6 +56,8 @@ public class AiSummaryService {
     static final String PENDING_EXISTS = "Ya hay un resumen pendiente de revisión para este tratamiento. "
             + "Valídelo o descártelo antes de generar otro.";
     static final String UNAVAILABLE = "El asistente de IA no está disponible en este momento. Intente más tarde.";
+    static final String IN_PROGRESS = "Ya se está generando un resumen de este tratamiento. Espere a que termine.";
+    static final String WRONG_SECTIONS = "Envíe cada sección del resumen una sola vez y con su texto.";
     static final String SUMMARY_NOT_FOUND = "El resumen no existe.";
     static final String ONLY_AUTHOR_APPROVES = "Solo el fisioterapeuta que generó el resumen puede validarlo.";
     static final String ONLY_AUTHOR_OR_RESPONSIBLE_DISCARDS = "Solo el fisioterapeuta que generó el resumen o el "
@@ -70,11 +77,19 @@ public class AiSummaryService {
     private final Clock clock;
 
     /**
+     * The treatments whose summary is being written now (MEJ-24). In memory: the clinic runs one instance, and the
+     * unique index of the pending summaries backs it.
+     */
+    private final Set<Long> inProgress = ConcurrentHashMap.newKeySet();
+
+    /**
      * The summaries of the treatment, the most recent first, without the discarded ones, and whether a new one can be
      * generated. Audits READ AiSummary of each listed summary.
      */
     @Transactional
     public SummariesView list(Long treatmentId) {
+        // Before the summaries: if it is no longer being written, the list below already has what was saved
+        boolean generating = inProgress.contains(treatmentId);
         TreatmentSummary treatment = treatment(treatmentId);
         List<AiSummary> summaries = repository.findByTreatmentIdAndStatusNotOrderByGeneratedAtDescIdDesc(treatmentId,
                 AiSummaryStatus.DISCARDED);
@@ -83,7 +98,7 @@ public class AiSummaryService {
         boolean anyCompleted = sessions.stream().anyMatch(SessionSummary::completed);
         boolean anyPending = summaries.stream().anyMatch(AiSummary::isPending);
         Optional<String> careDenial = patientConsents.careDenial(treatment.patientId());
-        String blocked = careDenial.orElseGet(() -> anyPending ? PENDING_EXISTS
+        String blocked = careDenial.orElseGet(() -> generating ? IN_PROGRESS : anyPending ? PENDING_EXISTS
                 : anyCompleted ? null : NO_COMPLETED_SESSION);
         Map<Long, String> names = namesOf(summaries);
         if (!summaries.isEmpty()) {
@@ -93,7 +108,7 @@ public class AiSummaryService {
         Reviewer reviewer = new Reviewer(currentUser().id(),
                 anyPending ? treatmentQueryPort.currentResponsible(treatmentId).orElse(null) : null,
                 careDenial.isEmpty());
-        return new SummariesView(generator.available(), blocked, summaries.stream()
+        return new SummariesView(generator.available(), generating, blocked, summaries.stream()
                 .map(summary -> viewOf(summary, names, lastSequence, reviewer))
                 .toList());
     }
@@ -101,10 +116,11 @@ public class AiSummaryService {
     /**
      * HU-17 (D107, D108): the physiotherapist who generated the summary approves it with its final sections, edited or
      * not; from then on it is part of the clinical record. 404 without the summary; 403, audited, for anyone else; 422
-     * when it was already reviewed or the patient cannot receive care. Audits STATUS_CHANGE AiSummary.
+     * when it was already reviewed or the patient cannot receive care; 400 unless the texts are exactly the sections of
+     * its format (MEJ-24: five in the summaries of HU-16, nine in the new ones). Audits STATUS_CHANGE AiSummary.
      */
     @Transactional
-    public SummaryView approve(Long summaryId, SummarySections sections) {
+    public SummaryView approve(Long summaryId, List<SectionText> finalTexts) {
         CurrentUser user = currentUser();
         AiSummary summary = lockedSummary(summaryId);
         if (!summary.getGeneratedById().equals(user.id())) {
@@ -115,7 +131,12 @@ public class AiSummaryService {
         patientConsents.careDenial(treatment.patientId()).ifPresent(reason -> {
             throw new BusinessRuleException(reason);
         });
-        summary.approve(user.id(), jsonMapper.writeValueAsString(sections.stripped()), Instant.now(clock));
+        Map<String, String> texts = new HashMap<>();
+        finalTexts.forEach(section -> texts.put(section.key(), section.text()));
+        SummarySections sections = Optional.of(texts).filter(byKey -> byKey.size() == finalTexts.size())
+                .flatMap(byKey -> SummarySections.of(sectionsOf(summary, jsonMapper).format(), byKey))
+                .orElseThrow(() -> new InvalidRequestException(WRONG_SECTIONS));
+        summary.approve(user.id(), sections.toJson(jsonMapper), Instant.now(clock));
         auditLogService.record(AuditAction.STATUS_CHANGE, AUDITED_ENTITY, summary.getId());
         return viewOf(summary, Map.of(user.id(), user.fullName()), lastSequenceOf(summary.getTreatmentId()),
                 new Reviewer(user.id(), null, true));
@@ -145,57 +166,70 @@ public class AiSummaryService {
     /** Exactly the text that would be sent to the model (D99). Audits READ Treatment. */
     @Transactional
     public SummaryInput input(Long treatmentId) {
-        SummaryInput input = inputOf(treatment(treatmentId));
+        SummaryInput input = dataOf(treatment(treatmentId)).input();
         auditLogService.record(AuditAction.READ, TREATMENT_ENTITY, treatmentId);
         return input;
     }
 
     /**
      * Asks the model for a summary and saves it as pending review. 404 without the treatment; 422 when the patient
-     * cannot receive care, there is a pending summary or no session took place; 503 when the assistant is not
+     * cannot receive care, there is a pending summary, another one is being written (MEJ-24) or no session took place;
+     * 503 when the assistant is not
      * available or fails, and then nothing is saved. Audits EXPORT Treatment when the data leaves for the model, and
      * CREATE AiSummary.
      */
     public SummaryView generate(Long treatmentId) {
         CurrentUser user = currentUser();
-        SummaryInput input = transactionTemplate.execute(status -> prepare(treatmentId));
+        if (!inProgress.add(treatmentId)) {
+            throw new BusinessRuleException(IN_PROGRESS);
+        }
+        try {
+            return generate(treatmentId, user);
+        } finally {
+            inProgress.remove(treatmentId);
+        }
+    }
+
+    private SummaryView generate(Long treatmentId, CurrentUser user) {
+        SummaryData data = transactionTemplate.execute(status -> prepare(treatmentId));
         SummaryGenerator.GeneratedSummary generated;
         try {
-            generated = generator.generate(input.text());
+            generated = generator.generate(data.input().text());
         } catch (SummaryGenerationException ex) {
             throw new ExternalServiceException(UNAVAILABLE, ex);
         }
         try {
-            return transactionTemplate.execute(status -> save(treatmentId, user, input, generated));
+            return transactionTemplate.execute(status -> save(treatmentId, user, data, generated));
         } catch (DataIntegrityViolationException ex) {
             // uq_ai_summaries_pending: another summary of the treatment was saved meanwhile
             throw new BusinessRuleException(PENDING_EXISTS);
         }
     }
 
-    private SummaryInput prepare(Long treatmentId) {
+    private SummaryData prepare(Long treatmentId) {
         TreatmentSummary treatment = treatment(treatmentId);
         patientConsents.careDenial(treatment.patientId()).ifPresent(reason -> {
             throw new BusinessRuleException(reason);
         });
         requireNoPending(treatmentId);
-        SummaryInput input = inputOf(treatment);
-        if (input.completedSessions() == 0) {
+        SummaryData data = dataOf(treatment);
+        if (data.input().completedSessions() == 0) {
             throw new BusinessRuleException(NO_COMPLETED_SESSION);
         }
         if (!generator.available()) {
             throw new ExternalServiceException(UNAVAILABLE, null);
         }
         auditLogService.record(AuditAction.EXPORT, TREATMENT_ENTITY, treatmentId);
-        return input;
+        return data;
     }
 
-    private SummaryView save(Long treatmentId, CurrentUser user, SummaryInput input,
+    private SummaryView save(Long treatmentId, CurrentUser user, SummaryData data,
             SummaryGenerator.GeneratedSummary generated) {
+        SummaryInput input = data.input();
         requireNoPending(treatmentId);
         AiSummary summary = repository.saveAndFlush(AiSummary.pending(treatmentId, user.id(),
-                jsonMapper.writeValueAsString(generated.sections()), generated.model(), input.sessionsIncluded(),
-                input.lastSessionSequence(), Instant.now(clock)));
+                generated.sections().toJson(jsonMapper), jsonMapper.writeValueAsString(data.facts()),
+                generated.model(), input.sessionsIncluded(), input.lastSessionSequence(), Instant.now(clock)));
         auditLogService.record(AuditAction.CREATE, AUDITED_ENTITY, summary.getId());
         return viewOf(summary, Map.of(user.id(), user.fullName()), input.lastSessionSequence(),
                 new Reviewer(user.id(), null, true));
@@ -239,9 +273,16 @@ public class AiSummaryService {
         }
     }
 
-    private SummaryInput inputOf(TreatmentSummary treatment) {
-        return SummaryInput.of(treatment, treatmentQueryPort.summaryBasis(treatment.id()),
-                sessionQueryPort.codedView(treatment.id()));
+    /** What is sent to the model and what the system calculated at the same moment. */
+    private record SummaryData(SummaryInput input, SystemFacts facts) {
+    }
+
+    private SummaryData dataOf(TreatmentSummary treatment) {
+        TreatmentSummaryBasis basis = treatmentQueryPort.summaryBasis(treatment.id());
+        SummaryInput input = SummaryInput.of(treatment, basis,
+                treatmentQueryPort.initialPainMap(treatment.id()).orElse(null),
+                sessionQueryPort.painMaps(treatment.id()), sessionQueryPort.codedView(treatment.id()));
+        return new SummaryData(input, SystemFacts.of(treatment, basis.facts(), input));
     }
 
     private TreatmentSummary treatment(Long treatmentId) {
@@ -257,7 +298,8 @@ public class AiSummaryService {
         return new SummaryView(summary.getId(), summary.getStatus(), summary.getGeneratedAt(),
                 summary.getGeneratedById(), names.get(summary.getGeneratedById()), summary.getModel(),
                 summary.getSessionsIncluded(), covered, covered != null && lastSequenceOfTreatment > covered,
-                sectionsOf(summary, jsonMapper), summary.getReviewedAt(), summary.getReviewedById(),
+                sectionsOf(summary, jsonMapper), factsOf(summary, jsonMapper), summary.getReviewedAt(),
+                summary.getReviewedById(),
                 summary.getReviewedById() == null ? null : names.get(summary.getReviewedById()),
                 edited(summary, jsonMapper), pending && author && reviewer.careAllowed(),
                 pending && (author || reviewer.userId().equals(reviewer.responsibleId())));
@@ -267,14 +309,30 @@ public class AiSummaryService {
     static SummarySections sectionsOf(AiSummary summary, JsonMapper jsonMapper) {
         String content = summary.getFinalContent() != null ? summary.getFinalContent()
                 : summary.getGeneratedContent();
-        return jsonMapper.readValue(content, SummarySections.class);
+        return SummarySections.fromJson(content, jsonMapper);
     }
 
     /** Whether the reviewer approved the summary with sections different from the ones the model wrote. */
     static boolean edited(AiSummary summary, JsonMapper jsonMapper) {
         return summary.getStatus() == AiSummaryStatus.APPROVED && summary.getFinalContent() != null
-                && !jsonMapper.readValue(summary.getFinalContent(), SummarySections.class)
-                        .equals(jsonMapper.readValue(summary.getGeneratedContent(), SummarySections.class));
+                && !SummarySections.fromJson(summary.getFinalContent(), jsonMapper)
+                        .equals(SummarySections.fromJson(summary.getGeneratedContent(), jsonMapper));
+    }
+
+    /** What the system calculated when it was generated, or null in a summary before MEJ-24. */
+    static SystemFacts factsOf(AiSummary summary, JsonMapper jsonMapper) {
+        return summary.getSystemFacts() == null ? null
+                : jsonMapper.readValue(summary.getSystemFacts(), SystemFacts.class);
+    }
+
+    /** The final text of a section, by its key (HU-17). */
+    public record SectionText(String key, String text) {
+
+        /** Never print clinical data, e.g. in logs or debugger views. */
+        @Override
+        public String toString() {
+            return "SectionText[key=" + key + "]";
+        }
     }
 
     /**
@@ -288,15 +346,18 @@ public class AiSummaryService {
 
     /**
      * @param available        whether the assistant can be used
+     * @param generating       whether a summary of the treatment is being written now (MEJ-24)
      * @param generationBlocked why a new summary cannot be generated now, or null
      */
-    public record SummariesView(boolean available, String generationBlocked, List<SummaryView> summaries) {
+    public record SummariesView(boolean available, boolean generating, String generationBlocked,
+            List<SummaryView> summaries) {
     }
 
     /**
      * @param lastSessionSequence the most recent session the summary read
      * @param newerSessions       whether the treatment has sessions after it
      * @param sections            the approved sections, or the generated ones while pending
+     * @param systemFacts         what the system calculated when it was generated, or null before MEJ-24
      * @param reviewedById        who approved it (HU-17), or null while pending
      * @param edited              whether it was approved with sections different from the ones the model wrote
      * @param canApprove          whether the authenticated user may approve it now (its author, while pending)
@@ -305,7 +366,8 @@ public class AiSummaryService {
      */
     public record SummaryView(Long id, AiSummaryStatus status, Instant generatedAt, Long generatedById,
             String generatedByName, String model, Integer sessionsIncluded, Integer lastSessionSequence,
-            boolean newerSessions, SummarySections sections, Instant reviewedAt, Long reviewedById,
+            boolean newerSessions, SummarySections sections, SystemFacts systemFacts, Instant reviewedAt,
+            Long reviewedById,
             String reviewedByName, boolean edited, boolean canApprove, boolean canDiscard) {
     }
 

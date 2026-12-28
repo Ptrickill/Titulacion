@@ -19,13 +19,16 @@ import { AiSummaryApi } from './ai-summary-api';
       <p class="note">
         <mat-icon aria-hidden="true">shield</mat-icon>
         <span>
-          Solo datos codificados del tratamiento y de sus sesiones: sin nombres, cédula, fechas, textos
-          libres, banderas amarillas ni el mapa del dolor. Al generar un resumen se envían a Anthropic,
-          que procesa los datos por encargo de la clínica.
+          Este es exactamente el texto que recibe el asistente. Solo lleva datos codificados: sin
+          nombres, identificación, fechas, datos de contacto, aseguradora, textos libres ni
+          archivos; la edad va por décadas. Al generar un resumen se envía a Anthropic, que procesa
+          los datos por encargo de la clínica.
         </span>
       </p>
       @if (input.hasValue()) {
-        <pre class="input" tabindex="0" aria-label="Texto que se enviará">{{ input.value().text }}</pre>
+        <pre class="input" tabindex="0" aria-label="Texto que se enviará">{{
+          input.value().text
+        }}</pre>
       } @else if (input.error()) {
         <p class="error" role="alert">
           <mat-icon aria-hidden="true">error</mat-icon>

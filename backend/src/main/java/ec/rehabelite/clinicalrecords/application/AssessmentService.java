@@ -385,6 +385,13 @@ public class AssessmentService {
         return comparison;
     }
 
+    /** The same comparison for an AI summary (MEJ-24), not audited here: the caller audits its read. */
+    @Transactional(readOnly = true)
+    public AssessmentComparison unauditedComparison(Long treatmentId) {
+        return comparisonOf(treatmentRepository.findSummaryById(treatmentId)
+                .orElseThrow(() -> new ResourceNotFoundException(TREATMENT_NOT_FOUND)));
+    }
+
     private AssessmentComparison comparisonOf(Treatment treatment) {
         Long treatmentId = treatment.getId();
         List<Assessment> assessments = assessmentRepository.findByTreatmentIdOrderByAssessedOnAscIdAsc(treatmentId);

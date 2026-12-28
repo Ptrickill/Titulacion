@@ -154,6 +154,15 @@ class DevSeedIntegrationTests {
                 .isZero();
     }
 
+    /** MEJ-24: a new database is born with the data consent 1.1 and the email consent 1.0, the versions in force. */
+    @Test
+    void seedsTheConsentsAtTheVersionsInForce() {
+        assertThat(jdbc.queryForList("""
+                SELECT DISTINCT consent_type || ' ' || text_version FROM patient_consents
+                WHERE replaced_at IS NULL ORDER BY 1""", String.class))
+                .containsExactly("DATA_PROCESSING 1.1", "EMAIL_COMMUNICATIONS 1.0");
+    }
+
     @Test
     void seedAccountsLogInWithTheDevSeedPassword() throws Exception {
         assertThat(jdbc.queryForList("SELECT password_hash FROM users WHERE email LIKE '%@dev-seed.rehabelite.test'",

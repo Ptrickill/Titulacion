@@ -177,6 +177,8 @@ final class ClinicalRecordPdf {
                 rows.add(List.of("Sesiones incluidas", s.sessionsIncluded() + ", hasta la sesión "
                         + s.lastSessionSequence()));
             }
+            s.systemFacts().forEach(fact -> rows.add(List.of("Calculado por el sistema · " + fact.title(),
+                    fact.text())));
             s.sections().forEach(section -> rows.add(List.of(section.title(), section.text())));
             pdf.table(FIELDS, rows, false);
             pdf.space(4);
