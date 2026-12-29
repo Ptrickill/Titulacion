@@ -27,7 +27,7 @@ import { PhysioHomeApi } from './physio-home-api';
   selector: 'app-physio-home',
   imports: [RouterLink, MatButtonModule, MatIconModule, MatProgressBarModule, HeroBanner, StatusBadge],
   templateUrl: './physio-home.html',
-  styleUrl: './physio-home.scss',
+  styleUrl: '../../../shared/ui/home-page.scss',
 })
 export class PhysioHome {
   private readonly auth = inject(AuthService);

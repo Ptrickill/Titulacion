@@ -19,7 +19,10 @@
     }
   }
   @if (treatment(); as t) {
-    <app-treatment-plan-card [treatment]="t" />
+    <app-treatment-plan-card
+      [treatment]="t"
+      (statusChanged)="record?.treatmentChanged({ id: t.id, status: $event })"
+    />
   } @else {
     <mat-progress-bar mode="indeterminate" aria-label="Cargando tratamiento" />
   }

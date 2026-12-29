@@ -22,6 +22,7 @@ import {
   AUDIT_ACTION_TONES,
   AUDIT_ACTIONS,
   entityLabel,
+  sortedByLabel,
 } from './audit-labels';
 import {
   AuditAction,
@@ -104,9 +105,10 @@ export class AuditLogList {
     const destroyRef = inject(DestroyRef);
     // The filter lists are a help: without them the log still loads
     this.api.users().subscribe({ next: (users) => this.users.set(users), error: () => undefined });
-    this.api
-      .entityTypes()
-      .subscribe({ next: (types) => this.entityTypes.set(types), error: () => undefined });
+    this.api.entityTypes().subscribe({
+      next: (types) => this.entityTypes.set(sortedByLabel(types)),
+      error: () => undefined,
+    });
 
     this.filters.valueChanges.pipe(takeUntilDestroyed(destroyRef)).subscribe(() => {
       if (this.filters.valid) {

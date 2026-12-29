@@ -228,6 +228,65 @@ describe('PersonFormDialog (MEJ-03, MEJ-02, MEJ-05)', () => {
       expect(selectedStep()).toBe(1);
     });
 
+    it('waits for the check of the national ID when "Siguiente" is pressed at once, and moves on by itself (RHE-61)', async () => {
+      await type('#person-national-id', '1710034065');
+      await next();
+
+      expect(selectedStep()).toBe(0);
+      expect(button('button.next').textContent).toContain('Comprobando…');
+      expect(button('button.next').getAttribute('aria-disabled')).toBe('true');
+      expect(element.querySelector('.actions [role="status"]')?.textContent).toContain(
+        'El formulario avanza al terminar.',
+      );
+
+      await pause();
+      answerMatches('nationalId');
+      await fixture.whenStable();
+      expect(selectedStep()).toBe(1);
+      expect(button('button.next').textContent).toContain('Siguiente');
+      expect(element.querySelector('.actions [role="status"]')?.textContent).toBe('');
+    });
+
+    it('stays with the usual notice when the check it waited for finds a duplicate (RHE-61)', async () => {
+      await type('#person-national-id', '1710034065');
+      await next();
+      await pause();
+      answerMatches('nationalId', [fakeMatch()]);
+      await fixture.whenStable();
+
+      expect(selectedStep()).toBe(0);
+      expect(element.querySelector('.duplicate')?.textContent).toContain(
+        'Ya existe un paciente registrado con esta cédula',
+      );
+      expect(errors()).toContain('La cédula ya está registrada.');
+      expect(button('button.next').textContent).toContain('Siguiente');
+    });
+
+    it('does not move on by itself if the national ID changes while it waits (RHE-61)', async () => {
+      await type('#person-national-id', '1710034065');
+      await next();
+      await type('#person-national-id', '1702000165');
+      expect(button('button.next').textContent).toContain('Siguiente');
+
+      await pause();
+      answerMatches('nationalId');
+      await fixture.whenStable();
+      expect(selectedStep()).toBe(0);
+    });
+
+    it('also waits for the check of the email (RHE-61)', async () => {
+      await passIdentification();
+      await fillPersonal();
+      await type('#person-email', 'otra.persona@correo.ec');
+      await next();
+      expect(selectedStep()).toBe(1);
+
+      await pause();
+      answerMatches('email');
+      await fixture.whenStable();
+      expect(selectedStep()).toBe(2);
+    });
+
     it('reads the birth date as dd/mm/aaaa, shows the age and rejects dates that do not exist', async () => {
       await passIdentification();
       const birthDate = component()['personal'].controls.birthDate;

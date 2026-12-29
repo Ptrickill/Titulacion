@@ -18,7 +18,9 @@ export type AuditAction =
   | 'RESET_REQUEST'
   | 'PASSWORD_RESET'
   | 'EMAIL_CHANGE'
-  | 'EMAIL_CONFIRMATION';
+  | 'EMAIL_CONFIRMATION'
+  | 'ANONYMIZATION'
+  | 'CONSENT_CODE_SENT';
 
 /** Entry of GET /api/audit-logs: metadata only, never clinical data. */
 export interface AuditLogEntry {

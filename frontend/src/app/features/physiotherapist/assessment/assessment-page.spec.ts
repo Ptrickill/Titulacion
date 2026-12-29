@@ -8,6 +8,8 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { of } from 'rxjs';
 import { provideEcDates } from '../../../shared/forms/ec-date-adapter';
+import { PATIENT_RECORD } from '../record/patient-record-context';
+import { AnamnesisTab } from './anamnesis-tab';
 import { Assessment } from './assessment-api';
 import { AssessmentPage } from './assessment-page';
 import { fakeAssessment, fakeAssessmentInProgress, fakeCatalog } from './assessment-testing';
@@ -20,6 +22,9 @@ describe('AssessmentPage (MEJ-08)', () => {
   let harness: RouterTestingHarness;
   let backend: HttpTestingController;
   let element: HTMLElement;
+  const record = { treatmentChanged: vi.fn() };
+  /** Whether the page opens inside the patient record. */
+  let inRecord: boolean;
 
   const clean = (node: Element | null | undefined) =>
     node?.textContent?.replace(/\s+/g, ' ').trim();
@@ -57,6 +62,8 @@ describe('AssessmentPage (MEJ-08)', () => {
   }
 
   beforeEach(() => {
+    record.treatmentChanged.mockReset();
+    inRecord = false;
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
@@ -68,6 +75,7 @@ describe('AssessmentPage (MEJ-08)', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideEcDates(),
+        { provide: PATIENT_RECORD, useFactory: () => (inRecord ? record : null) },
       ],
     });
     backend = TestBed.inject(HttpTestingController);
@@ -469,6 +477,7 @@ describe('AssessmentPage (MEJ-08)', () => {
   });
 
   it('chooses the ICD-10 diagnosis and the severity in the plan, and reads the page again once active (MEJ-13)', async () => {
+    inRecord = true;
     await open(fakeAssessmentInProgress());
     await openTab('Diagnóstico y plan');
     const plan = tabInstance(PlanTab);
@@ -494,6 +503,39 @@ describe('AssessmentPage (MEJ-08)', () => {
     await settle();
     expect(element.querySelector('.in-assessment')).toBeNull();
     expect(element.querySelector('.reassessment')).not.toBeNull();
+    // RHE-61: the header of the patient record follows it
+    expect(record.treatmentChanged).toHaveBeenCalledWith({
+      id: 30,
+      status: 'ACTIVE',
+      diagnosis: {
+        code: fakeAssessment().header.diagnosisCode,
+        description: fakeAssessment().header.diagnosisDescription,
+      },
+    });
+  });
+
+  it('keeps what is being typed in another tab when the assessment is completed, also if reading it fails (RHE-61)', async () => {
+    await open(fakeAssessmentInProgress());
+    const page = harness.fixture.debugElement.query(By.directive(AssessmentPage))
+      .componentInstance as AssessmentPage;
+    await openTab('Anamnesis');
+    const complaint = tabInstance(AnamnesisTab)['form'].controls.chiefComplaint;
+
+    page['onPainMap']([]);
+    complaint.setValue('Texto aún sin guardar');
+    backend
+      .expectOne('/api/treatments/30/assessment')
+      .flush(null, { status: 503, statusText: 'Service Unavailable' });
+    await settle();
+    expect(complaint.value).toBe('Texto aún sin guardar');
+    expect(element.querySelector('.in-assessment')).not.toBeNull();
+
+    // "Reintentar" of the notice reads it again
+    document.querySelector<HTMLButtonElement>('mat-snack-bar-container button')!.click();
+    backend.expectOne('/api/treatments/30/assessment').flush(fakeAssessment());
+    await settle();
+    expect(complaint.value).toBe('Texto aún sin guardar');
+    expect(element.querySelector('.in-assessment')).toBeNull();
   });
 
   it('does not save the plan without the diagnosis and the severity (MEJ-13)', async () => {
