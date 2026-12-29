@@ -171,6 +171,26 @@ El pico más alto (508 MB de RSS con 0,1 CPU, en las rondas de las cinco más pe
 until curl -fsS https://rehab-elite-api-pruebas.onrender.com/actuator/health; do sleep 15; done
 ```
 
+`npm run e2e:pruebas` ya hace esta espera.
+
+### Comprobación con Playwright (`e2e:pruebas`)
+
+PRU-01 (RHE-60). Se corre a mano, desde `frontend/`. Espera hasta 10 minutos a que el backend responda, abre el ingreso y el aviso de privacidad y, con cada rol que tenga sus credenciales, ingresa y abre su inicio.
+
+```powershell
+npx playwright install chromium                       # una vez
+$env:E2E_RECEPTION_EMAIL = "<correo>"                 # TODO: una cuenta de recepción de pruebas
+$env:E2E_RECEPTION_PASSWORD = "<contraseña>"          # TODO: su contraseña
+# E2E_PHYSIOTHERAPIST_*, E2E_PATIENT_* y E2E_DIRECTION_*, igual, con _EMAIL y _PASSWORD
+npm run e2e:pruebas
+```
+
+- Las variables viven solo en esa ventana de PowerShell. No van a `.env` ni al repositorio. Un rol sin credenciales aparece como omitido (`skipped`).
+- **Solo lee.** El navegador bloquea toda petición que no sea una lectura o el ingreso, así que no crea datos ni envía correos. El ingreso y las lecturas de datos clínicos quedan en la auditoría, como con cualquier usuario.
+- No guarda trazas, videos ni capturas, porque las credenciales son reales.
+- Si una cuenta del personal aún no aceptó las condiciones de uso, la prueba lo dice y se detiene: hay que aceptarlas a mano. La revisión de los datos personales se deja para "Más tarde".
+- `E2E_PRUEBAS_URL` cambia la dirección; sin ella, `https://pruebas.rehabeliteec.com`.
+
 ## Verificación después del despliegue
 
 En cada entorno, después del primer despliegue y de cualquier cambio en su Blueprint. `<web>` es la URL del frontend y `<api>` la del backend.

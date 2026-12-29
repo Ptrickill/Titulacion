@@ -85,16 +85,19 @@ El bloque del avatar, el nombre y el rol de la cabecera de `AppShell` es un bot�
 
 Ninguna vista se desplaza en horizontal a 390, 768, 1024, 1366, 1568 ni 1920 px. Una tabla ancha se desplaza dentro de su tarjeta, nunca la página.
 
-**Prueba de Playwright** (`frontend/e2e/layout.spec.ts`, `frontend/playwright.config.ts`): recorre las páginas públicas (login, aviso de privacidad y las de los enlaces de las cuentas) y, con cada cuenta del seed `dev`, todas las vistas de su rol, en los seis anchos. Falla si hay desplazamiento horizontal, si el contenido pasa el ancho máximo de su tipo (o no lo alcanza a 1920 px), si una etiqueta se corta (un texto con puntos suspensivos que no cabe o una etiqueta flotante más ancha que su campo) o si el encabezado fijo de una tabla no queda justo debajo de la cabecera. Solo lee; no simula la API. Corre en local contra una aplicación con el seed:
+**Prueba de Playwright** (`frontend/e2e/layout.spec.ts`, `frontend/playwright.config.ts`): recorre las páginas públicas (login, aviso de privacidad y las de los enlaces de las cuentas) y, con cada cuenta del seed `dev`, todas las vistas de su rol, en los seis anchos. Falla si hay desplazamiento horizontal, si el contenido pasa el ancho máximo de su tipo (o no lo alcanza a 1920 px), si una etiqueta se corta (un texto con puntos suspensivos que no cabe o una etiqueta flotante más ancha que su campo) o si el encabezado fijo de una tabla no queda justo debajo de la cabecera. Solo lee; no simula la API. Desde PRU-01 (RHE-60) corre en cada PR hacia `develop`, en el trabajo "E2E" de GitHub Actions. En local:
 
 ```powershell
-# desde frontend/, con el backend (perfil dev) y el frontend corriendo
+# desde frontend/: levanta una aplicación desechable en Docker, corre la prueba y la apaga
+npm run e2e -- --project=layout
+
+# contra una aplicación que ya corre con el perfil dev
 $env:E2E_BASE_URL = "http://localhost:4200"          # el frontend a revisar
 $env:E2E_SEED_PASSWORD = "<DEV_SEED_PASSWORD>"       # la contraseña de las cuentas del seed
 npm run e2e:layout
 ```
 
-Usa el Chrome instalado (`channel: 'chrome'`). Entrará a la CI con el trabajo de Playwright del sprint 6.
+Usa el Chromium de Playwright (`npx playwright install chromium`, una vez).
 
 ## 8. Antes y después
 
