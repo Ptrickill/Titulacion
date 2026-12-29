@@ -77,6 +77,10 @@ projects:
               # The site also answers at its onrender.com address
               - key: CORS_ALLOWED_ORIGINS
                 value: https://rehabeliteec.com,https://rehab-elite-web-demo.onrender.com
+              # The proxy of Render behind the rewrite of /api/* (TEC-21). Never the outbound ranges of the service
+              # (Connect > Outbound): other customers of Render connect from them and could forge their address
+              - key: TRUSTED_PROXY_RANGES
+                value: 74.220.48.0/24
               # Optional: empty, the AI assistant shows as not available. Set a spending limit in the Console first
               - key: ANTHROPIC_API_KEY
                 sync: false

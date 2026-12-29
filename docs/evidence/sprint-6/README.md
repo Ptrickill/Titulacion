@@ -29,6 +29,8 @@ Las mejoras están descritas en [`docs/user-stories.md`](../../user-stories.md) 
 | PRU-01 Pruebas de sistema con Playwright (5 pts) | RHE-60 | [#117](https://github.com/Ptrickill/Titulacion/pull/117) | — | 28/12/2026 21:10 | ✅ [ejecución](https://github.com/Ptrickill/Titulacion/actions/runs/52426056965) |
 | PRU-02 Regresión y corrección de defectos (3 pts) | RHE-61 | [#118](https://github.com/Ptrickill/Titulacion/pull/118) | — | 28/12/2026 23:58 | ✅ [ejecución](https://github.com/Ptrickill/Titulacion/actions/runs/52451363533) |
 
+Tras la prueba en `pruebas`, los dos entornos de Render llevan además el rango del proxy que necesita la auditoría (TEC-21, RHE-114).
+
 El cierre del sprint (DOC-13, 1 pt, RHE-62) sube la versión a 0.8.0 y corrige un detalle que apareció al revisar el PR #118: la cabecera del expediente muestra el diagnóstico nuevo cuando se corrige en un tratamiento ya activo. El sprint suma 33 puntos.
 
 ### Migraciones
@@ -50,7 +52,7 @@ Cada una tiene su prueba sobre una base en la versión anterior (`FlywayMigratio
 | 3 | Pruebas y cobertura | Totales del backend y del frontend | [Resultados de pruebas](#resultados-de-pruebas) | ✅ |
 | 4 | Análisis estático | Problemas de SonarQube Cloud, antes y después | [TEC-19](#tec-19--problemas-de-seguridad-y-fiabilidad-de-sonarqube-cloud) | ✅ |
 | 5 | Pantallas | Capturas de MEJ-22, MEJ-23 y MEJ-24 | [`mej-22`](../../screenshots/mej-22-single-activation-email/), [`mej-23`](../../screenshots/mej-23-full-icd10-catalog/) y [`mej-24`](../../screenshots/mej-24-richer-ai-summary/) | ✅ |
-| 6 | Verificación del despliegue | Cabeceras, 401 sin sesión e IP de la auditoría en el entorno `pruebas` | Comprobaciones de [`render.md`](../../deployment/render.md) | ⏳ |
+| 6 | Verificación del despliegue | Cabeceras, 401 sin sesión e IP de la auditoría, comprobadas en `pruebas` el 29/12/2026. Faltan la descarga del informe en PDF y la subida de un examen de casi 8 MB | Comprobaciones de [`render.md`](../../deployment/render.md) | ⏳ |
 | 7 | Tablero al cierre | Captura del tablero con las tareas terminadas | `tablero.png` | ⏳ |
 | 8 | Burndown | Gráfico de trabajo pendiente del sprint | `burndown.png` | ⏳ |
 | 9 | Acta | Revisión del sistema desplegado con la clínica y retrospectiva | `acta-revision-clinica.md` | ⏳ |

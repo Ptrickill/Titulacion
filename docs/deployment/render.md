@@ -90,7 +90,7 @@ Ningún valor real va en el repositorio. Los secretos son `sync: false` (Render 
 | `MAIL_FROM` | `sync: false` | `no-reply@rehabeliteec.com`, de un dominio verificado en Resend: ver "Remitente" en [correo.md](correo.md). |
 | `APP_FRONTEND_URL`, `CORS_ALLOWED_ORIGINS` | fijas | El dominio propio del entorno; CORS admite también la dirección `onrender.com` del mismo sitio. |
 | `ANTHROPIC_API_KEY` | `sync: false`, **solo en `demostracion`** | Opcional. Vacía, el asistente de IA se muestra como no disponible y nada sale. En `pruebas` no existe. Antes de cargarla, fijar un **límite de gasto mensual** en la Console de Anthropic (**Settings → Limits**) para la clave de la demostración. |
-| `TRUSTED_PROXY_RANGES` | no está en el Blueprint | Opcional. Direcciones o rangos CIDR de otros proxies, separados por comas, solo si la prueba de [IP del cliente](#ip-del-cliente-x-forwarded-for) lo pide. |
+| `TRUSTED_PROXY_RANGES` | `74.220.48.0/24` | Fija: el proxy de Render por el que pasa el rewrite de `/api/*`. Cambiarla solo si la prueba de [IP del cliente](#ip-del-cliente-x-forwarded-for) lo pide. |
 | `NODE_VERSION` (frontend) | `22` | Fija, la misma versión que la CI. |
 
 `PORT` la pone Render (10000) y el backend la lee (`server.port`).
@@ -238,14 +238,18 @@ Si alguna falla, pasar a la opción b (ver "Frontend: rutas y cabeceras") en otr
 
 El backend toma de `X-Forwarded-For` la IP de la auditoría y la del límite de enlaces de consentimiento no válidos, porque está detrás de los proxies de Render. Render **conserva** lo que el cliente escribe en la cabecera y **agrega** al final las direcciones reales: la primera prueba en `pruebas` (22/12/2026) registró la dirección falsa. Por eso el backend lee la cadena desde el final (`TrustedForwardedHeaderFilter`, TEC-21): omite los proxies conocidos de `app.proxies` (redes privadas y Cloudflare, que está delante de Render) y toma la primera dirección que no es uno de ellos. La cabecera `Forwarded` se ignora.
 
+El rewrite del sitio estático agrega otro salto: el backend recibe la petición desde `74.220.48.4` o `74.220.48.5`. Por eso los dos Blueprints ponen `TRUSTED_PROXY_RANGES=74.220.48.0/24`. Con ese rango, la prueba del 29/12/2026 en `pruebas` registró la IP de quien la hizo, aunque la petición llevaba una dirección falsa. Render no documenta este rango, así que puede cambiar. Las entradas anteriores conservan la IP del proxy: la auditoría no se modifica.
+
+**No agregar los rangos de Connect → Outbound** (en Virginia, `74.220.49.0/24` y `74.220.57.0/24`): desde ellos salen los servicios de todos los clientes de Render en la región, que podrían falsear su IP.
+
 Comprobarlo después de cada cambio en los proxies o en el dominio:
 
 ```bash
-curl -s -X POST <web>/api/auth/login -H "Content-Type: application/json" \
-  -H "X-Forwarded-For: 203.0.113.99" -d '{"email":"<correo>","password":"<contraseña>"}' > /dev/null
+curl -s -X POST <web>/api/auth/forgot-password -H "Content-Type: application/json" \
+  -H "X-Forwarded-For: 203.0.113.99" -d '{"email":"nadie@rehabeliteec.com"}'
 ```
 
-En "Auditoría", el `LOGIN` debe mostrar la IP pública de quien hizo la prueba (la que muestra cualquier página de "cuál es mi IP"):
+En "Auditoría", la "Solicitud de restablecimiento" debe mostrar la IP pública de quien hizo la prueba (la que muestra cualquier página de "cuál es mi IP"):
 
 | IP de la auditoría | Qué significa |
 |---|---|
