@@ -14,6 +14,23 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** Emails are stored in lower case, so the argument must already be normalized. */
     Optional<User> findByEmail(String email);
 
+    /**
+     * The BCrypt hash of an account, read without locking it, to compare the password before the login decides; empty
+     * for an unknown email and for an account pending activation. The email must already be normalized.
+     */
+    @Query("SELECT u.passwordHash FROM User u WHERE u.email = :email")
+    Optional<String> findPasswordHash(@Param("email") String email);
+
+    /** The account of a login, locked until the transaction ends (RHE-61). The email must already be normalized. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM User u WHERE u.email = :email")
+    Optional<User> findByEmailForUpdate(@Param("email") String email);
+
+    /** An account locked until the transaction ends, so simultaneous wrong passwords are all counted (RHE-61). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM User u WHERE u.id = :id")
+    Optional<User> findByIdForUpdate(@Param("id") Long id);
+
     boolean existsByEmail(String email);
 
     /** Accounts whose email or pending new email (MEJ-02) is the given one; both arguments already normalized. */

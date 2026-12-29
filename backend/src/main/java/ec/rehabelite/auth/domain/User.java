@@ -17,12 +17,18 @@ import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 /**
  * System account. The lockout policy lives here: after {@value #MAX_FAILED_ATTEMPTS} consecutive failed
  * logins the account is locked for {@link #LOCK_DURATION}.
+ * <p>
+ * Only the changed columns are written (RHE-61). Two operations on one account then never undo each other (a login
+ * does not enable an account deactivated meanwhile), and an update that keeps the email, a unique key, does not wait
+ * for the share lock that every audit entry of the account holds on its row: two of them used to deadlock.
  */
 @Entity
+@DynamicUpdate
 @Table(name = "users")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

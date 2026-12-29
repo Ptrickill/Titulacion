@@ -14,7 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * MEJ-20: checks the current password of an account in its own transaction, so a wrong password counts as a failed
- * login attempt (and may lock the account) even though the request that asked for it then fails and rolls back.
+ * login attempt (and may lock the account) even though the request that asked for it then fails and rolls back. The
+ * account is locked, so simultaneous wrong passwords are all counted (RHE-61). Callers must not hold a lock on it yet.
  */
 @Component
 @RequiredArgsConstructor
@@ -32,7 +33,7 @@ class PasswordCheckAttempts {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Outcome check(Long userId, String password) {
         Instant now = clock.instant();
-        User user = userRepository.findById(userId).orElseThrow();
+        User user = userRepository.findByIdForUpdate(userId).orElseThrow();
         if (user.isLocked(now)) {
             log.info("Password check rejected: locked account userId={}", userId);
             return Outcome.LOCKED;
