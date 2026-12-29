@@ -1,11 +1,25 @@
 import { InjectionToken } from '@angular/core';
+import { TreatmentStatus } from '../../../shared/clinical/treatment-labels';
+
+/** What the header of the record shows of a treatment, as a page inside the record just left it (RHE-61). */
+export interface TreatmentChange {
+  id: number;
+  status: TreatmentStatus;
+  /** Only when the page changed or read it; null while it is not defined. */
+  diagnosis?: { code: string; description: string } | null;
+}
+
+export interface PatientRecordContext {
+  /** Updates the header and its actions without loading the record, nor the page inside it, again. */
+  treatmentChanged(change: TreatmentChange): void;
+}
 
 /**
  * Provided by the patient record (MEJ-10): the pages shown inside one of its tabs (the assessment, the body chart,
  * the timeline) leave out their own page header, because the record already shows the patient, the treatment and the
- * tabs. Outside the record (an old link) they keep it.
+ * tabs. Outside the record (an old link) they keep it. A page that changes the treatment tells the record.
  */
-export const PATIENT_RECORD = new InjectionToken<true>('PATIENT_RECORD');
+export const PATIENT_RECORD = new InjectionToken<PatientRecordContext>('PATIENT_RECORD');
 
 /** A tab of the patient record: its label, its icon and the child routes that belong to it. */
 export interface RecordTab {

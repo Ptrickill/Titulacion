@@ -1,3 +1,6 @@
+@use 'breakpoints' as bp;
+
+// The "Inicio" pages: the physiotherapist (MEJ-10) and the reception (RHE-61)
 :host {
   display: flex;
   flex-direction: column;
@@ -102,5 +105,20 @@
 
   .today {
     grid-row: auto;
+  }
+}
+
+// Four indicators of the same size, two by two below `expanded`
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+
+  @include bp.from(expanded) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  @include bp.below(medium) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

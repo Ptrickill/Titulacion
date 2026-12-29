@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -11,7 +11,7 @@ import { StatusBadge } from '../../../shared/ui/status-badge';
 import { openChangeResponsibleDialog } from './change-responsible-dialog';
 import { openChangeStatusDialog } from './change-status-dialog';
 import { initialsOf, TREATMENT_STATUS_LABELS, TREATMENT_STATUS_TONES } from './clinical-labels';
-import { Treatment } from './clinical-record-api';
+import { Treatment, TreatmentStatus } from './clinical-record-api';
 import { TreatmentApi, TreatmentHistory } from './treatment-api';
 
 /**
@@ -32,6 +32,8 @@ export class TreatmentPlanCard {
   private readonly snackBar = inject(MatSnackBar);
 
   readonly treatment = input.required<Treatment>();
+  /** The status saved here, for the page that shows it elsewhere (the header of the patient record, RHE-61). */
+  readonly statusChanged = output<TreatmentStatus>();
 
   protected readonly statusLabels = TREATMENT_STATUS_LABELS;
   protected readonly statusTones = TREATMENT_STATUS_TONES;
@@ -90,6 +92,7 @@ export class TreatmentPlanCard {
     dialogResult.subscribe((history) => {
       if (history) {
         this.historyResource.set(history);
+        this.statusChanged.emit(history.status);
         this.snackBar.open(message, 'Cerrar', { duration: 5000 });
       }
     });

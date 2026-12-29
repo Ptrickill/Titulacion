@@ -690,6 +690,11 @@
       Cancelar
     </button>
     <span class="spacer"></span>
+    <span class="re-visually-hidden" role="status">{{
+      advancing()
+        ? 'Comprobando si los datos ya están registrados. El formulario avanza al terminar.'
+        : ''
+    }}</span>
     <button
       mat-stroked-button
       type="button"
@@ -701,9 +706,22 @@
       Anterior
     </button>
     @if (!isLastStep()) {
-      <button mat-flat-button type="button" class="next" (click)="next()">
-        Siguiente
-        <mat-icon iconPositionEnd aria-hidden="true">arrow_forward</mat-icon>
+      <!-- RHE-61: pressed during the check of a duplicate, it says so and moves on by itself -->
+      <button
+        mat-flat-button
+        type="button"
+        class="next"
+        [disabled]="advancing()"
+        disabledInteractive
+        (click)="next()"
+      >
+        @if (advancing()) {
+          <mat-spinner diameter="18" aria-hidden="true" />
+        }
+        {{ advancing() ? 'Comprobando…' : 'Siguiente' }}
+        @if (!advancing()) {
+          <mat-icon iconPositionEnd aria-hidden="true">arrow_forward</mat-icon>
+        }
       </button>
     } @else {
       <button mat-flat-button type="submit" class="submit" [disabled]="submitting()">

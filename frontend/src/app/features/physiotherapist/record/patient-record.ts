@@ -1,5 +1,13 @@
 import { DatePipe, DOCUMENT } from '@angular/common';
-import { afterRenderEffect, Component, computed, inject, signal, viewChild } from '@angular/core';
+import {
+  afterRenderEffect,
+  Component,
+  computed,
+  forwardRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -20,7 +28,13 @@ import {
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { StatusBadge } from '../../../shared/ui/status-badge';
 import { ClinicalRecordApi } from '../clinical-records/clinical-record-api';
-import { PATIENT_RECORD, RECORD_TABS, RecordTab } from './patient-record-context';
+import {
+  PATIENT_RECORD,
+  PatientRecordContext,
+  RECORD_TABS,
+  RecordTab,
+  TreatmentChange,
+} from './patient-record-context';
 
 /** How long the `blob:` address of the reimbursement form lives (MEJ-21): enough to load it in its tab. */
 export const REIMBURSEMENT_FORM_URL_LIFETIME_MS = 5 * 60 * 1000;
@@ -62,11 +76,11 @@ interface RecordTreatment {
     EmptyState,
     StatusBadge,
   ],
-  providers: [{ provide: PATIENT_RECORD, useValue: true }],
+  providers: [{ provide: PATIENT_RECORD, useExisting: forwardRef(() => PatientRecord) }],
   templateUrl: './patient-record.html',
   styleUrl: './patient-record.scss',
 })
-export class PatientRecord {
+export class PatientRecord implements PatientRecordContext {
   private readonly router = inject(Router);
   private readonly api = inject(ClinicalRecordApi);
   private readonly params = toSignal(inject(ActivatedRoute).paramMap, { requireSync: true });
@@ -86,6 +100,9 @@ export class PatientRecord {
     params: () => this.patientId(),
     stream: ({ params }) => this.api.findRecord(params),
   });
+
+  /** RHE-61: what the pages of the record changed since it was read, by treatment. */
+  private readonly changes = signal<ReadonlyMap<number, TreatmentChange>>(new Map());
 
   private readonly url = toSignal(
     this.router.events.pipe(
@@ -110,7 +127,16 @@ export class PatientRecord {
           },
         ]
       : [];
-    return [...all, ...previousTreatments].map((treatment) => ({
+    const changes = this.changes();
+    const latest = [...all, ...previousTreatments].map((treatment) => {
+      const change = changes.get(treatment.id);
+      return {
+        ...treatment,
+        status: change?.status ?? treatment.status,
+        diagnosis: change?.diagnosis ?? treatment.diagnosis,
+      };
+    });
+    return latest.map((treatment) => ({
       id: treatment.id,
       // MEJ-13: a treatment in assessment, or abandoned during it, has no diagnosis yet
       label: treatment.diagnosis
@@ -199,6 +225,12 @@ export class PatientRecord {
         });
       },
     });
+  }
+
+  treatmentChanged(change: TreatmentChange): void {
+    this.changes.update((changes) =>
+      new Map(changes).set(change.id, { ...changes.get(change.id), ...change }),
+    );
   }
 
   /** Another treatment of the patient opens its summary. */

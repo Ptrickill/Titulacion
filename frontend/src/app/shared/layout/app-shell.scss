@@ -138,6 +138,8 @@
   align-items: center;
   gap: 16px;
   box-sizing: border-box;
+  // Never shorter than its content: the column would shrink it and cut the greeting
+  flex: none;
   min-height: var(--re-header-height);
   padding: 0 24px;
   background: var(--re-card);
@@ -272,12 +274,9 @@
   border-bottom: 1px solid var(--re-gray-200);
 }
 
-.logout {
+.logout,
+.logout mat-icon {
   color: var(--re-danger);
-
-  mat-icon {
-    color: var(--re-danger);
-  }
 }
 
 // ---------------------------------------------------------------- page
@@ -311,13 +310,15 @@
   }
 }
 
-// Compact windows: only the avatar is shown; the button keeps its accessible name
+// Compact windows: only the avatar is shown; the button keeps its accessible name. The role goes to its menu, so a
+// long name fits in the two lines of the header (RHE-61)
 @include bp.below(medium) {
   .user {
     padding-left: 8px;
     border-left: none;
   }
 
+  .role-badge,
   .user-text,
   .user-caret {
     display: none;

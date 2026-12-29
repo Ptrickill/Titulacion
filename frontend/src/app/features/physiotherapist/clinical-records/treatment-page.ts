@@ -39,7 +39,8 @@ export class TreatmentPage {
   private readonly patientId = Number(this.params.get('patientId'));
   private readonly treatmentId = Number(this.params.get('treatmentId'));
   /** MEJ-10: inside the patient record ("Plan y asignación" of the summary), without the patient card. */
-  protected readonly inRecord = inject(PATIENT_RECORD, { optional: true }) !== null;
+  protected readonly record = inject(PATIENT_RECORD, { optional: true });
+  protected readonly inRecord = this.record !== null;
   protected readonly backLink = this.inRecord
     ? `/physio/patients/${this.patientId}/treatments/${this.treatmentId}/summary`
     : '/physio/patients';

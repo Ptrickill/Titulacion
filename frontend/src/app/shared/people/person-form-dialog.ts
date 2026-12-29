@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal, viewChild } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { Component, computed, DestroyRef, inject, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
   AsyncValidatorFn,
@@ -28,7 +28,20 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatStepper, MatStepperModule } from '@angular/material/stepper';
 import { STEPPER_GLOBAL_OPTIONS } from '@angular/cdk/stepper';
 import { RouterLink } from '@angular/router';
-import { catchError, map, Observable, of, startWith, switchMap, timer } from 'rxjs';
+import {
+  catchError,
+  filter,
+  finalize,
+  map,
+  merge,
+  Observable,
+  of,
+  startWith,
+  switchMap,
+  take,
+  takeUntil,
+  timer,
+} from 'rxjs';
 import { problemDetailMessage } from '../../core/http/problem-detail';
 import { RELATIONSHIP_LABELS, RELATIONSHIPS } from '../legal/privacy-labels';
 import { AddressFields, addressValueOf, createAddressForm } from '../forms/address-fields';
@@ -384,6 +397,9 @@ export class PersonFormDialog {
   });
 
   protected readonly submitting = signal(false);
+  /** RHE-61: "Siguiente" was pressed while the step was being checked. */
+  protected readonly advancing = signal(false);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly selectedIndex = signal(0);
 
@@ -832,10 +848,35 @@ export class PersonFormDialog {
     this.stepper().previous();
   }
 
-  /** Shows the errors of the current step; the linear stepper moves on only when the step is valid. */
+  /**
+   * Shows the errors of the current step; the linear stepper moves on only when the step is valid. While the national
+   * ID, the passport or the email is still being checked, it waits and moves on by itself if the step ends up valid
+   * (RHE-61); changing a field or the step meanwhile cancels it.
+   */
   protected next(): void {
-    this.groupOf(this.steps()[this.selectedIndex()])?.markAllAsTouched();
-    this.stepper().next();
+    if (this.advancing()) {
+      return;
+    }
+    const group = this.groupOf(this.steps()[this.selectedIndex()]);
+    group?.markAllAsTouched();
+    if (!group?.pending) {
+      this.stepper().next();
+      return;
+    }
+    this.advancing.set(true);
+    group.statusChanges
+      .pipe(
+        filter((status) => status !== 'PENDING'),
+        take(1),
+        takeUntil(merge(group.valueChanges, this.stepper().selectionChange)),
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.advancing.set(false)),
+      )
+      .subscribe((status) => {
+        if (status === 'VALID') {
+          this.stepper().next();
+        }
+      });
   }
 
   protected goTo(step: StepKey): void {

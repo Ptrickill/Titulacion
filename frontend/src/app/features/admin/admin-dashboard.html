@@ -1,0 +1,105 @@
+<app-hero-banner eyebrow="Rehab Elite clínica" [title]="greeting()" [message]="message()" />
+
+@if (stats.error() && !stats.isLoading()) {
+  <p class="muted" role="alert">
+    No se pudieron cargar los indicadores de los pacientes.
+    <button mat-button type="button" (click)="stats.reload()">Reintentar</button>
+  </p>
+} @else {
+  @let counts = stats.hasValue() ? stats.value() : null;
+  <section class="stats" aria-label="Indicadores de los pacientes" [attr.aria-busy]="!counts">
+    <app-stat-card
+      compact
+      label="Pacientes registrados"
+      [value]="counts?.patients ?? '—'"
+      icon="group"
+      tone="info"
+    />
+    <app-stat-card
+      compact
+      label="Portal activo"
+      [value]="counts?.portalActive ?? '—'"
+      icon="how_to_reg"
+      tone="teal"
+    />
+    <app-stat-card
+      compact
+      label="Portal pendiente"
+      [value]="counts?.portalPending ?? '—'"
+      icon="schedule_send"
+      tone="warning"
+    />
+    <app-stat-card
+      compact
+      label="Sin acceso al portal"
+      [value]="counts?.withoutPortal ?? '—'"
+      icon="person_off"
+      tone="purple"
+    />
+  </section>
+}
+
+<div class="grid">
+  <section class="card today" aria-labelledby="today-title">
+    <h2 id="today-title"><mat-icon aria-hidden="true">today</mat-icon> Citas de hoy</h2>
+    @if (agenda.error() && !agenda.isLoading()) {
+      <p class="muted" role="alert">
+        No se pudieron cargar las citas.
+        <button mat-button type="button" (click)="agenda.reload()">Reintentar</button>
+      </p>
+    } @else if (agenda.hasValue()) {
+      @if (today().length > 0) {
+        <ul class="list">
+          @for (appointment of today(); track appointment.id) {
+            <li>
+              <span class="time">{{ appointment.start }}</span>
+              <span class="who">
+                <strong>{{ appointment.patientName }}</strong>
+                <span class="muted"
+                  >{{ typeLabels[appointment.type] }} ·
+                  {{ appointment.physiotherapistName ?? 'Fisioterapeuta' }}</span
+                >
+              </span>
+              @if (appointment.consentPending) {
+                <app-status-badge label="Consentimiento pendiente" tone="warning" />
+              }
+              <app-status-badge
+                [label]="statusLabels[appointment.status]"
+                [tone]="statusTones[appointment.status]"
+              />
+              <a
+                mat-stroked-button
+                [routerLink]="['/admin/patients', appointment.patientId]"
+                [attr.aria-label]="'Ficha de ' + appointment.patientName"
+                >Ficha</a
+              >
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="muted">No hay citas para hoy.</p>
+      }
+    } @else {
+      <mat-progress-bar mode="indeterminate" aria-label="Cargando las citas de hoy" />
+    }
+  </section>
+
+  <nav class="card quick" aria-labelledby="quick-title">
+    <h2 id="quick-title"><mat-icon aria-hidden="true">bolt</mat-icon> Accesos rápidos</h2>
+    <button mat-flat-button type="button" (click)="registerPatient()">
+      <mat-icon aria-hidden="true">person_add</mat-icon> Registrar paciente
+    </button>
+    <a mat-stroked-button routerLink="/admin/agenda">
+      <mat-icon aria-hidden="true">calendar_month</mat-icon> Agenda de citas
+    </a>
+    <a mat-stroked-button routerLink="/admin/patients">
+      <mat-icon aria-hidden="true">group</mat-icon> Registro de Pacientes
+    </a>
+    <a mat-stroked-button routerLink="/admin/equipment">
+      <mat-icon aria-hidden="true">precision_manufacturing</mat-icon> Equipos
+    </a>
+    <a mat-stroked-button routerLink="/admin/audit">
+      <mat-icon aria-hidden="true">policy</mat-icon> Auditoría
+    </a>
+  </nav>
+</div>

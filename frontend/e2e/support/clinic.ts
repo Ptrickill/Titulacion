@@ -1,6 +1,6 @@
 import { expect, type APIRequestContext } from '@playwright/test';
 import { ACTIVATION_SUBJECT, CONSENT_SUBJECT, Mailbox, tokenOf } from './mailbox';
-import { ADDRESS, newPassword, newPerson, type Person } from './people';
+import { ADDRESS, letters, newPassword, newPerson, type Person } from './people';
 import { quitoDate } from './quito';
 
 /**
@@ -166,10 +166,15 @@ export class Clinic {
   }
 
   /** A completed session of today. */
-  async session(by: StaffMember, treatmentId: number, painScore: number): Promise<void> {
+  async session(
+    by: StaffMember,
+    treatmentId: number,
+    painScore: number,
+    sessionTime = '08:00',
+  ): Promise<void> {
     await this.send(by, 'post', `/api/treatments/${treatmentId}/therapy-sessions`, {
       sessionDate: quitoDate(),
-      sessionTime: '08:00',
+      sessionTime,
       sessionType: 'Terapia manual',
       clinicalObservations: 'Nota interna sintética.',
       patientInstructions: PORTAL_INSTRUCTION,
@@ -200,6 +205,25 @@ export class Clinic {
       type: 'FOLLOW_UP',
     });
     return { date, start };
+  }
+
+  /** An ultrasound of this test alone, so its reservations never meet those of another one. */
+  async equipment(): Promise<{ name: string; code: string }> {
+    const suffix = letters(8);
+    const unit = { name: `Ultrasonido ${suffix}`, code: `US-${suffix.toUpperCase()}` };
+    await this.send('seed', 'post', '/api/equipment/units', { ...unit, type: 'ULTRASOUND' });
+    return unit;
+  }
+
+  /** What the server answers to a request that the pages do not even let make. */
+  async answer(
+    as: Account,
+    method: 'post' | 'put' | 'patch',
+    path: string,
+    data: object,
+  ): Promise<{ status: number; body: string }> {
+    const response = await this.request[method](path, { data, headers: await this.bearer(as) });
+    return { status: response.status(), body: await response.text() };
   }
 
   private async send<T>(

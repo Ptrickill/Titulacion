@@ -14,6 +14,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Pruebas de sistema (PRU-01, RHE-60):** los flujos de los cuatro roles se prueban con Playwright en Chromium, Firefox, Edge y WebKit, contra una aplicación real que `npm run e2e` levanta en Docker y borra al terminar. Corren en cada PR hacia `develop` (Chromium) y, con los cuatro navegadores, en los PR hacia `main`, a mano y cada noche. `npm run e2e:pruebas` comprueba el entorno `pruebas` sin modificar nada. La aplicación no cambia.
 
+- **Inicio de la recepción (RHE-61):** muestra las citas de hoy, los indicadores de los pacientes y los accesos a sus tareas, en lugar del aviso "próximamente".
+
 ### Cambiado
 
 - **Resumen de IA más completo (MEJ-24, RHE-113):** el resumen pasa de cinco a nueve secciones (síntesis, estado inicial, evolución del dolor y funcional, respuesta al tratamiento, intervenciones, objetivos, asistencia y puntos a revisar) y se apoya también en las valoraciones, el mapa del dolor, los antecedentes y la anamnesis codificados, y los objetivos. Encima de cada resumen, "Calculado por el sistema" muestra la EVA, la asistencia, los objetivos, la reevaluación y las alertas (V32, `ai_summaries.system_facts`). Los resúmenes anteriores se siguen leyendo, validando y exportando. Si la respuesta se corta, la pestaña sigue en "Sintetizando…" y busca el resumen cada 10 segundos, hasta 5 minutos; el servidor no admite dos generaciones a la vez del mismo tratamiento.
@@ -26,6 +28,12 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### Corregido
 
+- **Ingreso con la misma cuenta a la vez (RHE-61):** dos ingresos correctos simultáneos ya no responden 500, y los intentos fallidos simultáneos se cuentan todos, así que ya no esquivan el bloqueo de cinco. Lo mismo vale para la contraseña actual al cambiar el propio correo.
+- **Cambios simultáneos de una cuenta (RHE-61):** un cambio ya no deshace otro hecho a la vez (por ejemplo, un ingreso que volvía a activar una cuenta recién desactivada).
+- **Cabecera del expediente (RHE-61):** al completar la valoración, o al cambiar el estado en "Plan y asignación", se actualiza sin volver a abrir la página y ofrece "Registrar sesión". Lo escrito en otras pestañas de la valoración se conserva.
+- **"Siguiente" al registrar a una persona (RHE-61):** si se pulsa mientras se comprueba la cédula o el correo, el formulario lo indica y avanza al terminar.
+- **Auditoría en español (RHE-61):** todas las acciones, entidades y áreas tienen su etiqueta, también en los filtros. Faltaban "Anonimización" y "Código de consentimiento enviado".
+- **Saludo en el teléfono (RHE-61):** un nombre largo ya no queda cortado en la cabecera.
 - **Memoria al subir imágenes de exámenes (TEC-20, RHE-110):** una imagen grande ya no agota los 512 MB del backend en Render. La imagen se lee reducida: como máximo 16 megapíxeles y 48 MB, y nunca por debajo de 2000 px de lado salvo una imagen PNG con transparencia o de 16 bits. Las subidas de exámenes se procesan de a una, también los PDF: el turno cubre la subida completa (el archivo se lee de la petición solo dentro del turno) y se espera fuera de la transacción; una subida espera su turno hasta 2 minutos y después responde 503 sin guardar nada (`app.exams.processing-wait`). Un archivo que el examen no admite (demasiado grande, examen lleno) se rechaza sin esperar. Un JPG de varios barridos (progresivo) cuyo búfer pasaría de 40 MB responde 422 y pide guardarlo como JPG estándar o PNG. La página de exámenes sube los archivos de a uno ("En espera") y sigue con los demás si uno falla. El Dockerfile limita el montón de la JVM al 37,5 %, usa solo el compilador C1 y devuelve la memoria nativa de cada imagen al terminar.
 
 ### Seguridad
