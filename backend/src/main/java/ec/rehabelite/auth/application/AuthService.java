@@ -82,7 +82,7 @@ public class AuthService {
     private record Decision(LoginResult result, boolean outdated) {
 
         static final Decision REJECTED = new Decision(null, false);
-        static final Decision OUTDATED = new Decision(null, true);
+        static final Decision COMPARE_AGAIN = new Decision(null, true);
 
     }
 
@@ -91,7 +91,7 @@ public class AuthService {
         Instant now = clock.instant();
         Optional<User> found = userRepository.findByEmailForUpdate(email);
         if (!Objects.equals(comparedHash, found.map(User::getPasswordHash).orElse(null))) {
-            return Decision.OUTDATED;
+            return Decision.COMPARE_AGAIN;
         }
         if (found.isEmpty()) {
             log.info("Login rejected: unknown account");
