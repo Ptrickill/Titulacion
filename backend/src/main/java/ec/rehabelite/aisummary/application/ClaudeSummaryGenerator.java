@@ -27,8 +27,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Adapter of {@link SummaryGenerator} with the official Anthropic SDK (HU-16, D101, adjustments B and C). It asks for
- * the five sections with a JSON schema ({@code output_config.format}), the configured effort, one retry of the SDK and
- * the configured timeout; above 16000 max tokens it streams. A refusal of the model is answered by the server-side
+ * the nine sections with a JSON schema ({@code output_config.format}), the configured effort and the configured timeout;
+ * above 16000 max tokens it streams. A request is never retried (MEJ-24): after a timeout the model may have already
+ * written, and been paid for, an answer nobody read. A refusal of the model is answered by the server-side
  * fallback model ({@code fallbacks: "default"}). Without an API key it is not available and never builds a client.
  * <p>
  * Nothing about the input or the answer reaches the logs or the exception: only the HTTP status or the type of the
@@ -42,16 +43,33 @@ class ClaudeSummaryGenerator implements SummaryGenerator, AutoCloseable {
 
     static final String SYSTEM_PROMPT = """
             Eres un asistente que redacta resúmenes clínicos para los fisioterapeutas de una clínica de fisioterapia. \
-            Recibirás solo datos codificados de un tratamiento y de sus sesiones, sin datos que identifiquen al \
-            paciente. Escribe en español, en tono clínico y conciso, un resumen en cinco secciones: painEvolution \
-            (evolución del dolor según la escala EVA), treatmentResponse (respuesta al tratamiento: comparación con la \
-            sesión anterior, tolerancia, mediciones y objetivos), interventions (intervenciones aplicadas y ejercicios \
-            para casa), attendance (asistencia: sesiones realizadas, reprogramadas y no asistidas frente a las \
-            planificadas) y pointsToReview (puntos que el fisioterapeuta podría revisar).
-            Reglas: usa solo los datos recibidos y no inventes ninguno; no propongas diagnósticos nuevos ni indiques \
-            tratamientos; cita el número de sesión cuando te refieras a una; si una sección no tiene datos, dilo en una \
-            oración; escribe texto plano, sin Markdown, sin viñetas con símbolos y sin HTML. El fisioterapeuta revisará \
-            y validará el resumen antes de usarlo.""";
+            Recibirás solo datos codificados de un tratamiento, de sus valoraciones y de sus sesiones, sin datos que \
+            identifiquen al paciente. Los porcentajes, los grados, los cambios y las metas alcanzadas ya vienen \
+            calculados por el sistema: úsalos tal como llegan y no los recalcules.
+
+            Escribe en español, en tono clínico y conciso, un resumen en nueve secciones:
+            synthesis: síntesis del caso y de su evolución, en tres a cinco oraciones.
+            initialState: estado inicial, con la anamnesis, los antecedentes, la valoración inicial y la EVA inicial.
+            painEvolution: evolución del dolor según la EVA y el mapa del dolor por zonas.
+            functionalEvolution: evolución de la goniometría, la fuerza, las pruebas especiales y las escalas entre \
+            valoraciones y en las mediciones de las sesiones.
+            treatmentResponse: respuesta al tratamiento, con la comparación con la sesión anterior y la tolerancia.
+            interventions: intervenciones aplicadas, material, tipos de equipo y ejercicios para casa.
+            goals: objetivos, con su meta, su valor actual y su estado.
+            attendance: sesiones realizadas, reprogramadas y no asistidas frente a las planificadas, y si hay una \
+            reevaluación pendiente.
+            pointsToReview: puntos que el fisioterapeuta podría revisar: alertas, cambios llamativos, datos que se \
+            contradicen y los datos que faltan.
+
+            Reglas:
+            Usa solo los datos recibidos; no inventes, no supongas ni completes ninguno.
+            Cita entre paréntesis el dato en que se apoya cada afirmación, por ejemplo (sesión 12), (valoración \
+            inicial) o (reevaluación 2).
+            Si falta un dato que la sección necesita, escribe "Sin dato: " y cuál falta, y menciónalo también en \
+            pointsToReview.
+            No propongas diagnósticos ni indiques tratamientos, y no atribuyas causas que los datos no muestren.
+            Escribe texto plano, sin Markdown, sin viñetas con símbolos y sin HTML.
+            El fisioterapeuta revisará y validará el resumen antes de usarlo.""";
 
     private static final Map<String, String> SECTIONS = sections();
     private static final Logger log = LoggerFactory.getLogger(ClaudeSummaryGenerator.class);
@@ -67,7 +85,7 @@ class ClaudeSummaryGenerator implements SummaryGenerator, AutoCloseable {
                 .apiKey(this.properties.anthropicApiKey())
                 .baseUrl(this.properties.baseUrl())
                 .timeout(this.properties.timeout())
-                .maxRetries(1)
+                .maxRetries(0)
                 .build() : null;
     }
 
@@ -93,12 +111,13 @@ class ClaudeSummaryGenerator implements SummaryGenerator, AutoCloseable {
                 .collect(Collectors.joining());
         SummarySections sections;
         try {
-            sections = jsonMapper.readValue(json, SummarySections.class);
+            sections = SummarySections.of(SummaryFormat.CURRENT, SummarySections.texts(jsonMapper.readTree(json)))
+                    .orElse(null);
         } catch (JacksonException ex) {
             log.warn("AI summary answer is not the expected JSON cause={}", ex.getClass().getName());
             throw new SummaryGenerationException("malformed answer");
         }
-        if (sections == null || !sections.complete()) {
+        if (sections == null) {
             log.warn("AI summary answer misses a section");
             throw new SummaryGenerationException("incomplete answer");
         }
@@ -156,12 +175,19 @@ class ClaudeSummaryGenerator implements SummaryGenerator, AutoCloseable {
 
     private static Map<String, String> sections() {
         Map<String, String> sections = new LinkedHashMap<>();
-        sections.put("painEvolution", "Evolución del dolor según la EVA, en texto plano.");
+        sections.put("synthesis", "Síntesis del caso y de su evolución, en tres a cinco oraciones.");
+        sections.put("initialState", "Estado inicial: anamnesis, antecedentes, valoración inicial y EVA inicial.");
+        sections.put("painEvolution", "Evolución del dolor según la EVA y el mapa del dolor por zonas.");
+        sections.put("functionalEvolution",
+                "Evolución de la goniometría, la fuerza, las pruebas especiales y las escalas.");
         sections.put("treatmentResponse",
-                "Respuesta al tratamiento: comparación con la sesión anterior, tolerancia, mediciones y objetivos.");
-        sections.put("interventions", "Intervenciones aplicadas y ejercicios para casa.");
-        sections.put("attendance", "Asistencia: realizadas, reprogramadas y no asistidas frente a las planificadas.");
-        sections.put("pointsToReview", "Puntos que el fisioterapeuta podría revisar, sin indicar tratamientos.");
+                "Respuesta al tratamiento: comparación con la sesión anterior y tolerancia.");
+        sections.put("interventions",
+                "Intervenciones aplicadas, material, tipos de equipo y ejercicios para casa.");
+        sections.put("goals", "Objetivos con su meta, su valor actual y su estado.");
+        sections.put("attendance", "Asistencia frente a las sesiones planificadas y reevaluación pendiente.");
+        sections.put("pointsToReview",
+                "Puntos que el fisioterapeuta podría revisar y datos que faltan, sin indicar tratamientos.");
         return Collections.unmodifiableMap(sections);
     }
 

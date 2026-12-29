@@ -152,4 +152,15 @@ describe('PainMapEditor', () => {
     expect(samePainMap(null, [])).toBe(false);
     expect(samePainMap(null, null)).toBe(true);
   });
+
+  // TEC-19: the explicit comparator keeps the code-unit order of the codes, without depending on the locale
+  it('sorts the kinds of pain of a zone always in the same order of their codes', () => {
+    const zone = fakePainZone({
+      types: ['TINGLING', 'STIFFNESS', 'DULL', 'SHARP', 'NUMBNESS', 'BURNING', 'DULL'],
+    });
+    const expected = ['BURNING', 'DULL', 'NUMBNESS', 'SHARP', 'STIFFNESS', 'TINGLING'];
+
+    expect(normalizePainMap([zone])[0].types).toEqual(expected);
+    expect(normalizePainMap([{ ...zone, types: [...expected].reverse() }])[0].types).toEqual(expected);
+  });
 });

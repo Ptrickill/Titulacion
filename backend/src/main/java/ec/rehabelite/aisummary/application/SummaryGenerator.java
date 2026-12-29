@@ -19,7 +19,7 @@ public interface SummaryGenerator {
     GeneratedSummary generate(String input);
 
     /**
-     * @param sections the five sections
+     * @param sections the sections of {@link SummaryFormat#CURRENT}
      * @param model    the model that answered (it may be a fallback model, not the configured one)
      */
     record GeneratedSummary(SummarySections sections, String model) {

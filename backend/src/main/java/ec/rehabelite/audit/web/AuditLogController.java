@@ -53,7 +53,7 @@ class AuditLogController {
             AuditAction action,
             @Schema(example = "ClinicalRecord") String entityType,
             Long entityId,
-            @Schema(example = "190.152.10.4") String ipAddress) {
+            @Schema(example = "203.0.113.10") String ipAddress) {
     }
 
     @Schema(description = "Usuario que puede aparecer en la auditoría")

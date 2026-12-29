@@ -19,6 +19,7 @@ import java.time.LocalTime;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
+import java.util.stream.Stream;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -47,7 +48,8 @@ public record AppProperties(
         @Valid @DefaultValue Appointments appointments,
         @Valid @DefaultValue Assessments assessments,
         @Valid @DefaultValue Exams exams,
-        @Valid @DefaultValue Consents consents) {
+        @Valid @DefaultValue Consents consents,
+        @Valid @DefaultValue Proxies proxies) {
 
     /**
      * Base URL of the Angular application (APP_FRONTEND_URL), without the trailing slash: the emailed links
@@ -90,8 +92,8 @@ public record AppProperties(
             String anthropicApiKey,
             @DefaultValue("claude-opus-5-5") @NotBlank String model,
             @DefaultValue("https://api.anthropic.com") @NotBlank String baseUrl,
-            @DefaultValue("90s") @NotNull Duration timeout,
-            @DefaultValue("8000") @Min(1024) @Max(128000) int maxTokens,
+            @DefaultValue("150s") @NotNull Duration timeout,
+            @DefaultValue("16000") @Min(1024) @Max(128000) int maxTokens,
             @DefaultValue("medium") @NotNull @Pattern(regexp = "low|medium|high|xhigh|max") String effort) {
 
         /** Whether there is a key: without it no request is ever sent. */
@@ -111,12 +113,12 @@ public record AppProperties(
     /**
      * Account emails (MEJ-01, TEC-16): the sender (MAIL_FROM) and how they leave. {@code transport} is
      * {@link MailTransport#SMTP} by default (MAIL_TRANSPORT empty or missing), with the server under spring.mail, or
-     * {@link MailTransport#API} through the Brevo HTTP API, which then needs BREVO_API_KEY.
+     * {@link MailTransport#API} through the Resend HTTP API, which then needs RESEND_API_KEY.
      */
     public record Mail(
             @NotBlank @Email String from,
             MailTransport transport,
-            @Valid @DefaultValue Brevo brevo) {
+            @Valid @DefaultValue Resend resend) {
 
         public Mail {
             if (transport == null) {
@@ -124,10 +126,10 @@ public record AppProperties(
             }
         }
 
-        @AssertTrue(message = "MAIL_TRANSPORT=api needs BREVO_API_KEY")
+        @AssertTrue(message = "MAIL_TRANSPORT=api needs RESEND_API_KEY")
         public boolean isApiKeyPresentForApi() {
-            return transport != MailTransport.API || (brevo != null && brevo.apiKey() != null
-                    && !brevo.apiKey().isBlank());
+            return transport != MailTransport.API || (resend != null && resend.apiKey() != null
+                    && !resend.apiKey().isBlank());
         }
 
     }
@@ -136,24 +138,24 @@ public record AppProperties(
     public enum MailTransport {
         /** JavaMailSender and the SMTP server of spring.mail (Mailpit in development). */
         SMTP,
-        /** Brevo's transactional email HTTP API: Render's free plan blocks outbound SMTP ports. */
+        /** Resend's HTTP API: Render's free plan blocks outbound SMTP ports. */
         API
     }
 
     /**
-     * Brevo transactional email API (TEC-16), used only with {@code app.mail.transport=api}. The key comes from
-     * BREVO_API_KEY; the base URL and the timeouts have defaults in application.yml.
+     * Resend email API (TEC-16), used only with {@code app.mail.transport=api}. The key comes from
+     * RESEND_API_KEY; the base URL and the timeouts have defaults in application.yml.
      */
-    public record Brevo(
+    public record Resend(
             String apiKey,
-            @DefaultValue("https://api.brevo.com") @NotBlank String baseUrl,
+            @DefaultValue("https://api.resend.com") @NotBlank String baseUrl,
             @DefaultValue("5s") @NotNull Duration connectTimeout,
             @DefaultValue("10s") @NotNull Duration readTimeout) {
 
         /** Never print the key, e.g. in logs or debugger views. */
         @Override
         public String toString() {
-            return "Brevo[apiKey=" + (apiKey == null || apiKey.isBlank() ? "<blank>" : "<set>") + ", baseUrl="
+            return "Resend[apiKey=" + (apiKey == null || apiKey.isBlank() ? "<blank>" : "<set>") + ", baseUrl="
                     + baseUrl + ", connectTimeout=" + connectTimeout + ", readTimeout=" + readTimeout + "]";
         }
 
@@ -253,6 +255,20 @@ public record AppProperties(
     }
 
     /**
+     * The proxies in front of the application (TEC-21), as addresses or CIDR ranges: {@code trustedRanges}, the known
+     * ones, and {@code extraRanges} (TRUSTED_PROXY_RANGES), those of a deployment. An address in them is never taken as
+     * the client's. An invalid range stops the application at startup.
+     */
+    public record Proxies(@DefaultValue List<String> trustedRanges, @DefaultValue List<String> extraRanges) {
+
+        List<String> allRanges() {
+            return Stream.concat(trustedRanges.stream(), extraRanges.stream()).map(String::strip)
+                    .filter(range -> !range.isEmpty()).toList();
+        }
+
+    }
+
+    /**
      * Consents given by the patient (MEJ-16): a request emailed to the patient carries a code of 6 digits, typed at the
      * reception desk ({@code codeTtl}, 10 minutes, and {@code maxAttempts} wrong codes, 5), and a link
      * ({@code linkTtl}, 48 hours); at most {@code maxSendsPerHour} requests per patient and hour (3). The public link
@@ -304,14 +320,22 @@ public record AppProperties(
     /**
      * The complementary exams (MEJ-11): the largest file accepted (8 MB), the longest side of an image after reducing it
      * (2000 px, JPEG quality 0.85), and the storage the clinic budgets for the files in the database (800 MB, the free
-     * PostgreSQL of Render has 1 GB), with the share that raises the alert (80 %).
+     * PostgreSQL of Render has 1 GB), with the share that raises the alert (80 %). Since TEC-20, images are decoded one
+     * at a time and an upload waits at most {@code processingWait} (2 minutes) for its turn.
      */
     public record Exams(
             @DefaultValue("8MB") @NotNull DataSize maxFileSize,
             @DefaultValue("2000") @Min(200) @Max(10000) int maxImageSide,
             @DefaultValue("0.85") @DecimalMin("0.5") @DecimalMax("1.0") float jpegQuality,
             @DefaultValue("800MB") @NotNull DataSize storageBudget,
-            @DefaultValue("80") @Min(1) @Max(100) int storageAlertPercent) {
+            @DefaultValue("80") @Min(1) @Max(100) int storageAlertPercent,
+            @DefaultValue("2m") @NotNull Duration processingWait) {
+
+        public Exams {
+            if (processingWait != null && (processingWait.isNegative() || processingWait.isZero())) {
+                throw new IllegalArgumentException("app.exams.processing-wait must be positive");
+            }
+        }
     }
 
     /** Synthetic development data (dev profile only, otherwise null): password of the seed accounts. */

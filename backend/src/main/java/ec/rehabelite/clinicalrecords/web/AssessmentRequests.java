@@ -249,7 +249,8 @@ final class AssessmentRequests {
 
     @Schema(description = "Plan terapéutico: sesiones estimadas, frecuencia, diagnóstico CIF e intervenciones")
     record PlanRequest(
-            @Schema(description = "MEJ-13: código CIE-10 del catálogo", example = "M54.5") @NotBlank @Size(max = 7)
+            @Schema(description = "MEJ-13: código CIE-10 del catálogo; desde MEJ-23, uno de los que ofrece el "
+                    + "buscador (o el diagnóstico que el tratamiento ya tiene)", example = "M54.5") @NotBlank @Size(max = 7)
             String diagnosisCode,
             @Schema(description = "MEJ-13: severidad", example = "MODERATE") @NotNull Severity severity,
             @Schema(description = "Número estimado de sesiones", example = "12") @NotNull @Positive @Max(200)

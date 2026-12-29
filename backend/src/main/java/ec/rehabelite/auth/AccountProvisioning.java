@@ -25,6 +25,29 @@ public interface AccountProvisioning {
     Long create(String email, String fullName, Role role);
 
     /**
+     * MEJ-22 (D150): creates a PATIENT account already activated, with the password its owner just chose on the
+     * public consent page, and its email verified (the owner opened the link sent to it). No email leaves. Audited as
+     * CREATE User and ACTIVATION User, both attributed to the new account itself (the owner has no session). Never
+     * logs nor audits the email or the password.
+     *
+     * @param role only {@link Role#PATIENT}: a staff account accepts its terms when it activates (D159)
+     * @return the id of the new account
+     * @throws ec.rehabelite.shared.domain.ConflictException if an account already uses the email, also when another
+     *         one takes it at the same time
+     * @throws IllegalArgumentException for a staff role
+     */
+    Long createActivated(String email, String fullName, Role role, String password);
+
+    /**
+     * MEJ-22 (D157): activates an account still pending activation with the password its owner chose on the public
+     * consent page; the activation links sent before stop working. Audited as ACTIVATION User, attributed to the
+     * account itself.
+     *
+     * @throws ec.rehabelite.shared.domain.BusinessRuleException if the account is deactivated or already activated
+     */
+    void activatePending(Long userId, String password);
+
+    /**
      * Emails the activation link of a new account and audits INVITATION_SENT User.
      *
      * @throws ec.rehabelite.shared.domain.ExternalServiceException if the email cannot be sent; the caller's

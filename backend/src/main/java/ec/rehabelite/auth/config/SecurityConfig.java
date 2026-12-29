@@ -46,10 +46,10 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @Configuration(proxyBeanMethods = false)
 class SecurityConfig {
 
-    /** Login and the emailed account links (MEJ-01, MEJ-02), which are used without a session. */
+    /** Login and the emailed account links (MEJ-01, MEJ-02, MEJ-22), which are used without a session. */
     private static final String[] PUBLIC_AUTH_ENDPOINTS = {
         "/api/auth/login", "/api/auth/activate", "/api/auth/forgot-password", "/api/auth/reset-password",
-        "/api/auth/confirm-email"
+        "/api/auth/confirm-email", "/api/auth/activation/lookup"
     };
 
     private static final String[] PUBLIC_DOCUMENTATION = {
@@ -61,6 +61,9 @@ class SecurityConfig {
 
     /** MEJ-16: the texts of the consents are public, shown by the page of the emailed consent link. */
     static final String PUBLIC_CONSENT_TEXTS = "/api/legal/consents";
+
+    /** MEJ-22: the terms of the staff are public, like the other legal texts. */
+    static final String PUBLIC_STAFF_TERMS = "/api/legal/staff-terms";
 
     /** MEJ-16 (D21): the page of the emailed consent link reads it and accepts with it, without a session. */
     private static final String[] PUBLIC_CONSENT_LINK = {
@@ -102,7 +105,8 @@ class SecurityConfig {
                                 contentSecurityPolicy(request.getRequestURI()))))
                 .authorizeHttpRequests(a -> {
                     a.requestMatchers(HttpMethod.POST, PUBLIC_AUTH_ENDPOINTS).permitAll()
-                            .requestMatchers(HttpMethod.GET, PUBLIC_PRIVACY_NOTICE, PUBLIC_CONSENT_TEXTS).permitAll()
+                            .requestMatchers(HttpMethod.GET, PUBLIC_PRIVACY_NOTICE, PUBLIC_CONSENT_TEXTS,
+                                    PUBLIC_STAFF_TERMS).permitAll()
                             .requestMatchers(HttpMethod.POST, PUBLIC_CONSENT_LINK).permitAll()
                             .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                             .requestMatchers(PUBLIC_DOCUMENTATION).permitAll()

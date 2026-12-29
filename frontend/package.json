@@ -1,13 +1,19 @@
 {
   "name": "rehab-elite",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "e2e:layout": "playwright test e2e/layout.spec.ts"
+    "e2e": "node e2e/stack/run.mjs",
+    "e2e:up": "node e2e/stack/run.mjs up",
+    "e2e:down": "node e2e/stack/run.mjs down",
+    "e2e:layout": "playwright test --project=layout",
+    "e2e:pruebas": "playwright test --config=playwright.pruebas.config.ts",
+    "e2e:evidence": "node e2e/stack/report.mjs",
+    "e2e:types": "tsc -p e2e/tsconfig.json"
   },
   "private": true,
   "packageManager": "npm@10.9.9",
@@ -30,6 +36,7 @@
     "@angular/cli": "^22.2.4",
     "@angular/compiler-cli": "^22.2.0",
     "@playwright/test": "^1.65.2",
+    "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.0.5",
     "jsdom": "^30.0.0",
     "prettier": "^3.8.1",

@@ -2,11 +2,13 @@ package ec.rehabelite.auth.application;
 
 import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
+import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.domain.AccountTokenPurpose;
 import ec.rehabelite.auth.domain.User;
 import ec.rehabelite.auth.domain.UserRepository;
 import ec.rehabelite.shared.domain.EmailAddress;
 import ec.rehabelite.shared.domain.InvalidRequestException;
+import ec.rehabelite.shared.legal.LegalDocument;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -31,8 +33,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class AccountAccessService {
 
     static final String AUDITED_ENTITY = "User";
-    static final String PASSWORD_MISMATCH = "La confirmación no coincide con la contraseña.";
-    static final String PASSWORD_TOO_LONG = "La contraseña no puede superar los 72 bytes.";
+    static final String CONFIRMATION_MISMATCH = "La confirmación no coincide con la contraseña.";
+    static final String CREDENTIAL_TOO_LONG = "La contraseña no puede superar los 72 bytes.";
+    /** MEJ-22 (D159): a staff account accepts the terms of use and confidentiality to activate itself. */
+    static final String STAFF_TERMS_REQUIRED =
+            "Lea y acepte las condiciones de uso y confidencialidad para activar su cuenta.";
     /** Same answer whether or not the email belongs to an account, so the endpoint does not reveal accounts. */
     public static final String RESET_REQUESTED = "Si el correo corresponde a una cuenta activa, recibirá en unos "
             + "minutos un enlace para restablecer la contraseña.";
@@ -51,35 +56,61 @@ public class AccountAccessService {
     private final AccountMailer mailer;
     private final PasswordEncoder passwordEncoder;
     private final AuditLogService auditLogService;
+    private final StaffTermsService staffTerms;
     private final TaskExecutor mailExecutor;
     private final Clock clock;
 
     public AccountAccessService(UserRepository userRepository, AccountTokenService tokenService, AccountMailer mailer,
-            PasswordEncoder passwordEncoder, AuditLogService auditLogService,
+            PasswordEncoder passwordEncoder, AuditLogService auditLogService, StaffTermsService staffTerms,
             @Qualifier("applicationTaskExecutor") TaskExecutor mailExecutor, Clock clock) {
         this.userRepository = userRepository;
         this.tokenService = tokenService;
         this.mailer = mailer;
         this.passwordEncoder = passwordEncoder;
         this.auditLogService = auditLogService;
+        this.staffTerms = staffTerms;
         this.mailExecutor = mailExecutor;
         this.clock = clock;
     }
 
     /**
-     * Sets the first password of an account pending activation and marks its email as verified. Audited as
-     * ACTIVATION, attributed to the account itself.
+     * MEJ-22 (D159): what the activation page must show before the password, without spending the link: the terms of
+     * use and confidentiality in force for a staff account, nothing for a patient.
      *
-     * @throws InvalidRequestException if the confirmation differs, the password is too long, or the link is
-     *         unknown, used, replaced or expired, or belongs to a deactivated or already activated account
+     * @throws InvalidRequestException with the generic link message like {@link #activate}
+     */
+    @Transactional(readOnly = true)
+    public Optional<LegalDocument> activationTerms(String token) {
+        User user = userOf(tokenService.peek(token, AccountTokenPurpose.ACTIVATION, clock.instant()));
+        if (!user.isActive() || !user.isPendingActivation()) {
+            throw new InvalidRequestException(AccountTokenService.INVALID_LINK);
+        }
+        return user.getRole() == Role.PATIENT ? Optional.empty() : Optional.of(staffTerms.current());
+    }
+
+    /**
+     * Sets the first password of an account pending activation and marks its email as verified. A staff account must
+     * accept the terms of use and confidentiality in force (MEJ-22, D159), recorded with the activation. Audited as
+     * ACTIVATION (and CREATE StaffTermsAcceptance), attributed to the account itself.
+     *
+     * @param staffTermsVersion the version of the terms the staff member accepted; ignored for a patient
+     * @throws InvalidRequestException if the confirmation differs, the password is too long, the link is unknown,
+     *         used, replaced or expired, or belongs to a deactivated or already activated account, or a staff account
+     *         did not accept the terms in force; the link is not spent
      */
     @Transactional
-    public void activate(String token, String password, String passwordConfirmation) {
+    public void activate(String token, String password, String passwordConfirmation, String staffTermsVersion) {
         checkPassword(password, passwordConfirmation);
         Instant now = clock.instant();
         User user = userOf(tokenService.consume(token, AccountTokenPurpose.ACTIVATION, now));
         if (!user.isActive() || !user.isPendingActivation()) {
             throw new InvalidRequestException(AccountTokenService.INVALID_LINK);
+        }
+        if (user.getRole() != Role.PATIENT) {
+            if (!staffTerms.current().version().equals(staffTermsVersion)) {
+                throw new InvalidRequestException(STAFF_TERMS_REQUIRED);
+            }
+            staffTerms.accept(user.getId(), staffTermsVersion);
         }
         user.completeActivation(passwordEncoder.encode(password), now);
         auditLogService.recordFor(user.getId(), AuditAction.ACTIVATION, AUDITED_ENTITY, user.getId());
@@ -164,10 +195,10 @@ public class AccountAccessService {
 
     private static void checkPassword(String password, String confirmation) {
         if (!password.equals(confirmation)) {
-            throw new InvalidRequestException(PASSWORD_MISMATCH);
+            throw new InvalidRequestException(CONFIRMATION_MISMATCH);
         }
         if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
-            throw new InvalidRequestException(PASSWORD_TOO_LONG);
+            throw new InvalidRequestException(CREDENTIAL_TOO_LONG);
         }
     }
 

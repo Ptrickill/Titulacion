@@ -33,12 +33,12 @@ describe('PatientRecord (MEJ-10)', () => {
   async function open(
     url: string,
     patient: Partial<PatientClinicalRecord['patient']> = {},
+    record = fakeClinicalRecord(15),
   ): Promise<void> {
     harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url);
     element = harness.routeNativeElement as HTMLElement;
     TestBed.tick();
-    const record = fakeClinicalRecord(15);
     backend
       .expectOne('/api/patients/15/clinical-record')
       .flush({ ...record, patient: { ...record.patient, ...patient } });
@@ -126,6 +126,42 @@ describe('PatientRecord (MEJ-10)', () => {
     expect(navigate).toHaveBeenCalledWith('/physio/patients/15/treatments/20/summary');
     await settle();
     expect(element.querySelector('.tab-page')?.textContent).toBe('20 true');
+  });
+
+  it('shows the status a page of the record just left, without reading it again (RHE-61)', async () => {
+    const record = fakeClinicalRecord(15);
+    await open('/physio/patients/15/treatments/30/assessment', {}, {
+      ...record,
+      activeTreatment: { ...record.activeTreatment!, status: 'IN_ASSESSMENT', diagnosis: null },
+    });
+    const register = () =>
+      Array.from(element.querySelectorAll('a')).find((a) =>
+        a.textContent?.includes('Registrar sesión'),
+      );
+    const page = element.querySelector('.tab-page');
+    expect(element.querySelector('app-status-badge')?.textContent).toContain('En valoración');
+    expect(register()).toBeUndefined();
+
+    const context = harness.fixture.debugElement
+      .query((node) => node.componentInstance instanceof TabPage)
+      .injector.get(PATIENT_RECORD);
+    const diagnosis = { code: 'M54.5', description: 'Lumbago no especificado' };
+    context.treatmentChanged({ id: 30, status: 'ACTIVE', diagnosis });
+    await settle();
+
+    expect(element.querySelector('app-status-badge')?.textContent).toContain('Activo');
+    expect(register()?.getAttribute('href')).toBe('/physio/patients/15/treatments/30/sessions/new');
+    // The page of the tab is the same one, with whatever was typed in it
+    expect(element.querySelector('.tab-page')).toBe(page);
+
+    // "Plan y asignación" only knows the status: the diagnosis stays
+    context.treatmentChanged({ id: 30, status: 'ABANDONED' });
+    await settle();
+    expect(register()).toBeUndefined();
+    const record30 = harness.fixture.debugElement.query(
+      (node) => node.componentInstance instanceof PatientRecord,
+    ).componentInstance as PatientRecord;
+    expect(record30['current']()?.label).toBe('M54.5 Lumbago no especificado');
   });
 
   it('does not open a treatment of another patient', async () => {

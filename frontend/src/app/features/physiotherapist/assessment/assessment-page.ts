@@ -5,6 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTabsModule } from '@angular/material/tabs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
@@ -83,6 +84,7 @@ export class AssessmentPage {
   private readonly api = inject(AssessmentApi);
   private readonly catalogApi = inject(ClinicalCatalogApi);
   private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
   private readonly route = inject(ActivatedRoute).snapshot;
 
   protected readonly patientId = Number(this.route.paramMap.get('patientId'));
@@ -129,7 +131,8 @@ export class AssessmentPage {
   ];
 
   /** MEJ-10: inside a tab of the patient record, the record already shows the patient and the tabs. */
-  protected readonly inRecord = inject(PATIENT_RECORD, { optional: true }) !== null;
+  private readonly record = inject(PATIENT_RECORD, { optional: true });
+  protected readonly inRecord = this.record !== null;
   protected readonly recordLink = `/physio/patients/${this.patientId}/clinical-record`;
   protected readonly reassessmentLink = `/physio/patients/${this.patientId}/treatments/${this.treatmentId}/reassessment`;
   protected readonly timelineLink = `/physio/patients/${this.patientId}/treatments/${this.treatmentId}/timeline`;
@@ -170,10 +173,10 @@ export class AssessmentPage {
     }));
   }
 
-  /** MEJ-13: the map sets the initial EVA, and may complete the assessment: read the page again. */
+  /** MEJ-13: the map sets the initial EVA, and may complete the assessment: read the header again. */
   protected onPainMap(initialPainMap: PainZone[]): void {
     this.update((a) => ({ ...a, initialPainMap }));
-    this.resource.reload();
+    this.refreshHeader();
   }
 
   protected onFlags(flags: FlagAnswer[]): void {
@@ -188,9 +191,9 @@ export class AssessmentPage {
     this.update((a) => ({ ...a, initialAssessment }));
   }
 
-  /** MEJ-13: the plan sets the diagnosis and the severity; completing the assessment reads the page again. */
+  /** MEJ-13: the plan sets the diagnosis and the severity; completing the assessment reads the header again. */
   protected onPlan(plan: Plan): void {
-    const status = this.state()?.assessment.header.status;
+    const before = this.state()?.assessment.header;
     this.update((a) => ({
       ...a,
       plan,
@@ -202,9 +205,46 @@ export class AssessmentPage {
         severity: plan.severity,
       },
     }));
-    if (plan.treatmentStatus && plan.treatmentStatus !== status) {
-      this.resource.reload();
+    if (plan.treatmentStatus && plan.treatmentStatus !== before?.status) {
+      this.refreshHeader();
+    } else if (plan.diagnosisCode !== before?.diagnosisCode) {
+      this.notifyRecord(this.state()!.assessment.header);
     }
+  }
+
+  /**
+   * RHE-61: the header of the page and the one of the record as the API has them after a save, without touching the
+   * tabs: what is typed in them stays, also if the request fails.
+   */
+  private refreshHeader(): void {
+    this.api.page(this.treatmentId).subscribe({
+      next: ({ header, reassessment, editBlocked }) => {
+        this.update((a) => ({ ...a, header, reassessment, editBlocked }));
+        this.notifyRecord(header);
+      },
+      error: () =>
+        this.snackBar
+          .open('Se guardó, pero no se pudo actualizar la cabecera.', 'Reintentar', {
+            duration: 10_000,
+          })
+          .onAction()
+          .subscribe(() => this.refreshHeader()),
+    });
+  }
+
+  /** RHE-61: the header of the record shows the status and the diagnosis of the treatment. */
+  private notifyRecord({
+    status,
+    diagnosisCode,
+    diagnosisDescription,
+  }: Assessment['header']): void {
+    this.record?.treatmentChanged({
+      id: this.treatmentId,
+      status,
+      diagnosis: diagnosisCode
+        ? { code: diagnosisCode, description: diagnosisDescription ?? '' }
+        : null,
+    });
   }
 
   /** MEJ-13: "el diagnóstico CIE-10, la severidad y …", in the order of the assessment. */

@@ -306,11 +306,36 @@ WHERE p.national_id = '0150000081'
 -- ---------------------------------------------------------------------
 -- Consents (MEJ-06): every patient signed the consent to process its data at the reception except Elena Proaño
 -- (3050000151), who stays "Consentimiento pendiente"; the portal patients Ortiz and Quishpe and two more also accept
--- email communications. Version 0.1-borrador is the draft text of resources/legal. A type
--- the patient already has, revoked or not, is never inserted again.
+-- email communications, at the versions of resources/legal: 1.1 for the data (MEJ-24) and 1.0 for the email
+-- communications (MEJ-22). A type the patient already has, revoked or not, is never inserted again, so a database
+-- seeded with the data consent 1.0 keeps it (PREVIOUS_VERSION, still in force).
 -- ---------------------------------------------------------------------
+-- MEJ-22: a database seeded before keeps its consents of version 0.1-borrador as replaced and gets version 1.0, once
+-- (only the consents the seed signed at the reception, open and of the earlier version)
+UPDATE patient_consents c
+SET replaced_at = now()
+FROM users u
+WHERE u.email = 'recepcion@dev-seed.rehabelite.test'
+  AND c.granted_by = u.id
+  AND c.channel = 'PHYSICAL_SIGNATURE'
+  AND c.text_version = '0.1-borrador'
+  AND c.revoked_at IS NULL
+  AND c.replaced_at IS NULL;
+
 INSERT INTO patient_consents (patient_id, consent_type, text_version, channel, granted_by, granted_at)
-SELECT p.id, c.consent_type, '0.1-borrador', 'PHYSICAL_SIGNATURE', u.id,
+SELECT old.patient_id, old.consent_type, '1.0', 'PHYSICAL_SIGNATURE', old.granted_by, old.granted_at
+FROM patient_consents old
+         JOIN users u ON u.id = old.granted_by AND u.email = 'recepcion@dev-seed.rehabelite.test'
+WHERE old.channel = 'PHYSICAL_SIGNATURE'
+  AND old.text_version = '0.1-borrador'
+  AND old.replaced_at IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM patient_consents other
+                  WHERE other.patient_id = old.patient_id AND other.consent_type = old.consent_type
+                    AND (other.text_version = '1.0' OR (other.revoked_at IS NULL AND other.replaced_at IS NULL)));
+
+INSERT INTO patient_consents (patient_id, consent_type, text_version, channel, granted_by, granted_at)
+SELECT p.id, c.consent_type, CASE c.consent_type WHEN 'DATA_PROCESSING' THEN '1.1' ELSE '1.0' END,
+       'PHYSICAL_SIGNATURE', u.id,
        (p.admission_date + TIME '09:00') AT TIME ZONE 'America/Guayaquil'
 FROM patients p
          JOIN (VALUES ('1750000018', 'DATA_PROCESSING'), ('1750000018', 'EMAIL_COMMUNICATIONS'),
@@ -334,7 +359,7 @@ WHERE NOT EXISTS (SELECT 1 FROM patient_consents other
 
 -- MEJ-15: the passport patient also signed the consent to process its data
 INSERT INTO patient_consents (patient_id, consent_type, text_version, channel, granted_by, granted_at)
-SELECT p.id, 'DATA_PROCESSING', '0.1-borrador', 'PHYSICAL_SIGNATURE', u.id,
+SELECT p.id, 'DATA_PROCESSING', '1.1', 'PHYSICAL_SIGNATURE', u.id,
        (p.admission_date + TIME '09:00') AT TIME ZONE 'America/Guayaquil'
 FROM patients p
          JOIN users u ON u.email = 'recepcion@dev-seed.rehabelite.test'
@@ -342,3 +367,14 @@ WHERE p.passport_country = 'COL'
   AND p.passport_number = 'ZZ0000001'
   AND NOT EXISTS (SELECT 1 FROM patient_consents other
                   WHERE other.patient_id = p.id AND other.consent_type = 'DATA_PROCESSING');
+
+-- ---------------------------------------------------------------------
+-- Terms of the staff (MEJ-22, D160): every staff account of the seed already accepted version 1.0, so the dialog of
+-- the login does not show up in every Playwright run, except fisio.paredes, kept to try it.
+-- ---------------------------------------------------------------------
+INSERT INTO staff_terms_acceptances (user_id, version, accepted_at)
+SELECT u.id, '1.0', now()
+FROM users u
+WHERE u.email IN ('fisio.andrade@dev-seed.rehabelite.test', 'fisio.cevallos@dev-seed.rehabelite.test',
+                  'direccion@dev-seed.rehabelite.test', 'recepcion@dev-seed.rehabelite.test')
+ON CONFLICT (user_id, version) DO NOTHING;

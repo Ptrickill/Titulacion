@@ -385,6 +385,13 @@ public class AssessmentService {
         return comparison;
     }
 
+    /** The same comparison for an AI summary (MEJ-24), not audited here: the caller audits its read. */
+    @Transactional(readOnly = true)
+    public AssessmentComparison unauditedComparison(Long treatmentId) {
+        return comparisonOf(treatmentRepository.findSummaryById(treatmentId)
+                .orElseThrow(() -> new ResourceNotFoundException(TREATMENT_NOT_FOUND)));
+    }
+
     private AssessmentComparison comparisonOf(Treatment treatment) {
         Long treatmentId = treatment.getId();
         List<Assessment> assessments = assessmentRepository.findByTreatmentIdOrderByAssessedOnAscIdAsc(treatmentId);
@@ -450,6 +457,9 @@ public class AssessmentService {
         String code = diagnosisCode == null ? "" : diagnosisCode.strip().toUpperCase(Locale.ROOT);
         Icd10Diagnosis diagnosis = diagnosisRepository.findById(code)
                 .orElseThrow(() -> new BusinessRuleException(ClinicalRecordService.DIAGNOSIS_NOT_FOUND));
+        if (!diagnosis.isSelectable() && !keepsTheCurrentDiagnosis(treatment, code)) {
+            throw new BusinessRuleException(ClinicalRecordService.DIAGNOSIS_NOT_SELECTABLE);
+        }
         Long userId = currentUserId();
         Instant now = clock.instant();
         boolean diagnosisChanged = treatment.changeDiagnosis(diagnosis, severity, userId, now);
@@ -564,6 +574,11 @@ public class AssessmentService {
     private Long currentUserId() {
         return currentUserProvider.currentUserId()
                 .orElseThrow(() -> new IllegalStateException("The assessment needs an authenticated user"));
+    }
+
+    /** MEJ-23 (D166): a code saved before it stopped being selectable can be kept, never chosen again. */
+    private static boolean keepsTheCurrentDiagnosis(Treatment treatment, String code) {
+        return treatment.getDiagnosis() != null && code.equals(treatment.getDiagnosis().getCode());
     }
 
 }

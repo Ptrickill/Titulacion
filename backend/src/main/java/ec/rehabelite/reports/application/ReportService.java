@@ -18,6 +18,7 @@ import ec.rehabelite.sessions.TherapySessionQueryPort;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -100,6 +101,24 @@ public class ReportService {
 
     /** The PDF of the report and the name of its file. */
     public record ReportFile(String fileName, byte[] content) {
+
+        /** The content is compared by its bytes, not by the array instance. */
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof ReportFile file && fileName.equals(file.fileName)
+                    && Arrays.equals(content, file.content);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * fileName.hashCode() + Arrays.hashCode(content);
+        }
+
+        /** Never print the bytes: the PDF has clinical data. */
+        @Override
+        public String toString() {
+            return "ReportFile[" + fileName + ", " + content.length + " bytes]";
+        }
     }
 
     /**

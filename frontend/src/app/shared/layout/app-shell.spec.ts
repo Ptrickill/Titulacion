@@ -3,8 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { AuthService } from '../../core/auth/auth-service';
-import { logInForTest } from '../../core/auth/auth-testing';
+import { AuthService, LOGIN_URL } from '../../core/auth/auth-service';
+import { fakeLoginResponse, logInForTest } from '../../core/auth/auth-testing';
 import { Role } from '../../core/auth/role';
 import { AppShell } from './app-shell';
 import { IdleSession } from '../../core/auth/idle-session';
@@ -225,6 +225,75 @@ describe('AppShell', () => {
       personalData('/api/portal/personal-data', true);
       await fixture.whenStable();
       expect(reviewDialog()).not.toBeNull();
+    });
+  });
+
+  describe('the terms of the staff (MEJ-22, D160)', () => {
+    const termsDialog = () => document.querySelector('app-staff-terms-dialog');
+    const termsButton = (text: string) =>
+      Array.from(termsDialog()!.querySelectorAll('button')).find((button) =>
+        button.textContent?.includes(text),
+      )!;
+
+    async function renderWithPendingTerms(): Promise<HttpTestingController> {
+      const http = TestBed.inject(HttpTestingController);
+      TestBed.inject(AuthService)
+        .login({ email: 'usuario@rehabelite.test', password: 'secret' })
+        .subscribe();
+      http
+        .expectOne(LOGIN_URL)
+        .flush({ ...fakeLoginResponse('PHYSIOTHERAPIST'), staffTermsPending: true });
+      fixture = TestBed.createComponent(AppShell);
+      element = fixture.nativeElement as HTMLElement;
+      // The dialog's resource keeps the fixture unstable until its request is answered
+      TestBed.tick();
+      const terms = await vi.waitFor(() => {
+        TestBed.tick();
+        return http.expectOne('/api/legal/staff-terms');
+      });
+      terms.flush({
+        version: '1.0',
+        title: 'Condiciones de uso y confidencialidad del personal',
+        content: '## Confidencialidad\n\nGuarde reserva.',
+      });
+      await fixture.whenStable();
+      return http;
+    }
+
+    it('asks for them before the review of the own data and records the version accepted', async () => {
+      const http = await renderWithPendingTerms();
+
+      expect(termsDialog()?.textContent).toContain('Guarde reserva.');
+      // The review of the own data waits for the terms
+      http.expectNone('/api/staff/me/personal-data');
+      expect(termsButton('Aceptar').disabled).toBe(true);
+
+      termsDialog()!.querySelector<HTMLInputElement>('mat-checkbox input')!.click();
+      await fixture.whenStable();
+      termsButton('Aceptar').click();
+      const accept = http.expectOne('/api/users/me/staff-terms');
+      expect(accept.request.body).toEqual({ version: '1.0' });
+      accept.flush(null);
+      await vi.waitFor(() => expect(termsDialog()).toBeNull());
+
+      expect(TestBed.inject(AuthService).staffTermsPending()).toBe(false);
+      http.expectOne('/api/staff/me/personal-data').flush({ reviewPending: false });
+    });
+
+    it('closes the session with "Cerrar sesión"', async () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      await renderWithPendingTerms();
+
+      termsButton('Cerrar sesión').click();
+      await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/login']));
+      expect(TestBed.inject(AuthService).isAuthenticated()).toBe(false);
+    });
+
+    it('is not shown when the terms in force were accepted', async () => {
+      await renderAs('PHYSIOTHERAPIST');
+
+      TestBed.inject(HttpTestingController).expectNone('/api/legal/staff-terms');
+      expect(termsDialog()).toBeNull();
     });
   });
 

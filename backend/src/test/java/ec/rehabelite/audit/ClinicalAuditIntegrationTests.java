@@ -17,6 +17,7 @@ import ec.rehabelite.TestSessions;
 import ec.rehabelite.TestStaff;
 import ec.rehabelite.TestTreatments;
 import ec.rehabelite.TestUnique;
+import ec.rehabelite.aisummary.application.RecordingSummaryGenerator;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
@@ -403,6 +404,21 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
 
         assertThat(entriesOf(reader)).singleElement()
                 .satisfies(entry -> assertThat(entry).containsEntry("ip_address", "203.0.113.7"));
+    }
+
+    @Test
+    void theClientCannotForgeItsIp() throws Exception {
+        ClinicalData data = createRecord();
+        User reader = createUser(Role.PHYSIOTHERAPIST);
+
+        // The proxies append the real address (198.51.100.20) after the one the client wrote (203.0.113.99)
+        perform(reader, get("/api/treatments/{id}", data.treatmentId())
+                .header("Forwarded", "for=203.0.113.99")
+                .header("X-Forwarded-For", "203.0.113.99, 198.51.100.20, 172.71.10.5, 10.0.0.12"))
+                .andExpect(status().isOk());
+
+        assertThat(entriesOf(reader)).singleElement()
+                .satisfies(entry -> assertThat(entry).containsEntry("ip_address", "198.51.100.20"));
     }
 
     // ----- sessions: clinical data (HU-10) -----
@@ -821,7 +837,7 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
         assertSingleEntry(stranger, "ACCESS_DENIED", "ai-summaries", approved);
 
         perform(author, post("/api/ai-summaries/{id}/approve", approved).contentType(MediaType.APPLICATION_JSON)
-                .content(APPROVED_SECTIONS)).andExpect(status().isOk());
+                .content(RecordingSummaryGenerator.approvalBody("painEvolution", "La EVA bajó."))).andExpect(status().isOk());
         assertSingleEntry(author, "STATUS_CHANGE", "AiSummary", approved);
 
         Long discarded = generateSummary(author, treatmentId);
@@ -837,10 +853,6 @@ class ClinicalAuditIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(status().isUnprocessableContent());
         assertThat(entriesOf(author)).hasSize(before);
     }
-
-    private static final String APPROVED_SECTIONS = """
-            {"painEvolution":"La EVA bajó.","treatmentResponse":"Buena tolerancia.","interventions":"TENS.",
-             "attendance":"Una sesión.","pointsToReview":"Ninguno."}""";
 
     private Long generateSummary(User author, Long treatmentId) throws Exception {
         String body = perform(author, post("/api/treatments/{id}/ai-summaries", treatmentId))

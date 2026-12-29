@@ -28,6 +28,8 @@ export interface LoginResponse {
   idleTimeoutSeconds: number;
   /** MEJ-06: seconds before that close in which the user is warned (app.session.idle-warning). */
   idleWarningSeconds: number;
+  /** MEJ-22 (D160): a staff account that has not accepted the terms of use in force. */
+  staffTermsPending: boolean;
 }
 
 export interface UserSession {
@@ -42,6 +44,8 @@ export interface UserSession {
    * datos"). Each login starts a new session, so it is offered again at the next one while it is pending.
    */
   personalDataReviewOffered?: boolean;
+  /** MEJ-22 (D160): the staff must accept the terms of use in force before using the system. */
+  staffTermsPending?: boolean;
 }
 
 export const LOGIN_URL = '/api/auth/login';
@@ -80,6 +84,8 @@ export class AuthService {
   readonly personalDataReviewOffered = computed(
     () => this.state()?.personalDataReviewOffered === true,
   );
+  /** MEJ-22: whether the staff must still accept the terms of use in force in this session. */
+  readonly staffTermsPending = computed(() => this.state()?.staffTermsPending === true);
   /** Whether the session lives in localStorage ("Recordarme"), shared by the tabs of the browser. */
   readonly remembered = computed(() => this.state() !== null && readsFrom(localStorage));
 
@@ -100,13 +106,16 @@ export class AuthService {
 
   login(request: LoginRequest, remember = false): Observable<AuthUser> {
     return this.http.post<LoginResponse>(LOGIN_URL, request).pipe(
-      map(({ token, expiresAt, user, idleTimeoutSeconds, idleWarningSeconds }) => ({
-        token,
-        expiresAt,
-        user,
-        idleTimeoutSeconds,
-        idleWarningSeconds,
-      })),
+      map(
+        ({ token, expiresAt, user, idleTimeoutSeconds, idleWarningSeconds, staffTermsPending }) => ({
+          token,
+          expiresAt,
+          user,
+          idleTimeoutSeconds,
+          idleWarningSeconds,
+          staffTermsPending: staffTermsPending === true,
+        }),
+      ),
       tap((session) => this.store(session, remember)),
       map((session) => session.user),
     );
@@ -127,6 +136,14 @@ export class AuthService {
     const session = this.state();
     if (session && !session.personalDataReviewOffered) {
       this.store({ ...session, personalDataReviewOffered: true }, this.remembered());
+    }
+  }
+
+  /** MEJ-22: the staff accepted the terms of use in force; the dialog is not shown again. */
+  markStaffTermsAccepted(): void {
+    const session = this.state();
+    if (session?.staffTermsPending) {
+      this.store({ ...session, staffTermsPending: false }, this.remembered());
     }
   }
 

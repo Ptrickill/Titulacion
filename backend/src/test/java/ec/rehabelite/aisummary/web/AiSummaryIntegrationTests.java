@@ -1,6 +1,7 @@
 package ec.rehabelite.aisummary.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -23,10 +24,18 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -41,6 +50,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * saves nothing (D102). The Claude API is never called: {@link RecordingSummaryGenerator} answers.
  */
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class AiSummaryIntegrationTests extends AbstractIntegrationTest {
 
     private static final String PENDING = "Ya hay un resumen pendiente de revisión para este tratamiento. "
@@ -122,15 +132,16 @@ class AiSummaryIntegrationTests extends AbstractIntegrationTest {
                 .contains("- Diagnóstico CIE-10: M54.5", "- Estado: En curso", "- Gravedad: Moderada",
                         "- EVA inicial: 7/10", "- Sesiones planificadas: 10", "- Frecuencia prevista: 3 por semana",
                         "- Intervenciones previstas: ", "TENS",
-                        "- Corto plazo: Reducir el dolor · meta 3 (EVA) · 4 semanas · en curso",
-                        "- Largo plazo: Objetivo propio del fisioterapeuta · 12 semanas · en curso",
+                        "- Corto plazo: Reducir el dolor · meta 3 (EVA) · valor actual 4, no alcanza la meta · "
+                                + "4 semanas · en curso", "- Rango de edad: ", "- Sexo: Mujer",
+                        "- Realizadas: 1 de 10 planificadas", "- No asistió: 1",
                         "Sesiones registradas (2)", "Sesión 1 · día 16 del tratamiento · No asistió\n",
                         "Sesión 2 · día 20 del tratamiento · Realizada · EVA 4/10",
                         "  - Comparado con la sesión anterior: ", "  - Tolerancia: ", "  - Intervenciones: ",
                         "(10 min)", "  - Ejercicios para casa: ")
                 // Nothing that identifies the patient, no free text the physiotherapist wrote, no dates
                 .doesNotContain("Rosaura", lastName, TestPatients.nationalIdOf(jdbc, patientId), physio.getFullName(),
-                        CUSTOM_GOAL, "Movilización lumbar suave", "Nota interna rara", "Calor local",
+                        CUSTOM_GOAL, "Largo plazo", "Movilización lumbar suave", "Nota interna rara", "Calor local",
                         "Fisioterapia lumbar mecánica", "Dolor lumbar", "Reducir el dolor\n", "Mejorando",
                         "IMPROVING", today.minusDays(1).toString(), "paciente@rehabelite.test");
         assertThat(audits("READ", "Treatment", treatmentId)).isOne();
@@ -150,10 +161,21 @@ class AiSummaryIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.newerSessions").value(false))
                 .andExpect(jsonPath("$.generatedBy.id").value(physio.getId()))
                 .andExpect(jsonPath("$.generatedBy.fullName").value(physio.getFullName()))
-                .andExpect(jsonPath("$.sections.painEvolution")
-                        .value(RecordingSummaryGenerator.SECTIONS.painEvolution()))
-                .andExpect(jsonPath("$.sections.pointsToReview")
-                        .value(RecordingSummaryGenerator.SECTIONS.pointsToReview()))
+                .andExpect(jsonPath("$.format").value(2))
+                .andExpect(jsonPath("$.sections[*].key", contains(RecordingSummaryGenerator.TEXTS.keySet()
+                        .toArray())))
+                .andExpect(jsonPath("$.sections[*].text", contains(RecordingSummaryGenerator.TEXTS.values()
+                        .toArray())))
+                .andExpect(jsonPath("$.sections[0].title").value("Síntesis"))
+                // What the system calculated (MEJ-24): the custom goal counts, though it is never sent
+                .andExpect(jsonPath("$.systemFacts.initialPainScore").value(7))
+                .andExpect(jsonPath("$.systemFacts.currentPainScore").value(4))
+                .andExpect(jsonPath("$.systemFacts.completedSessions").value(1))
+                .andExpect(jsonPath("$.systemFacts.plannedSessions").value(10))
+                .andExpect(jsonPath("$.systemFacts.missedSessions").value(1))
+                .andExpect(jsonPath("$.systemFacts.goalsAchieved").value(0))
+                .andExpect(jsonPath("$.systemFacts.goalsTotal").value(2))
+                .andExpect(jsonPath("$.systemFacts.reassessmentDue").value(false))
                 .andReturn().getResponse().getContentAsString();
         Long summaryId = ((Number) JsonPath.read(body, "$.id")).longValue();
 
@@ -162,18 +184,23 @@ class AiSummaryIntegrationTests extends AbstractIntegrationTest {
         String stored = jdbc.queryForObject("SELECT generated_content FROM ai_summaries WHERE id = ?", String.class,
                 summaryId);
         assertThat(stored).startsWith("enc:v1:");
-        assertThat(TestClinicalText.decrypt(stored)).contains("\"painEvolution\":");
+        assertThat(TestClinicalText.decrypt(stored)).contains("\"format\":2", "\"painEvolution\":");
+        String facts = jdbc.queryForObject("SELECT system_facts FROM ai_summaries WHERE id = ?", String.class,
+                summaryId);
+        assertThat(facts).startsWith("enc:v1:");
+        assertThat(TestClinicalText.decrypt(facts)).contains("\"goalsTotal\":2");
         assertThat(audits("EXPORT", "Treatment", treatmentId)).isOne();
         assertThat(audits("CREATE", "AiSummary", summaryId)).isOne();
 
         perform(physio, get("/api/treatments/{id}/ai-summaries", treatmentId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.available").value(true))
+                .andExpect(jsonPath("$.generating").value(false))
                 .andExpect(jsonPath("$.generationBlocked").value(PENDING))
                 .andExpect(jsonPath("$.summaries.length()").value(1))
                 .andExpect(jsonPath("$.summaries[0].id").value(summaryId))
-                .andExpect(jsonPath("$.summaries[0].sections.attendance")
-                        .value(RecordingSummaryGenerator.SECTIONS.attendance()));
+                .andExpect(jsonPath("$.summaries[0].sections[7].text")
+                        .value(RecordingSummaryGenerator.TEXTS.get("attendance")));
         assertThat(audits("READ", "AiSummary", summaryId)).isOne();
 
         // A newer session makes the summary say it does not cover it
@@ -207,6 +234,135 @@ class AiSummaryIntegrationTests extends AbstractIntegrationTest {
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value(PENDING));
         assertThat(summaries()).isOne();
+    }
+
+    /** MEJ-24: while a summary is being written, the list says so and a second generation is rejected. */
+    @Test
+    void aSecondGenerationWhileTheFirstIsBeingWrittenIsRejected() throws Exception {
+        String inProgress = "Ya se está generando un resumen de este tratamiento. Espere a que termine.";
+        int sent = generator.inputs().size();
+        CountDownLatch writing = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+        generator.beforeAnswer(() -> {
+            writing.countDown();
+            await(finish);
+        });
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<Integer> first = executor.submit(() -> perform(physio,
+                    post("/api/treatments/{id}/ai-summaries", treatmentId)).andReturn().getResponse().getStatus());
+            await(writing);
+            try {
+                perform(physio, get("/api/treatments/{id}/ai-summaries", treatmentId))
+                        .andExpect(jsonPath("$.generating").value(true))
+                        .andExpect(jsonPath("$.generationBlocked").value(inProgress))
+                        .andExpect(jsonPath("$.summaries.length()").value(0));
+                perform(physio, post("/api/treatments/{id}/ai-summaries", treatmentId))
+                        .andExpect(status().isUnprocessableContent())
+                        .andExpect(jsonPath("$.detail").value(inProgress));
+            } finally {
+                finish.countDown();
+            }
+            assertThat(first.get(30, TimeUnit.SECONDS)).isEqualTo(201);
+        }
+        assertThat(generator.inputs()).hasSize(sent + 1);
+        assertThat(audits("EXPORT", "Treatment", treatmentId)).isOne();
+        perform(physio, get("/api/treatments/{id}/ai-summaries", treatmentId))
+                .andExpect(jsonPath("$.generating").value(false))
+                .andExpect(jsonPath("$.generationBlocked").value(PENDING))
+                .andExpect(jsonPath("$.summaries.length()").value(1));
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(30, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    /**
+     * MEJ-24 (D175): with every free text of the assessment, the sessions, the exams and the insurer filled with a
+     * value of its own, none of them reaches the model nor the logs, nor does any date, in any format.
+     */
+    @Test
+    void noFreeTextNorDateReachesTheModelNorTheLogs(CapturedOutput output) throws Exception {
+        jdbc.update("UPDATE patients SET has_health_insurance = true, health_insurer_code = 'OTHER', "
+                + "health_insurer_other = 'LibreAseguradora' WHERE id = ?", patientId);
+        put("/api/patients/" + patientId + "/clinical-record/background", """
+                {"physicalActivity":"SEDENTARY","smoking":"CURRENT","sleepQuality":"POOR","workDemand":"HEAVY",
+                 "hasAllergies":true,"allergyDetails":"LibreAlergia","note":"LibreNota","pacemaker":true,
+                 "conditions":[{"kind":"PERSONAL","condition":"DIABETES"},
+                               {"kind":"FAMILY","condition":"OTHER","otherText":"LibreCondicion"}],
+                 "surgeries":[{"description":"LibreCirugia","year":2019}],
+                 "medications":[{"name":"LibreMedicina","dosage":"LibreDosis"}]}""");
+        put("/api/treatments/" + treatmentId + "/anamnesis", """
+                {"chiefComplaint":"LibreMotivo","onsetValue":3,"onsetUnit":"WEEKS","mechanism":"OTHER",
+                 "mechanismOther":"LibreMecanismo","course":"IMPROVING","irritability":"HIGH",
+                 "factors":[{"factor":"SITTING"},{"factor":"OTHER_RELIEVING","otherText":"LibreFactor"},
+                            {"factor":"WAKES_AT_NIGHT"}],"expectations":"LibreExpectativa"}""");
+        put("/api/treatments/" + treatmentId + "/flags", """
+                {"flags":[{"flag":"FEVER","positive":true},{"flag":"MAJOR_TRAUMA","positive":false},
+                          {"flag":"WORK_CONFLICT","positive":true}]}""");
+        LocalDate assessed = today.minusDays(19);
+        put("/api/treatments/" + treatmentId + "/initial-assessment", """
+                {"assessedOn":"%1$s","findings":["SCOLIOSIS"],"postureNote":"LibrePostura",
+                 "palpationNote":"LibrePalpacion",
+                 "rom":[{"movement":"TRUNK_FLEXION","side":"NONE","activeDegrees":50}],
+                 "strength":[{"muscleGroup":"TRUNK_FLEXORS","side":"NONE","grade":3}],
+                 "specialTests":[{"test":"LASEGUE","side":"LEFT","result":"POSITIVE"}],
+                 "scales":[{"scale":"OSWESTRY","scoredOn":"%1$s","score":44}]}""".formatted(assessed));
+        put("/api/treatments/" + treatmentId + "/initial-assessment/pain-map",
+                "{\"zones\":[{\"zone\":\"LUMBAR_SPINE\",\"intensity\":7,\"types\":[\"SHARP\"]}]}");
+        put("/api/treatments/" + treatmentId + "/plan", """
+                {"diagnosisCode":"M54.5","severity":"MODERATE","plannedSessions":10,"frequencyPerWeek":3,
+                 "icfItems":["b280"],"icfNote":"LibreCif","interventions":["TENS"],"reassessmentEvery":1}""");
+        send(post("/api/treatments/{id}/reassessments", treatmentId), """
+                {"assessedOn":"%s","rom":[{"movement":"TRUNK_FLEXION","side":"NONE","activeDegrees":65}]}"""
+                .formatted(today.minusDays(3)));
+        send(post("/api/patients/{id}/clinical-record/exams", patientId), """
+                {"type":"MRI","examDate":"%s","treatmentId":%d,"findings":"LibreHallazgo"}"""
+                .formatted(today.minusDays(4), treatmentId));
+        Long unit = jdbc.queryForObject("INSERT INTO equipment_units (name, equipment_type, code, status) VALUES "
+                + "('LibreEquipo', 'ELECTROTHERAPY', ?, 'AVAILABLE') RETURNING id", Long.class,
+                "LIB-" + TestUnique.letters(6).toUpperCase(java.util.Locale.ROOT));
+        jdbc.update("UPDATE therapy_session_interventions SET equipment_unit_id = ? WHERE therapy_session_id IN "
+                + "(SELECT id FROM therapy_sessions WHERE treatment_id = ?)", unit, treatmentId);
+
+        perform(physio, post("/api/treatments/{id}/ai-summaries", treatmentId)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.systemFacts.alerts", contains("Bandera roja: Fiebre",
+                        "Contraindicación: Marcapasos")));
+
+        String sent = generator.inputs().getLast();
+        assertThat(sent).contains("- Actividad física: Sedentario", "- Tabaco: Fuma", "- Sueño: Malo",
+                "- Enfermedades personales: Diabetes mellitus", "- Enfermedades familiares: Otra (sin detalle)",
+                "- Inicio del problema: aproximadamente 21 días antes del tratamiento",
+                "- Mecanismo: Otro (sin detalle)", "- Evolución: Mejora", "- Irritabilidad: Alta",
+                "- Lo agrava: Estar sentado", "- Lo alivia: Otro (sin detalle)",
+                "- Patrón de 24 horas: Despierta por la noche", "- Bandera roja: Fiebre",
+                "- Contraindicación: Marcapasos", "- Categorías CIF: b280 ",
+                "Valoración inicial · día 2 del tratamiento\n", "activo 50° (62 % del normal, limitación moderada)",
+                "- Prueba especial · Lasègue (elevación de la pierna recta) (izquierdo): positiva",
+                "Reevaluación 1 · día 18 del tratamiento\n", "cambio +15° frente a la valoración inicial",
+                "Mapa del dolor por zonas\n- Valoración inicial (día 2 del tratamiento): ",
+                "Tipos de examen registrados\n- Resonancia magnética",
+                "  - Tipos de equipo usados: Electroterapia");
+        // Every free text of the test starts with "Libre", and the notice does not name what follows
+        assertThat(sent).doesNotContain("Libre", "LIB-", "Escoliosis", "Pesada", "Conflicto laboral", "Alergia",
+                "Trauma mayor", "Rosaura", lastName);
+        assertThat(sent).doesNotContainPattern("\\d{4}-\\d{2}-\\d{2}").doesNotContainPattern("\\d{1,2}/\\d{1,2}/\\d{4}")
+                .doesNotContain(String.valueOf(today.getYear()));
+        assertThat(output).doesNotContain("Libre", "Fiebre", "Marcapasos", lastName);
+    }
+
+    private void put(String url, String body) throws Exception {
+        perform(physio, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(url)
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk());
+    }
+
+    private void send(MockHttpServletRequestBuilder request, String body) throws Exception {
+        perform(physio, request.contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
     }
 
     @Test

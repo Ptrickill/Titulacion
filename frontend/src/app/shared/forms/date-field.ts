@@ -106,7 +106,7 @@ export class DateField implements OnInit {
     this.typed.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((date) => {
       // The datepicker input reports text it cannot read as an error of its own control
       const invalid =
-        this.typed.hasError('matDatepickerParse') || (!!date && isNaN(date.getTime()));
+        this.typed.hasError('matDatepickerParse') || (!!date && Number.isNaN(date.getTime()));
       this.unparsable.set(invalid);
       control.setValue(invalid ? '' : toIsoDate(date));
       control.markAsDirty();

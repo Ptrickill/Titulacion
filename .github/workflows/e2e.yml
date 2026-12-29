@@ -1,0 +1,78 @@
+name: E2E
+
+# PRU-01 (RHE-60): the system tests with Playwright, apart from CI. It is not one of the required checks.
+# - Pull requests to develop: Chromium only, with the layout check of TEC-18.
+# - Pull requests to main, by hand ("Run workflow") and every night on develop: the four browsers.
+#
+# GitHub runs `schedule` and offers "Run workflow" only from the default branch of the repository. Today that is
+# develop, so both start when this file reaches develop; if main becomes the default branch, they start when it
+# reaches main, and the nightly run still checks develop out.
+on:
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+  schedule:
+    # 02:23 in Quito
+    - cron: '23 7 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: E2E (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'develop' && '["chromium"]' || '["chromium","firefox","msedge","webkit"]') }}
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'develop' || '' }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check the types of the tests
+        run: npm run e2e:types
+
+      # Edge comes with the image of the runner: it only needs the program that records the videos
+      - name: Install the browser
+        run: npx playwright install --with-deps ${{ matrix.browser == 'msedge' && 'ffmpeg' || matrix.browser }}
+
+      # The same command as on a developer's machine: it generates the passwords and keys, starts PostgreSQL, Mailpit,
+      # the backend and the frontend, runs the tests and removes everything. No secret of the repository is used.
+      - name: Run the system tests
+        run: npm run e2e -- --project=${{ matrix.browser }} ${{ matrix.browser == 'chromium' && '--project=layout' || '' }}
+
+      - name: Summarize the results
+        if: ${{ !cancelled() && hashFiles('frontend/test-results/results.json') != '' }}
+        run: npm run -s e2e:evidence >> "$GITHUB_STEP_SUMMARY"
+
+      # The HTML report carries the videos of every flow and, of a failure, its trace. Synthetic data only.
+      - name: Upload the report and the videos
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-${{ matrix.browser }}
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/results.json
+            frontend/test-results/backend.log
+          if-no-files-found: warn
+          retention-days: 14

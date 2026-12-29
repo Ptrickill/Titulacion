@@ -14,7 +14,22 @@ public interface ConsentRequestRepository extends JpaRepository<ConsentRequest, 
     @Query("SELECT r FROM ConsentRequest r WHERE r.patientId = :patientId AND r.usedAt IS NULL AND r.closedAt IS NULL")
     Optional<ConsentRequest> findOpen(Long patientId);
 
-    /** The request of a link, locked so the same link cannot be used twice at the same time. */
+    /**
+     * The patient of a link, read without loading the request: the acceptance locks the patient first and the request
+     * after it (MEJ-22), the same order as the acceptance with the code, so the two never wait on each other.
+     */
+    @Query("SELECT r.patientId FROM ConsentRequest r WHERE r.linkTokenHash = :linkTokenHash")
+    Optional<Long> findPatientIdByLinkTokenHash(String linkTokenHash);
+
+    /** The request, locked: read again once the patient is locked, before it changes. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM ConsentRequest r WHERE r.id = :id")
+    Optional<ConsentRequest> findForUpdate(Long id);
+
+    /**
+     * The request of a link, locked so the same link cannot be used twice at the same time. Taken after the lock of
+     * its patient.
+     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM ConsentRequest r WHERE r.linkTokenHash = :linkTokenHash")
     Optional<ConsentRequest> findForUseByLink(String linkTokenHash);

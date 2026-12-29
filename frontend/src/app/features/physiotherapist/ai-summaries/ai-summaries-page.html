@@ -28,9 +28,9 @@
     <div>
       <h2 class="title">Asistente clínico IA</h2>
       <p class="subtitle">
-        Resume la evolución del tratamiento a partir de sus datos codificados (EVA, intervenciones,
-        asistencia y objetivos). El resumen queda pendiente hasta que quien lo generó lo valide; solo
-        el validado se anexa a la historia clínica.
+        Resume la evolución del tratamiento a partir de sus datos codificados (valoraciones, mapa
+        del dolor, sesiones, objetivos y asistencia). El resumen queda pendiente hasta que quien lo
+        generó lo valide; solo el validado se anexa a la historia clínica.
       </p>
     </div>
     <div class="actions">
@@ -38,12 +38,7 @@
         <mat-icon aria-hidden="true">visibility</mat-icon>
         Ver datos que se enviarán
       </button>
-      <button
-        mat-flat-button
-        type="button"
-        [disabled]="!canGenerate()"
-        (click)="generate()"
-      >
+      <button mat-flat-button type="button" [disabled]="!canGenerate()" (click)="generate()">
         <mat-icon aria-hidden="true">{{ generating() ? 'autorenew' : 'auto_awesome' }}</mat-icon>
         {{ generating() ? 'Sintetizando…' : 'Generar resumen' }}
       </button>
@@ -70,7 +65,8 @@
       <div class="working-icon" aria-hidden="true"><mat-icon>psychology</mat-icon></div>
       <h3>Sintetizando las sesiones…</h3>
       <p>
-        El asistente está leyendo los datos codificados del tratamiento. Puede tardar hasta un minuto.
+        El asistente está leyendo los datos codificados del tratamiento. Puede tardar hasta dos
+        minutos y medio; el resumen aparecerá aquí.
       </p>
       <mat-progress-bar mode="indeterminate" aria-label="Generando el resumen" />
     </section>
@@ -86,7 +82,10 @@
 
   <div class="summaries">
     @for (summary of l.summaries; track summary.id) {
-      <article class="card summary" [attr.aria-label]="'Resumen del ' + (summary.generatedAt | date: 'dd/MM/yyyy HH:mm')">
+      <article
+        class="card summary"
+        [attr.aria-label]="'Resumen del ' + (summary.generatedAt | date: 'dd/MM/yyyy HH:mm')"
+      >
         <header class="summary-header">
           <div class="summary-heading">
             <h3>Resumen del {{ summary.generatedAt | date: "dd/MM/yyyy 'a las' HH:mm" }}</h3>
@@ -113,10 +112,7 @@
               </p>
             }
           </div>
-          <app-status-badge
-            [label]="statusOf(summary).label"
-            [tone]="statusOf(summary).tone"
-          />
+          <app-status-badge [label]="statusOf(summary).label" [tone]="statusOf(summary).tone" />
         </header>
 
         @if (summary.newerSessions) {
@@ -124,6 +120,10 @@
             <mat-icon aria-hidden="true">update</mat-icon>
             <span>Hay sesiones registradas después de este resumen: no las incluye.</span>
           </p>
+        }
+
+        @if (summary.systemFacts; as facts) {
+          <app-system-facts-panel [facts]="facts" />
         }
 
         @if (editingId() === summary.id) {
@@ -135,13 +135,13 @@
           />
         } @else {
           <dl class="sections">
-            @for (section of sections; track section.key) {
+            @for (section of summary.sections; track section.key) {
               <div class="section">
                 <dt>
-                  <mat-icon aria-hidden="true">{{ section.icon }}</mat-icon>
-                  {{ section.label }}
+                  <mat-icon aria-hidden="true">{{ icons[section.key] ?? 'notes' }}</mat-icon>
+                  {{ section.title }}
                 </dt>
-                <dd>{{ summary.sections[section.key] }}</dd>
+                <dd>{{ section.text }}</dd>
               </div>
             }
           </dl>
@@ -199,9 +199,9 @@
     <mat-icon aria-hidden="true">error_outline</mat-icon>
     <span>
       <strong>Aviso de confidencialidad e IA:</strong> el resumen es una sugerencia generada con
-      inteligencia artificial a partir de datos codificados, sin datos que identifiquen al paciente. No
-      emite diagnósticos ni reemplaza el criterio del fisioterapeuta, que debe revisarlo y validarlo
-      antes de usarlo.
+      inteligencia artificial a partir de datos codificados, sin datos que identifiquen al paciente.
+      No emite diagnósticos ni reemplaza el criterio del fisioterapeuta, que debe revisarlo y
+      validarlo antes de usarlo.
     </span>
   </p>
 }

@@ -30,7 +30,8 @@ class AccountMailer {
     static final String EMAIL_CHANGE_NOTICE_SUBJECT = "Se solicitó cambiar el correo de su cuenta de Rehab Elite";
     /** Spanish like the other emailed links: the user sees it in the email and in the address bar (MEJ-02). */
     static final String EMAIL_CHANGE_PATH = "/confirmar-correo";
-    static final String CONSENT_SUBJECT = "Acepte el consentimiento de Rehab Elite";
+    /** MEJ-22: the only email a patient with an email receives at registration (D148). */
+    static final String CONSENT_SUBJECT = "Acepte el consentimiento y cree su acceso a Rehab Elite";
     /** MEJ-16: Spanish like the other emailed links. */
     static final String CONSENT_PATH = "/consentimiento";
 
@@ -145,6 +146,11 @@ class AccountMailer {
                 ? "Como representante legal de " + email.patientFirstName() + ", le pedimos su consentimiento para el "
                         + "tratamiento de sus datos personales y de salud en Rehab Elite."
                 : "Le pedimos su consentimiento para el tratamiento de sus datos personales y de salud en Rehab Elite.";
+        String portal = email.forRepresentative()
+                ? "Con el mismo enlace puede crear la contraseña del acceso de " + email.patientFirstName()
+                        + " al portal del paciente, si aún no lo tiene."
+                : "Con el mismo enlace puede crear la contraseña de su acceso al portal del paciente, si aún no lo "
+                        + "tiene.";
         String text = """
                 Hola, %s:
 
@@ -153,18 +159,21 @@ class AccountMailer {
                 En la recepción de la clínica, escriba este código: %s
                 El código vence en %s y solo se puede usar una vez.
 
-                O lea los textos y acéptelos desde este enlace:
+                O, desde donde esté, lea los textos y acéptelos con este enlace:
+
+                %s
 
                 %s
 
                 El enlace vence en %s. Si no esperaba este correo, ignórelo: no se registrará ningún consentimiento.
 
                 Rehab Elite
-                """.formatted(email.recipientName(), whose, email.code(), codeValidity, link, linkValidity);
-        String html = layout("Acepte el consentimiento",
+                """.formatted(email.recipientName(), whose, email.code(), codeValidity, link, portal, linkValidity);
+        String html = layout("Acepte el consentimiento y cree su acceso",
                 whose + " En la recepción de la clínica, escriba el código " + email.code() + " (vence en "
-                        + codeValidity + " y solo se puede usar una vez), o lea los textos y acéptelos con este botón:",
-                "Leer y aceptar", link,
+                        + codeValidity + " y solo se puede usar una vez) o, desde donde esté, lea los textos y "
+                        + "acéptelos con este botón. " + portal,
+                "Leer, aceptar y crear mi acceso", link,
                 "El enlace vence en " + linkValidity + ". Si no esperaba este correo, ignórelo: no se registrará "
                         + "ningún consentimiento.",
                 email.recipientName());

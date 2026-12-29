@@ -1,0 +1,13 @@
+/* Type check of the system tests and their configuration (npm run e2e:types); Playwright compiles them on its own. */
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "strict": true,
+    "types": ["node"],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"]
+  },
+  "files": [],
+  "references": [],
+  "include": ["**/*.ts", "../playwright*.config.ts"]
+}

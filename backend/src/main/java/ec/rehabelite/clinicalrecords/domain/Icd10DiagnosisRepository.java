@@ -8,15 +8,22 @@ import org.springframework.data.repository.query.Param;
 public interface Icd10DiagnosisRepository extends JpaRepository<Icd10Diagnosis, String> {
 
     /**
-     * Catalog entries whose code starts with the query (case-insensitive) or whose description contains it ignoring
-     * accents and case (normalize_text); an empty query lists the catalog. Ordered by code.
+     * MEJ-23 (D169): up to {@code limit} codes that a treatment can take, whose code without the dot starts with
+     * {@code codePrefix} (null to match no code) or whose description contains {@code text} ignoring accents and case
+     * (normalize_text; empty lists the catalog). The frequent codes go first, then the codes that start with the
+     * prefix, then the rest, each by code. The predicates use the expressions of ix_icd10_diagnoses_code_prefix and
+     * ix_icd10_diagnoses_description_trgm.
      */
     @Query(nativeQuery = true, value = """
             SELECT d.* FROM icd10_diagnoses d
-            WHERE upper(d.code) LIKE upper(:query) || '%'
-               OR normalize_text(d.description) LIKE '%' || normalize_text(:query) || '%'
-            ORDER BY d.code
+            WHERE d.selectable
+              AND (replace(d.code, '.', '') LIKE CAST(:codePrefix AS text) || '%'
+                   OR normalize_text(d.description) LIKE '%' || normalize_text(:text) || '%')
+            ORDER BY d.frequent DESC,
+                     COALESCE(replace(d.code, '.', '') LIKE CAST(:codePrefix AS text) || '%', false) DESC,
+                     d.code
             LIMIT :limit""")
-    List<Icd10Diagnosis> search(@Param("query") String query, @Param("limit") int limit);
+    List<Icd10Diagnosis> search(@Param("codePrefix") String codePrefix, @Param("text") String text,
+            @Param("limit") int limit);
 
 }

@@ -8,7 +8,12 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.zip.CRC32;
+import java.util.zip.Deflater;
+import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageOutputStream;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDDocumentInformation;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -92,6 +97,161 @@ public final class TestExamFiles {
 
     /** An image with a different color in each quarter, so an orientation can be recognized. */
     public static byte[] image(int width, int height, String format) {
+        BufferedImage image = quarters(width, height);
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            ImageIO.write(image, format, out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** A progressive JPEG (SOF2, the scans of the JDK writer) of the four-quarter image, with color sampled 4:2:0. */
+    public static byte[] progressiveJpeg(int width, int height) {
+        ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream();
+                ImageOutputStream stream = ImageIO.createImageOutputStream(out)) {
+            writer.setOutput(stream);
+            ImageWriteParam param = writer.getDefaultWriteParam();
+            param.setProgressiveMode(ImageWriteParam.MODE_DEFAULT);
+            writer.write(null, new IIOImage(quarters(width, height), null, null), param);
+            stream.flush();
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } finally {
+            writer.dispose();
+        }
+    }
+
+    /**
+     * A sequential JPEG (SOF0, not progressive) with one scan per component, so its first scan has fewer components
+     * than the frame: libjpeg keeps all its coefficients, like a progressive one. The JDK writer cannot write it, so it
+     * is put together from three grayscale JPEGs of the same size and quality (the same standard tables): the scan of a
+     * grayscale JPEG is exactly a non-interleaved scan of one component. Color 4:4:4, Y a gradient, Cb and Cr flat.
+     */
+    public static byte[] multiScanSequentialJpeg(int width, int height) {
+        byte[] luma = grayJpeg(width, height, true);
+        byte[] chroma = grayJpeg(width, height, false);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.writeBytes(new byte[] {(byte) 0xFF, (byte) 0xD8});
+        copySegments(luma, out, 0xE0); // JFIF: the three components are YCbCr
+        copySegments(luma, out, 0xDB); // the quantization table, number 0
+        byte[] frame = {0x08, (byte) (height >> 8), (byte) height, (byte) (width >> 8), (byte) width, 3,
+            1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0};
+        segment(out, 0xC0, frame);
+        copySegments(luma, out, 0xC4); // the standard Huffman tables, numbers 0
+        byte[][] scans = {scanData(luma), scanData(chroma), scanData(chroma)};
+        for (int component = 1; component <= 3; component++) {
+            segment(out, 0xDA, new byte[] {1, (byte) component, 0x00, 0, 63, 0});
+            out.writeBytes(scans[component - 1]);
+        }
+        out.writeBytes(new byte[] {(byte) 0xFF, (byte) 0xD9});
+        return out.toByteArray();
+    }
+
+    /**
+     * The same JPEG declaring another size in its frame header: enough to test what is decided from the headers before
+     * decoding, without building a large image (decoding it would fail).
+     */
+    public static byte[] withFrameSize(byte[] jpeg, int width, int height) {
+        byte[] copy = jpeg.clone();
+        int position = 2;
+        while (position + 3 < copy.length) {
+            int marker = copy[position + 1] & 0xFF;
+            int length = ((copy[position + 2] & 0xFF) << 8) | (copy[position + 3] & 0xFF);
+            if (marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC) {
+                copy[position + 5] = (byte) (height >> 8);
+                copy[position + 6] = (byte) height;
+                copy[position + 7] = (byte) (width >> 8);
+                copy[position + 8] = (byte) width;
+                return copy;
+            }
+            position += 2 + length;
+        }
+        throw new IllegalArgumentException("Not a JPEG with a frame header");
+    }
+
+    /**
+     * A PNG of one flat color written by hand, of any bit depth and color type (2: RGB, 6: RGBA, 0: gray): even a large
+     * one is a few KB and is built at once, while its decoded image takes width × height × bytes per pixel.
+     */
+    public static byte[] blankPng(int width, int height, int bitDepth, int colorType) {
+        int channels = switch (colorType) {
+            case 2 -> 3;
+            case 6 -> 4;
+            case 4 -> 2;
+            default -> 1;
+        };
+        int rowBytes = 1 + width * channels * bitDepth / 8;
+        Deflater deflater = new Deflater(Deflater.BEST_SPEED);
+        ByteArrayOutputStream data = new ByteArrayOutputStream();
+        byte[] row = new byte[rowBytes]; // filter 0 and all samples 0 (black, transparent)
+        byte[] buffer = new byte[64 * 1024];
+        for (int y = 0; y < height; y++) {
+            deflater.setInput(row);
+            while (!deflater.needsInput()) {
+                data.write(buffer, 0, deflater.deflate(buffer));
+            }
+        }
+        deflater.finish();
+        while (!deflater.finished()) {
+            data.write(buffer, 0, deflater.deflate(buffer));
+        }
+        deflater.end();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.writeBytes(new byte[] {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'});
+        ByteArrayOutputStream header = new ByteArrayOutputStream();
+        header.writeBytes(int32(width));
+        header.writeBytes(int32(height));
+        header.writeBytes(new byte[] {(byte) bitDepth, (byte) colorType, 0, 0, 0});
+        chunk(out, "IHDR", header.toByteArray());
+        chunk(out, "IDAT", data.toByteArray());
+        chunk(out, "IEND", new byte[0]);
+        return out.toByteArray();
+    }
+
+    private static byte[] grayJpeg(int width, int height, boolean gradient) {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_BYTE_GRAY);
+        byte[] pixels = ((java.awt.image.DataBufferByte) image.getRaster().getDataBuffer()).getData();
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                pixels[y * width + x] = (byte) (gradient ? (x * 255 / Math.max(1, width - 1)) : 128);
+            }
+        }
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            ImageIO.write(image, "jpg", out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Copies every segment with that marker, up to the start of the scan. */
+    private static void copySegments(byte[] jpeg, ByteArrayOutputStream out, int wanted) {
+        int position = 2;
+        while (position + 3 < jpeg.length && (jpeg[position + 1] & 0xFF) != 0xDA) {
+            int length = ((jpeg[position + 2] & 0xFF) << 8) | (jpeg[position + 3] & 0xFF);
+            if ((jpeg[position + 1] & 0xFF) == wanted) {
+                out.write(jpeg, position, 2 + length);
+            }
+            position += 2 + length;
+        }
+    }
+
+    /** The entropy-coded data of the only scan of a JPEG: after its header, up to the final EOI. */
+    private static byte[] scanData(byte[] jpeg) {
+        int position = 2;
+        while ((jpeg[position + 1] & 0xFF) != 0xDA) {
+            position += 2 + (((jpeg[position + 2] & 0xFF) << 8) | (jpeg[position + 3] & 0xFF));
+        }
+        int start = position + 2 + (((jpeg[position + 2] & 0xFF) << 8) | (jpeg[position + 3] & 0xFF));
+        return java.util.Arrays.copyOfRange(jpeg, start, jpeg.length - 2);
+    }
+
+    private static BufferedImage quarters(int width, int height) {
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = image.createGraphics();
         graphics.setColor(Color.RED);
@@ -101,13 +261,7 @@ public final class TestExamFiles {
         graphics.setColor(Color.GREEN);
         graphics.fillRect(0, height / 2, width, height - height / 2);
         graphics.dispose();
-        try {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            ImageIO.write(image, format, out);
-            return out.toByteArray();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        return image;
     }
 
     /** Whether the bytes contain the text, as ASCII. */

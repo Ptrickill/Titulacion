@@ -94,7 +94,8 @@ describe('AuditLogList', () => {
     expect(read).toContain('190.152.10.4');
     expect(denied).toContain('Sin sesión');
     expect(denied).toContain('Acceso denegado');
-    expect(denied).toContain('patients');
+    expect(denied).toContain('Área: Pacientes');
+    expect(denied).not.toContain('patients');
     expect(denied).toContain('—');
     expect(change).toContain('Usuario #99');
     expect(change).toContain('Cambio de estado');
@@ -111,6 +112,21 @@ describe('AuditLogList', () => {
     expect(exported).toContain('Exportación');
     expect(exported).toContain('Reporte');
     expect(element.querySelector('tbody app-status-badge')?.className).toContain('badge-teal');
+  });
+
+  it('shows the erasure and the consent code in Spanish (RHE-61)', async () => {
+    searchRequest().flush(
+      page([
+        entry(1, { action: 'ANONYMIZATION', entityType: 'Patient' }),
+        entry(2, { action: 'CONSENT_CODE_SENT', entityType: 'ConsentRequest' }),
+      ]),
+    );
+    await settle();
+
+    const [erasure, code] = rows();
+    expect(erasure).toContain('Anonimización');
+    expect(code).toContain('Código de consentimiento enviado');
+    expect(code).toContain('Solicitud de consentimiento');
   });
 
   it('reloads the first page with the chosen filters', async () => {

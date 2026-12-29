@@ -83,8 +83,10 @@ class PeopleRegistryIntegrationTests extends AbstractIntegrationTest {
         Long active = registerStaff("OPERATIONS_DIRECTOR", "Beta");
         String activeEmail = jdbc.queryForObject("SELECT email FROM users WHERE id = ?", String.class, active);
         mockMvc.perform(post("/api/auth/activate").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"token":"%s","password":"Clave.Activa2026","passwordConfirmation":"Clave.Activa2026"}"""
-                        .formatted(RecordingMailSender.tokenOf(mailSender.messagesTo(activeEmail).get(0)))))
+                        {"token":"%s","password":"Clave.Activa2026","passwordConfirmation":"Clave.Activa2026",
+                        "staffTermsVersion":"%s"}""".formatted(
+                        RecordingMailSender.tokenOf(mailSender.messagesTo(activeEmail).get(0)),
+                        TestStaff.STAFF_TERMS_VERSION)))
                 .andExpect(status().isNoContent());
         // The active account has logged in once: the list shows its last access
         mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content("""

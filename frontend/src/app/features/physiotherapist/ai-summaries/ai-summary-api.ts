@@ -3,23 +3,45 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { BadgeTone } from '../../../shared/ui/status-badge';
 
-/** The five sections of an AI summary (HU-16), each one plain text: never shown as Markdown nor HTML. */
-export interface SummarySections {
-  painEvolution: string;
-  treatmentResponse: string;
-  interventions: string;
-  attendance: string;
-  pointsToReview: string;
+/**
+ * A section of an AI summary, plain text: never shown as Markdown nor HTML. The server says which sections a summary
+ * has, in their order: nine since MEJ-24, five in the ones before it.
+ */
+export interface SummarySection {
+  key: string;
+  title: string;
+  text: string;
 }
 
-/** The sections in the order they are shown, with their Spanish heading. */
-export const SUMMARY_SECTIONS: readonly { key: keyof SummarySections; label: string; icon: string }[] = [
-  { key: 'painEvolution', label: 'Evolución del dolor', icon: 'trending_down' },
-  { key: 'treatmentResponse', label: 'Respuesta al tratamiento', icon: 'monitor_heart' },
-  { key: 'interventions', label: 'Intervenciones', icon: 'healing' },
-  { key: 'attendance', label: 'Asistencia', icon: 'event_available' },
-  { key: 'pointsToReview', label: 'Puntos a revisar', icon: 'fact_check' },
-];
+/** The icon of each section, by its key. */
+export const SECTION_ICONS: Readonly<Record<string, string>> = {
+  synthesis: 'summarize',
+  initialState: 'flag',
+  painEvolution: 'trending_down',
+  functionalEvolution: 'accessibility_new',
+  treatmentResponse: 'monitor_heart',
+  interventions: 'healing',
+  goals: 'track_changes',
+  attendance: 'event_available',
+  pointsToReview: 'fact_check',
+};
+
+/** What the system calculated when the summary was generated (MEJ-24), apart from the text of the model. */
+export interface SystemFacts {
+  initialPainScore: number | null;
+  currentPainScore: number | null;
+  completedSessions: number;
+  plannedSessions: number | null;
+  rescheduledSessions: number;
+  missedSessions: number;
+  goalsAchieved: number;
+  goalsTotal: number;
+  reassessmentDue: boolean;
+  sessionsSinceAssessment: number;
+  reassessmentEvery: number;
+  /** The red flags and the contraindications answered Yes. */
+  alerts: string[];
+}
 
 export type AiSummaryStatus = 'PENDING_REVIEW' | 'APPROVED' | 'DISCARDED';
 
@@ -66,7 +88,9 @@ export interface AiSummary {
   /** The treatment has sessions after it. */
   newerSessions: boolean;
   /** The approved sections or, while pending, the ones the model wrote. */
-  sections: SummarySections;
+  sections: SummarySection[];
+  /** What the system calculated when it was generated, or null in a summary before MEJ-24. */
+  systemFacts: SystemFacts | null;
   reviewedAt: string | null;
   /** HU-17: who approved it, or null while pending. */
   reviewedBy: { id: number; fullName: string | null } | null;
@@ -81,6 +105,8 @@ export interface AiSummary {
 export interface AiSummaryList {
   /** The assistant is configured on the server. */
   available: boolean;
+  /** A summary of the treatment is being written now, by anyone (MEJ-24). */
+  generating: boolean;
   /** Why a new summary cannot be generated now, or null. */
   generationBlocked: string | null;
   summaries: AiSummary[];
@@ -115,8 +141,10 @@ export class AiSummaryApi {
   }
 
   /** Approves the summary with its final sections, edited or not; only its author may. */
-  approve(summaryId: number, sections: SummarySections): Observable<AiSummary> {
-    return this.http.post<AiSummary>(`/api/ai-summaries/${summaryId}/approve`, sections);
+  approve(summaryId: number, sections: SummarySection[]): Observable<AiSummary> {
+    return this.http.post<AiSummary>(`/api/ai-summaries/${summaryId}/approve`, {
+      sections: sections.map(({ key, text }) => ({ key, text })),
+    });
   }
 
   /** Discards the summary: it is never shown again, only the audit keeps it. */

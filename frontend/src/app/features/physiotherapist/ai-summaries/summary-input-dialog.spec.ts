@@ -32,7 +32,7 @@ describe('SummaryInputDialog (HU-16)', () => {
 
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('pre')?.textContent).toBe(fakeSummaryInput().text);
-    expect(element.textContent).toContain('sin nombres, cédula, fechas, textos libres');
+    expect(element.textContent).toContain('sin nombres, identificación, fechas, datos de contacto');
   });
 
   it('says when the data cannot be loaded', async () => {
@@ -46,8 +46,8 @@ describe('SummaryInputDialog (HU-16)', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect((fixture.nativeElement as HTMLElement).querySelector('[role="alert"]')?.textContent).toContain(
-      'No se pudieron cargar los datos',
-    );
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[role="alert"]')?.textContent,
+    ).toContain('No se pudieron cargar los datos');
   });
 });

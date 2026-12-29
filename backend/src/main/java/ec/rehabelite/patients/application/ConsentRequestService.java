@@ -2,8 +2,11 @@ package ec.rehabelite.patients.application;
 
 import ec.rehabelite.audit.AuditAction;
 import ec.rehabelite.audit.AuditLogService;
+import ec.rehabelite.auth.AccountProvisioning;
+import ec.rehabelite.auth.AccountSummary;
 import ec.rehabelite.auth.ConsentCodeMail;
 import ec.rehabelite.auth.CurrentUserProvider;
+import ec.rehabelite.auth.Role;
 import ec.rehabelite.patients.ConsentChannel;
 import ec.rehabelite.patients.ConsentType;
 import ec.rehabelite.patients.LegalText;
@@ -17,12 +20,15 @@ import ec.rehabelite.patients.domain.PatientRepository;
 import ec.rehabelite.shared.config.AppProperties;
 import ec.rehabelite.shared.domain.BusinessRuleException;
 import ec.rehabelite.shared.domain.ClinicCalendar;
+import ec.rehabelite.shared.domain.ConflictException;
 import ec.rehabelite.shared.domain.InvalidRequestException;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -36,6 +42,12 @@ import org.springframework.transaction.annotation.Transactional;
  * Registering a patient with an email sends one. The email is an account email (essential): it leaves whatever the
  * consent to email communications. Only the hashes of the code and of the link are stored, and neither ever reaches the
  * logs or the audit.
+ *
+ * <p>MEJ-22: it is the only email of the registration (D148). From the link, the patient also creates the password of
+ * its portal account, in the same transaction as its consents (D150); accepting with the code spends only the code
+ * while the patient can still get its portal, so the link keeps working to create the password from home (D152). Every
+ * change of a request locks its patient first and the request after it, so the code and the link used at the same
+ * time never wait on each other.
  */
 @Service
 @RequiredArgsConstructor
@@ -59,6 +71,23 @@ public class ConsentRequestService {
             + "clínica.";
     static final String LINK_OUTDATED_TEXT = "El texto del consentimiento cambió. Vuelva a abrir el enlace para leer "
             + "el vigente.";
+    // MEJ-22: the password of the portal account chosen on the page of the link (the names avoid the word, a false
+    // positive of Sonar S2068)
+    static final String CREDENTIAL_PAIR = "Escriba la contraseña y su confirmación, o acepte sin crear su acceso al "
+            + "portal.";
+    static final String CONFIRMATION_MISMATCH = "La confirmación no coincide con la contraseña.";
+    static final String CREDENTIAL_TOO_LONG = "La contraseña no puede superar los 72 bytes.";
+    static final String PORTAL_NEEDS_CONSENT = "Acepte el consentimiento para el tratamiento de sus datos para crear "
+            + "su acceso al portal.";
+    static final String PORTAL_ALREADY_ACTIVE = "Ya tiene acceso al portal del paciente: ingrese con su correo y su "
+            + "contraseña.";
+    static final String PORTAL_INACTIVE = "Su acceso al portal está desactivado. Pida a la recepción de la clínica "
+            + "que lo reactive.";
+    static final String PORTAL_EMAIL_TAKEN = "Este correo ya tiene acceso al portal con otra cuenta. Acepte sin crear "
+            + "su acceso o pida ayuda en la recepción de la clínica.";
+
+    /** BCrypt ignores anything beyond 72 bytes; the account module rejects it too. */
+    private static final int MAX_CREDENTIAL_BYTES = 72;
 
     private static final Logger log = LoggerFactory.getLogger(ConsentRequestService.class);
 
@@ -68,6 +97,7 @@ public class ConsentRequestService {
     private final ConsentCodeAttempts codeAttempts;
     private final InvalidLinkAttempts invalidLinks;
     private final ConsentCodeMail mail;
+    private final AccountProvisioning accounts;
     private final CurrentUserProvider currentUserProvider;
     private final AuditLogService auditLogService;
     private final AppProperties properties;
@@ -127,9 +157,11 @@ public class ConsentRequestService {
 
     /**
      * At the reception desk, the patient types the code it received and chooses its consents. Each one is given with
-     * the channel EMAIL_CODE and the request, and audited as CREATE PatientConsent; the request is spent. A wrong code
-     * is counted even though the answer is an error, and after {@code app.consents.max-attempts} the code stops
-     * working.
+     * the channel EMAIL_CODE and the request, and audited as CREATE PatientConsent. The code is spent; the request is
+     * spent too unless the patient can still get its portal, then its link keeps working to create the password
+     * (MEJ-22, D152). A wrong code is counted even though the answer is an error, and after
+     * {@code app.consents.max-attempts} the code stops working. The patient is locked first and the request after it,
+     * like {@link #acceptWithLink}.
      *
      * @param dataProcessingVersion the version in force of DATA_PROCESSING, or null to leave it as it is
      * @param emailCommunicationsVersion the version in force of EMAIL_COMMUNICATIONS, or null not to accept it
@@ -147,30 +179,45 @@ public class ConsentRequestService {
         List<Choice> choices = choices(patient, dataProcessingVersion, emailCommunicationsVersion);
         Instant now = clock.instant();
         int maxAttempts = properties.consents().maxAttempts();
-        ConsentRequest request = requestRepository.findOpen(patientId)
-                .filter(open -> open.acceptsCode(now, maxAttempts))
+        // Read once the patient is locked: every change of a request takes that lock first. The request row is locked
+        // only once the code matches, because a wrong code is counted in a transaction of its own that updates it.
+        ConsentRequest open = requestRepository.findOpen(patientId)
+                .filter(found -> found.acceptsCode(now, maxAttempts))
                 .orElseThrow(() -> new BusinessRuleException(CODE_NOT_VALID));
         String typed = code == null ? "" : code.strip();
-        if (!ConsentSecrets.looksLikeCode(typed) || !request.matchesCode(typed)) {
-            int left = maxAttempts - codeAttempts.recordFailure(request.getId());
-            log.info("Wrong consent code patientId={} requestId={} attemptsLeft={}", patientId, request.getId(),
+        if (!ConsentSecrets.looksLikeCode(typed) || !open.matchesCode(typed)) {
+            int left = maxAttempts - codeAttempts.recordFailure(open.getId());
+            log.info("Wrong consent code patientId={} requestId={} attemptsLeft={}", patientId, open.getId(),
                     Math.max(0, left));
             throw new BusinessRuleException(wrongCode(left));
         }
-        give(patient, request, choices, ConsentChannel.EMAIL_CODE, currentUserProvider.currentUserId().orElse(null),
-                now);
+        ConsentRequest request = requestRepository.findForUpdate(open.getId())
+                .filter(found -> found.acceptsCode(now, maxAttempts))
+                .orElseThrow(() -> new BusinessRuleException(CODE_NOT_VALID));
+        grantAll(patient, request, choices, ConsentChannel.EMAIL_CODE,
+                currentUserProvider.currentUserId().orElse(null));
+        if (portalAccessOf(patient).available()) {
+            request.markCodeUsed(now);
+            log.info("Consent code used, link kept for the portal patientId={} requestId={}", patientId,
+                    request.getId());
+        } else {
+            request.markUsed(now);
+            log.info("Consent request used patientId={} requestId={} channel={}", patientId, request.getId(),
+                    ConsentChannel.EMAIL_CODE);
+        }
     }
 
     /**
      * The public page of the link shows what it asks for: the first names of the patient, or of its legal
-     * representative for a patient under 15, which consents are already in force and the texts. Never the email.
+     * representative for a patient under 15, which consents are already in force, the texts and what it can do with
+     * the portal access (MEJ-22, D151). Never the email.
      *
      * @throws InvalidRequestException with the same message for any link that does not work, or an address that tried
      *         too many of them
      */
     @Transactional(readOnly = true)
     public LinkView lookup(String token, String clientAddress) {
-        ConsentRequest request = usableRequest(token, clientAddress, false);
+        ConsentRequest request = readableRequest(token, clientAddress);
         Patient patient = patientRepository.findById(request.getPatientId()).orElseThrow();
         if (patient.isBlocked()) {
             throw new InvalidRequestException(INVALID_LINK);
@@ -180,50 +227,188 @@ public class ConsentRequestService {
         String firstName = forRepresentative && representative != null
                 ? representative.firstName()
                 : patient.getFirstName();
-        return new LinkView(firstName, forRepresentative,
+        return new LinkView(firstName, patient.getFirstName(), forRepresentative,
                 consentService.isCurrent(patient.getId(), ConsentType.DATA_PROCESSING),
                 consentService.isCurrent(patient.getId(), ConsentType.EMAIL_COMMUNICATIONS),
-                consentService.consentTexts(), request.getLinkExpiresAt());
+                consentService.consentTexts(), request.getLinkExpiresAt(), portalAccessOf(patient));
     }
 
     /**
-     * From the link of its email, the patient (or its representative) accepts its consents: each one with the channel
-     * EMAIL_LINK and the request, without a user, audited as CREATE PatientConsent with the client address; the request
-     * is spent.
+     * From the link of its email, the patient (or its representative) accepts its consents and, with a password,
+     * creates its portal account, all in one transaction (MEJ-22, D150): each consent with the channel EMAIL_LINK and
+     * the request, without a user, audited as CREATE PatientConsent with the client address; then the account, already
+     * activated (CREATE User and ACTIVATION User) and linked to the patient (UPDATE Patient), or the pending account
+     * activated (ACTIVATION User); the request is spent. Any failure keeps nothing. The password alone, with the
+     * consents already given (for example with the code at the desk), only creates the account, and needs the consent
+     * to process the data in force. The password is checked before the link, so a wrong one never spends it; it never
+     * reaches the logs or the audit.
      *
+     * @param password the password of the portal account, or null (with its confirmation) to accept without it
      * @throws InvalidRequestException with the same message for any link that does not work, or an address that tried
-     *         too many of them; or if no consent is chosen
-     * @throws BusinessRuleException if a version is not the one in force
+     *         too many of them; if no consent is chosen and there is no password; or if the password and its
+     *         confirmation do not match
+     * @throws BusinessRuleException if a version is not the one in force, the consent to process the data is missing
+     *         for the portal, or the portal account is already active or deactivated
+     * @throws ConflictException if another account uses the email, also when it takes it at the same time
      */
     @Transactional
-    public void acceptWithLink(String token, String dataProcessingVersion, String emailCommunicationsVersion,
-            String clientAddress) {
-        ConsentRequest request = usableRequest(token, clientAddress, true);
-        Patient patient = consentService.lockPatient(request.getPatientId());
+    public void acceptWithLink(LinkAcceptance acceptance, String clientAddress) {
+        String password = checkCredential(acceptance.password(), acceptance.passwordConfirmation());
+        ConsentRequest request = usableRequest(acceptance.token(), clientAddress);
+        Patient patient = patientRepository.findById(request.getPatientId()).orElseThrow();
         if (patient.isBlocked()) {
             throw new InvalidRequestException(INVALID_LINK);
         }
-        List<Choice> choices;
-        try {
-            choices = choices(patient, dataProcessingVersion, emailCommunicationsVersion);
-        } catch (BusinessRuleException ex) {
-            throw ConsentService.OUTDATED_TEXT.equals(ex.getMessage())
-                    ? new BusinessRuleException(LINK_OUTDATED_TEXT)
-                    : ex;
+        List<Choice> choices = password == null
+                ? linkChoices(patient, acceptance)
+                : portalChoices(patient, acceptance);
+        grantAll(patient, request, choices, ConsentChannel.EMAIL_LINK, null);
+        if (password != null) {
+            openPortal(patient, password);
         }
-        give(patient, request, choices, ConsentChannel.EMAIL_LINK, null, clock.instant());
+        request.markUsed(clock.instant());
+        log.info("Consent request used patientId={} requestId={} channel={} consents={} portal={}", patient.getId(),
+                request.getId(), ConsentChannel.EMAIL_LINK, choices.size(), password != null);
     }
 
-    private ConsentRequest usableRequest(String token, String clientAddress, boolean lock) {
+    /**
+     * MEJ-22 (D151): what the link can do with the patient's portal access: its account, if it has one, or whether
+     * another account uses its email.
+     */
+    PortalAccess portalAccessOf(Patient patient) {
+        if (patient.getPortalUserId() != null) {
+            return accounts.summary(patient.getPortalUserId()).map(ConsentRequestService::accessOf)
+                    .orElse(PortalAccess.INACTIVE);
+        }
+        if (patient.getEmail() == null || !accounts.accountsUsingEmail(patient.getEmail()).isEmpty()) {
+            return PortalAccess.EMAIL_TAKEN;
+        }
+        return PortalAccess.CAN_CREATE;
+    }
+
+    private static PortalAccess accessOf(AccountSummary account) {
+        return switch (account.status()) {
+            case PENDING_ACTIVATION -> PortalAccess.CAN_ACTIVATE;
+            case ACTIVE -> PortalAccess.ALREADY_ACTIVE;
+            case INACTIVE -> PortalAccess.INACTIVE;
+        };
+    }
+
+    /** The consents of a link accepted without a password: at least one, as with the code. */
+    private List<Choice> linkChoices(Patient patient, LinkAcceptance acceptance) {
+        try {
+            return choices(patient, acceptance.dataProcessingVersion(), acceptance.emailCommunicationsVersion());
+        } catch (BusinessRuleException ex) {
+            throw outdatedForTheLink(ex);
+        }
+    }
+
+    /**
+     * The consents of a link accepted with a password (adjustment 3 of MEJ-22): none is needed when they were already
+     * given, never NOTHING_TO_ACCEPT, but the consent to process the data must be in force for the portal.
+     */
+    private List<Choice> portalChoices(Patient patient, LinkAcceptance acceptance) {
+        String dataProcessing = blankToNull(acceptance.dataProcessingVersion());
+        String email = blankToNull(acceptance.emailCommunicationsVersion());
+        if (dataProcessing == null && !consentService.hasOpen(patient.getId(), ConsentType.DATA_PROCESSING)) {
+            throw new BusinessRuleException(email == null ? PORTAL_NEEDS_CONSENT : DATA_PROCESSING_FIRST);
+        }
+        consentService.representativeLabelOf(patient);
+        List<Choice> choices = new ArrayList<>();
+        try {
+            add(choices, patient, ConsentType.DATA_PROCESSING, dataProcessing);
+            add(choices, patient, ConsentType.EMAIL_COMMUNICATIONS, email);
+        } catch (BusinessRuleException ex) {
+            throw outdatedForTheLink(ex);
+        }
+        return choices;
+    }
+
+    private static BusinessRuleException outdatedForTheLink(BusinessRuleException ex) {
+        return ConsentService.OUTDATED_TEXT.equals(ex.getMessage()) ? new BusinessRuleException(LINK_OUTDATED_TEXT) : ex;
+    }
+
+    /** The portal account of the patient, created already activated or, if it was pending, activated. */
+    private void openPortal(Patient patient, String password) {
+        switch (portalAccessOf(patient)) {
+            case CAN_CREATE -> {
+                Long userId;
+                try {
+                    userId = accounts.createActivated(patient.getEmail(), patient.fullName(), Role.PATIENT, password);
+                } catch (ConflictException ex) {
+                    throw new ConflictException(PORTAL_EMAIL_TAKEN, Map.of());
+                }
+                patient.linkPortalAccount(userId);
+                auditLogService.record(AuditAction.UPDATE, PatientRegistrationService.AUDITED_ENTITY, patient.getId());
+                log.info("Portal account created from the consent link patientId={} userId={}", patient.getId(),
+                        userId);
+            }
+            case CAN_ACTIVATE -> {
+                accounts.activatePending(patient.getPortalUserId(), password);
+                log.info("Pending portal account activated from the consent link patientId={} userId={}",
+                        patient.getId(), patient.getPortalUserId());
+            }
+            case ALREADY_ACTIVE -> throw new BusinessRuleException(PORTAL_ALREADY_ACTIVE);
+            case INACTIVE -> throw new BusinessRuleException(PORTAL_INACTIVE);
+            case EMAIL_TAKEN -> throw new ConflictException(PORTAL_EMAIL_TAKEN, Map.of());
+        }
+    }
+
+    /**
+     * The password and its confirmation go together or not at all; checked before the link, so a mistake never spends
+     * it. Its length and its letters and digits are checked by the request.
+     *
+     * @return the password, or null to accept without the portal
+     */
+    private static String checkCredential(String password, String confirmation) {
+        boolean noPassword = password == null || password.isEmpty();
+        boolean noConfirmation = confirmation == null || confirmation.isEmpty();
+        if (noPassword && noConfirmation) {
+            return null;
+        }
+        if (noPassword || noConfirmation) {
+            throw new InvalidRequestException(CREDENTIAL_PAIR);
+        }
+        if (!password.equals(confirmation)) {
+            throw new InvalidRequestException(CONFIRMATION_MISMATCH);
+        }
+        if (password.getBytes(StandardCharsets.UTF_8).length > MAX_CREDENTIAL_BYTES) {
+            throw new InvalidRequestException(CREDENTIAL_TOO_LONG);
+        }
+        return password;
+    }
+
+    /**
+     * The request of a link, for a change: its patient is locked first and the request after it, read again with
+     * that lock taken (adjustment 2 of MEJ-22), the same order as the acceptance with the code.
+     */
+    private ConsentRequest usableRequest(String token, String clientAddress) {
+        if (invalidLinks.isBlocked(clientAddress)) {
+            throw new InvalidRequestException(INVALID_LINK);
+        }
+        Optional<String> hash = token == null || token.isBlank()
+                ? Optional.empty()
+                : Optional.of(ConsentSecrets.tokenHash(token.strip()));
+        Optional<Long> patientId = hash.flatMap(requestRepository::findPatientIdByLinkTokenHash);
+        patientId.ifPresent(consentService::lockPatient);
+        Instant now = clock.instant();
+        return hash.flatMap(requestRepository::findForUseByLink)
+                .filter(found -> found.getPatientId().equals(patientId.orElse(null)) && found.acceptsLink(now))
+                .orElseThrow(() -> {
+                    invalidLinks.record(clientAddress);
+                    return new InvalidRequestException(INVALID_LINK);
+                });
+    }
+
+    /** The request of a link, to show what it asks for. */
+    private ConsentRequest readableRequest(String token, String clientAddress) {
         if (invalidLinks.isBlocked(clientAddress)) {
             throw new InvalidRequestException(INVALID_LINK);
         }
         Instant now = clock.instant();
         Optional<ConsentRequest> request = token == null || token.isBlank()
                 ? Optional.empty()
-                : lock
-                        ? requestRepository.findForUseByLink(ConsentSecrets.tokenHash(token.strip()))
-                        : requestRepository.findByLinkTokenHash(ConsentSecrets.tokenHash(token.strip()));
+                : requestRepository.findByLinkTokenHash(ConsentSecrets.tokenHash(token.strip()));
         return request.filter(found -> found.acceptsLink(now)).orElseThrow(() -> {
             invalidLinks.record(clientAddress);
             return new InvalidRequestException(INVALID_LINK);
@@ -263,14 +448,11 @@ public class ConsentRequestService {
         }
     }
 
-    private void give(Patient patient, ConsentRequest request, List<Choice> choices, ConsentChannel channel,
-            Long grantedBy, Instant now) {
+    private void grantAll(Patient patient, ConsentRequest request, List<Choice> choices, ConsentChannel channel,
+            Long grantedBy) {
         for (Choice choice : choices) {
             consentService.grant(patient, choice.type(), choice.version(), channel, grantedBy, request.getId(), null);
         }
-        request.markUsed(now);
-        log.info("Consent request used patientId={} requestId={} channel={} consents={}", patient.getId(),
-                request.getId(), channel, choices.size());
     }
 
     private void checkCanReceive(Patient patient) {
@@ -302,7 +484,7 @@ public class ConsentRequestService {
 
     private SentRequest sent(ConsentRequest request) {
         return new SentRequest(request.getCreatedAt(), request.getCodeExpiresAt(), request.getLinkExpiresAt(),
-                Math.max(0, properties.consents().maxAttempts() - request.getFailedAttempts()));
+                Math.max(0, properties.consents().maxAttempts() - request.getFailedAttempts()), request.isCodeUsed());
     }
 
     private static String wrongCode(int left) {
@@ -319,18 +501,40 @@ public class ConsentRequestService {
     private record Choice(ConsentType type, String version) {
     }
 
-    /** The open request of a patient: when it was sent, when its code and its link expire, and the attempts left. */
-    public record SentRequest(Instant sentAt, Instant codeExpiresAt, Instant linkExpiresAt, int attemptsLeft) {
+    /**
+     * The open request of a patient: when it was sent, when its code and its link expire, the attempts left and
+     * whether its code was already used at the desk (MEJ-22: the link keeps working for the portal).
+     */
+    public record SentRequest(Instant sentAt, Instant codeExpiresAt, Instant linkExpiresAt, int attemptsLeft,
+            boolean codeUsed) {
+    }
+
+    /**
+     * What the page of a link sends (MEJ-22): the token, the versions of the consents accepted (null to leave one as
+     * it is) and the password of the portal account with its confirmation (both null to accept without it).
+     */
+    public record LinkAcceptance(String token, String dataProcessingVersion, String emailCommunicationsVersion,
+            String password, String passwordConfirmation) {
+
+        /** Never print the token or the password, e.g. in logs or debugger views. */
+        @Override
+        public String toString() {
+            return "LinkAcceptance[...]";
+        }
+
     }
 
     /**
      * What the page of a link shows.
      *
      * @param firstName the first names of the patient or, under 15, of its legal representative
+     * @param patientFirstName the first names of the patient, named when the representative accepts (D154)
      * @param forRepresentative the representative gives the consents for a patient under 15
+     * @param portalAccess what the page can do with the portal access (D151)
      */
-    public record LinkView(String firstName, boolean forRepresentative, boolean dataProcessingCurrent,
-            boolean emailCommunicationsCurrent, List<LegalText> texts, Instant expiresAt) {
+    public record LinkView(String firstName, String patientFirstName, boolean forRepresentative,
+            boolean dataProcessingCurrent, boolean emailCommunicationsCurrent, List<LegalText> texts,
+            Instant expiresAt, PortalAccess portalAccess) {
 
         /** Never print personal data, e.g. in logs or debugger views. */
         @Override

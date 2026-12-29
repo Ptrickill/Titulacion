@@ -5,12 +5,13 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { ActivationLookup } from '../account-api';
 import { SetPasswordPage } from './set-password-page';
 
 @Component({ template: 'Inicio de sesión' })
 class LoginStub {}
 
-describe('SetPasswordPage (MEJ-01)', () => {
+describe('SetPasswordPage (MEJ-01, MEJ-22)', () => {
   let harness: RouterTestingHarness;
   let backend: HttpTestingController;
   let element: HTMLElement;
@@ -20,8 +21,14 @@ describe('SetPasswordPage (MEJ-01)', () => {
     Array.from(element.querySelectorAll('a')).find((a) => a.textContent?.includes(text));
   const referrerMeta = () => document.head.querySelector('meta[name="referrer"]');
 
-  async function open(url: string): Promise<void> {
+  /** MEJ-22: the activation reads first what its link asks for; a patient gets no terms. */
+  async function open(url: string, lookup: ActivationLookup = { staffTerms: null }): Promise<void> {
     await harness.navigateByUrl(url);
+    harness.fixture.detectChanges();
+    backend.match('/api/auth/activation/lookup').forEach((request) => {
+      expect(request.request.body).toEqual({ token: TOKEN });
+      request.flush(lookup);
+    });
     await harness.fixture.whenStable();
     element = harness.routeNativeElement as HTMLElement;
   }
@@ -234,6 +241,60 @@ describe('SetPasswordPage (MEJ-01)', () => {
       expect(link('Solicitar un enlace nuevo')?.getAttribute('href')).toContain(
         '/olvide-contrasena',
       );
+    });
+  });
+  describe('terms of the staff (MEJ-22, D159)', () => {
+    const TERMS = {
+      version: '1.0',
+      title: 'Condiciones de uso y confidencialidad del personal',
+      content: '## Confidencialidad\n\nGuarde reserva.',
+    };
+
+    it('asks a staff account to accept the terms and sends their version', async () => {
+      await open(`/activar-cuenta?token=${TOKEN}`, { staffTerms: TERMS });
+
+      expect(element.textContent).toContain(TERMS.title);
+      const submitButton = element.querySelector<HTMLButtonElement>('button.submit')!;
+      expect(submitButton.disabled).toBe(true);
+
+      element.querySelector<HTMLInputElement>('mat-checkbox input')!.click();
+      await harness.fixture.whenStable();
+      await fillAndSubmit('Clave.Segura2026');
+
+      const request = backend.expectOne('/api/auth/activate');
+      expect(request.request.body).toEqual({
+        token: TOKEN,
+        password: 'Clave.Segura2026',
+        passwordConfirmation: 'Clave.Segura2026',
+        staffTermsVersion: '1.0',
+      });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      await harness.fixture.whenStable();
+      expect(element.querySelector('.success')).toBeTruthy();
+    });
+
+    it('does not ask a patient for the terms', async () => {
+      await open(`/activar-cuenta?token=${TOKEN}`);
+
+      expect(element.querySelector('mat-checkbox')).toBeNull();
+      await fillAndSubmit('Clave.Segura2026');
+      expect(backend.expectOne('/api/auth/activate').request.body.staffTermsVersion).toBeUndefined();
+    });
+
+    it('says the link does not work when its lookup is rejected', async () => {
+      await harness.navigateByUrl(`/activar-cuenta?token=${TOKEN}`);
+      harness.fixture.detectChanges();
+      backend
+        .expectOne('/api/auth/activation/lookup')
+        .flush(
+          { status: 400, detail: 'El enlace no es válido o ya venció. Solicite uno nuevo.' },
+          { status: 400, statusText: 'Bad Request' },
+        );
+      await harness.fixture.whenStable();
+      element = harness.routeNativeElement as HTMLElement;
+
+      expect(element.querySelector('.error')?.textContent).toContain('El enlace no es válido');
+      expect(element.querySelector('form')).toBeNull();
     });
   });
 });

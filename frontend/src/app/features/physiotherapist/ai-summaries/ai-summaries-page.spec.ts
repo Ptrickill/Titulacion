@@ -9,7 +9,13 @@ import { ConfirmDialog } from '../../../shared/ui/confirm-dialog';
 import { PATIENT_RECORD } from '../record/patient-record-context';
 import { AiSummariesPage } from './ai-summaries-page';
 import { AiSummaryList } from './ai-summary-api';
-import { fakeAiSummary, fakeAiSummaryList } from './ai-summary-testing';
+import {
+  fakeAiSummary,
+  fakeAiSummaryList,
+  fakeFirstFormatSections,
+  fakeSections,
+  fakeSystemFacts,
+} from './ai-summary-testing';
 import { DiscardSummaryDialog } from './discard-summary-dialog';
 import { SummaryInputDialog } from './summary-input-dialog';
 
@@ -55,7 +61,8 @@ describe('AiSummariesPage (HU-16, HU-17)', () => {
 
   async function settle(): Promise<void> {
     fixture.detectChanges();
-    await fixture.whenStable();
+    // whenStable waits on a timer, which never comes with fake timers
+    await (vi.isFakeTimers() ? vi.advanceTimersByTimeAsync(0) : fixture.whenStable());
     fixture.detectChanges();
   }
 
@@ -64,16 +71,17 @@ describe('AiSummariesPage (HU-16, HU-17)', () => {
       b.textContent?.includes(label),
     )!;
 
-  it('shows each summary in its five sections as plain text, with the confidentiality notice', async () => {
+  it('shows each summary in its nine sections as plain text, with the confidentiality notice', async () => {
     await open(
       fakeAiSummaryList({
         generationBlocked: 'Ya hay un resumen pendiente de revisión para este tratamiento.',
         summaries: [
           fakeAiSummary({
-            sections: {
-              ...fakeAiSummary().sections,
-              interventions: '<b>Terapia manual</b> y **TENS**',
-            },
+            sections: fakeSections().map((section) =>
+              section.key === 'interventions'
+                ? { ...section, text: '<b>Terapia manual</b> y **TENS**' }
+                : section,
+            ),
           }),
         ],
       }),
@@ -84,15 +92,21 @@ describe('AiSummariesPage (HU-16, HU-17)', () => {
       'Generado por Lucía Andrade · 4 sesiones, hasta la sesión 4',
     );
     expect(summary.textContent).toContain('Pendiente de validación');
-    expect(Array.from(summary.querySelectorAll('dt')).map((dt) => dt.textContent?.trim())).toEqual([
+    expect(
+      Array.from(summary.querySelectorAll('.sections dt')).map((dt) => dt.textContent?.trim()),
+    ).toEqual([
+      'summarize Síntesis',
+      'flag Estado inicial',
       'trending_down Evolución del dolor',
+      'accessibility_new Evolución funcional',
       'monitor_heart Respuesta al tratamiento',
       'healing Intervenciones',
+      'track_changes Objetivos',
       'event_available Asistencia',
       'fact_check Puntos a revisar',
     ]);
     // Never interpreted: a tag or Markdown from the model stays as text
-    const interventions = summary.querySelectorAll('dd')[2];
+    const interventions = summary.querySelectorAll('.sections dd')[5];
     expect(interventions.textContent).toBe('<b>Terapia manual</b> y **TENS**');
     expect(interventions.querySelector('b')).toBeNull();
     expect(summary.textContent).toContain('Sugerencia sin validar');
@@ -103,6 +117,157 @@ describe('AiSummariesPage (HU-16, HU-17)', () => {
     expect(element.querySelector('.confidentiality')?.textContent).toContain(
       'No emite diagnósticos ni reemplaza el criterio del fisioterapeuta',
     );
+  });
+
+  it('shows what the system calculated above the text of the model', async () => {
+    await open(
+      fakeAiSummaryList({
+        summaries: [
+          fakeAiSummary({
+            systemFacts: fakeSystemFacts({
+              reassessmentDue: true,
+              sessionsSinceAssessment: 7,
+              alerts: ['Bandera roja: Fiebre', 'Contraindicación: Marcapasos'],
+            }),
+          }),
+        ],
+      }),
+    );
+
+    const facts = element.querySelector('.summary app-system-facts-panel')!;
+    expect(facts.querySelector('h4')?.textContent).toContain('Calculado por el sistema');
+    expect(
+      Array.from(facts.querySelectorAll('dl > div')).map((line) =>
+        [line.querySelector('dt'), line.querySelector('dd')].map((e) => e?.textContent?.trim()),
+      ),
+    ).toEqual([
+      ['EVA inicial y actual', '7/10 → 4/10'],
+      ['Asistencia', '4 de 10 realizadas · 1 reprogramada'],
+      ['Objetivos logrados', '1 de 2'],
+      ['Reevaluación', 'Pendiente: 7 sesiones desde la última (cada 6)'],
+      ['Alertas', 'Bandera roja: Fiebre; Contraindicación: Marcapasos'],
+    ]);
+  });
+
+  it('shows and edits a summary before MEJ-24 with its five sections and without system facts', async () => {
+    await open(
+      fakeAiSummaryList({
+        summaries: [fakeAiSummary({ sections: fakeFirstFormatSections(), systemFacts: null })],
+      }),
+    );
+
+    expect(element.querySelectorAll('.summary .sections dt')).toHaveLength(5);
+    expect(element.querySelector('app-system-facts-panel')).toBeNull();
+    button('Editar').click();
+    await settle();
+    expect(element.querySelectorAll('app-summary-editor textarea')).toHaveLength(5);
+  });
+
+  describe('when the answer is lost on the way (MEJ-24)', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    const lose = (status: number) => {
+      button('Generar resumen').click();
+      fixture.detectChanges();
+      const request = backend.expectOne(LIST);
+      expect(request.request.method).toBe('POST');
+      if (status === 0) {
+        request.error(new ProgressEvent('error'));
+      } else {
+        request.flush('', { status, statusText: 'Gateway' });
+      }
+      fixture.detectChanges();
+    };
+    const poll = (list: AiSummaryList) => {
+      vi.advanceTimersByTime(10_000);
+      const request = backend.expectOne(LIST);
+      expect(request.request.method).toBe('GET');
+      request.flush(list);
+      TestBed.tick();
+      fixture.detectChanges();
+    };
+
+    it.each([0, 502, 504, 524])(
+      'keeps synthesizing after a %i and shows the summary',
+      async (status) => {
+        await open();
+        lose(status);
+        expect(element.querySelector('.working')).not.toBeNull();
+        vi.advanceTimersByTime(9_999);
+        backend.expectNone(LIST);
+        vi.advanceTimersByTime(1);
+        backend.expectOne(LIST).flush(fakeAiSummaryList({ generating: true }));
+        TestBed.tick();
+        fixture.detectChanges();
+        expect(element.querySelector('.working')).not.toBeNull();
+
+        poll(fakeAiSummaryList({ generationBlocked: 'Pendiente', summaries: [fakeAiSummary()] }));
+
+        expect(element.querySelector('.working')).toBeNull();
+        expect(element.querySelectorAll('.summary')).toHaveLength(1);
+        expect(document.body.textContent).toContain('Resumen generado. Revíselo antes de usarlo.');
+        vi.advanceTimersByTime(60_000);
+        backend.expectNone(LIST);
+      },
+    );
+
+    it('says that it failed when the server is no longer writing it and there is no new summary', async () => {
+      const old = fakeAiSummary({ id: 70, status: 'APPROVED' });
+      await open(fakeAiSummaryList({ summaries: [old] }));
+      lose(504);
+
+      poll(fakeAiSummaryList({ summaries: [old] }));
+
+      expect(element.querySelector('.working')).toBeNull();
+      expect(document.body.textContent).toContain(
+        'No se pudo generar el resumen. Intente nuevamente.',
+      );
+      expect(button('Generar resumen').disabled).toBe(false);
+    });
+
+    it('goes on after a read that fails and gives up after five minutes', async () => {
+      await open();
+      lose(0);
+      for (let read = 1; read <= 30; read++) {
+        vi.advanceTimersByTime(10_000);
+        const request = backend.expectOne(LIST);
+        if (read % 2) {
+          request.error(new ProgressEvent('error'));
+        } else {
+          request.flush(fakeAiSummaryList({ generating: true }));
+        }
+        TestBed.tick();
+      }
+      fixture.detectChanges();
+      expect(element.querySelector('.working')).not.toBeNull();
+
+      vi.advanceTimersByTime(10_000);
+      fixture.detectChanges();
+
+      backend.expectNone(LIST);
+      expect(element.querySelector('.working')).toBeNull();
+      expect(document.body.textContent).toContain('El resumen está tardando más de lo previsto');
+    });
+
+    it('waits for a summary that was already being written when the page opened', async () => {
+      await open(
+        fakeAiSummaryList({ generating: true, generationBlocked: 'Ya se está generando.' }),
+      );
+
+      expect(element.querySelector('.working')).not.toBeNull();
+      expect(button('Sintetizando').disabled).toBe(true);
+      poll(fakeAiSummaryList({ generationBlocked: 'Pendiente', summaries: [fakeAiSummary()] }));
+      expect(element.querySelectorAll('.summary')).toHaveLength(1);
+    });
+
+    it('stops reading when the page is left', async () => {
+      await open();
+      lose(502);
+      fixture.destroy();
+      vi.advanceTimersByTime(20_000);
+      backend.expectNone(LIST);
+    });
   });
 
   it('says when a summary does not include the newer sessions', async () => {
@@ -152,7 +317,9 @@ describe('AiSummariesPage (HU-16, HU-17)', () => {
     await settle();
 
     expect(element.querySelector('.working')).toBeNull();
-    expect(document.body.textContent).toContain('El asistente de IA no está disponible en este momento');
+    expect(document.body.textContent).toContain(
+      'El asistente de IA no está disponible en este momento',
+    );
   });
 
   it('without the assistant it cannot generate and says so', async () => {
@@ -169,7 +336,10 @@ describe('AiSummariesPage (HU-16, HU-17)', () => {
 
     button('Ver datos que se enviarán').click();
 
-    expect(dialog.open).toHaveBeenCalledWith(SummaryInputDialog, expect.objectContaining({ data: 30 }));
+    expect(dialog.open).toHaveBeenCalledWith(
+      SummaryInputDialog,
+      expect.objectContaining({ data: 30 }),
+    );
   });
 
   describe('review (HU-17)', () => {
@@ -195,7 +365,9 @@ describe('AiSummariesPage (HU-16, HU-17)', () => {
       const summary = element.querySelector('.summary')!;
       expect(summary.textContent).toContain('Validado');
       const reviewed = summary.querySelector('.reviewed')?.textContent?.replace(/\s+/g, ' ').trim();
-      expect(reviewed).toMatch(/^verified Validado por Lucía Andrade el 08\/12\/2026 a las \d\d:\d\d/);
+      expect(reviewed).toMatch(
+        /^verified Validado por Lucía Andrade el 08\/12\/2026 a las \d\d:\d\d/,
+      );
       expect(reviewed).toMatch(/· editado por el fisioterapeuta$/);
       expect(summary.querySelector('.review')).toBeNull();
     });
@@ -215,13 +387,17 @@ describe('AiSummariesPage (HU-16, HU-17)', () => {
       );
       const request = backend.expectOne(APPROVE);
       expect(request.request.method).toBe('POST');
-      expect(request.request.body).toEqual(fakeAiSummary().sections);
+      expect(request.request.body).toEqual({
+        sections: fakeSections().map(({ key, text }) => ({ key, text })),
+      });
       request.flush(fakeAiSummary({ status: 'APPROVED', canApprove: false, canDiscard: false }));
       TestBed.tick();
       backend.expectOne(LIST).flush(fakeAiSummaryList());
       await settle();
 
-      expect(document.body.textContent).toContain('Resumen validado y anexado a la historia clínica.');
+      expect(document.body.textContent).toContain(
+        'Resumen validado y anexado a la historia clínica.',
+      );
     });
 
     it('edits the sections before approving them', async () => {
@@ -231,8 +407,8 @@ describe('AiSummariesPage (HU-16, HU-17)', () => {
       button('Editar').click();
       await settle();
       const fields = element.querySelectorAll<HTMLTextAreaElement>('app-summary-editor textarea');
-      expect(fields).toHaveLength(5);
-      expect(fields[0].value).toBe(fakeAiSummary().sections.painEvolution);
+      expect(fields).toHaveLength(9);
+      expect(fields[0].value).toBe(fakeSections()[0].text);
       fields[0].value = '  La EVA bajó a 4/10 según lo registrado.  ';
       fields[0].dispatchEvent(new Event('input'));
       button('Validar con estos cambios').click();
@@ -240,8 +416,10 @@ describe('AiSummariesPage (HU-16, HU-17)', () => {
 
       const request = backend.expectOne(APPROVE);
       expect(request.request.body).toEqual({
-        ...fakeAiSummary().sections,
-        painEvolution: 'La EVA bajó a 4/10 según lo registrado.',
+        sections: fakeSections().map(({ key, text }, index) => ({
+          key,
+          text: index === 0 ? 'La EVA bajó a 4/10 según lo registrado.' : text,
+        })),
       });
       request.flush(fakeAiSummary({ status: 'APPROVED', edited: true }));
       TestBed.tick();
@@ -279,7 +457,10 @@ describe('AiSummariesPage (HU-16, HU-17)', () => {
       backend
         .expectOne(APPROVE)
         .flush(
-          { detail: 'El resumen ya fue revisado: solo se valida o se descarta un resumen pendiente.' },
+          {
+            detail:
+              'El resumen ya fue revisado: solo se valida o se descarta un resumen pendiente.',
+          },
           { status: 422, statusText: 'Unprocessable Content' },
         );
       TestBed.tick();
@@ -292,7 +473,12 @@ describe('AiSummariesPage (HU-16, HU-17)', () => {
     it('lets the responsible discard but not approve the summary of another physiotherapist', async () => {
       await open(
         fakeAiSummaryList({
-          summaries: [fakeAiSummary({ generatedBy: { id: 9, fullName: 'Andrés Cevallos' }, canApprove: false })],
+          summaries: [
+            fakeAiSummary({
+              generatedBy: { id: 9, fullName: 'Andrés Cevallos' },
+              canApprove: false,
+            }),
+          ],
         }),
       );
 
@@ -348,7 +534,9 @@ describe('AiSummariesPage (HU-16, HU-17)', () => {
       backend.expectOne(LIST).flush(fakeAiSummaryList());
       await settle();
 
-      expect(document.body.textContent).toContain('Resumen descartado. Solo queda en la auditoría.');
+      expect(document.body.textContent).toContain(
+        'Resumen descartado. Solo queda en la auditoría.',
+      );
       expect(element.textContent).toContain('Aún no hay resúmenes');
     });
   });

@@ -18,8 +18,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Size;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -149,15 +147,14 @@ class ExamController {
             + "PDF cifrado, archivo ilegible o examen con el máximo de archivos", content = @Content(
                     mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "503", description = "El servidor procesa un archivo a la vez y esta subida no tuvo su "
+            + "turno en 2 minutos (app.exams.processing-wait); no se guardó nada", content = @Content(
+                    mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                    schema = @Schema(implementation = ProblemDetail.class)))
     ResponseEntity<ExamFileResponse> addFile(@PathVariable Long patientId, @PathVariable Long examId,
             @RequestPart("file") MultipartFile file) {
-        byte[] bytes;
-        try {
-            bytes = file.getBytes();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        ExamFileInfo info = examService.addFile(patientId, examId, file.getOriginalFilename(), bytes);
+        ExamFileInfo info = examService.addFile(patientId, examId, file.getOriginalFilename(), file.getSize(),
+                file::getBytes);
         return ResponseEntity.created(URI.create("/api/patients/" + patientId + "/clinical-record/exams/" + examId
                 + "/files/" + info.id())).body(toResponse(info));
     }

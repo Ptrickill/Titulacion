@@ -82,7 +82,7 @@ class DirectorAccountInitializerTests {
                         Duration.ofSeconds(90), 8000, "medium"),
                 null,
                 "http://localhost:4200", new AppProperties.Mail("no-reply@rehabelite.test",
-                        AppProperties.MailTransport.SMTP, new AppProperties.Brevo(null, "https://api.brevo.com",
+                        AppProperties.MailTransport.SMTP, new AppProperties.Resend(null, "https://api.resend.com",
                                 Duration.ofSeconds(5), Duration.ofSeconds(10))),
                 new AppProperties.Tokens(Duration.ofHours(48), Duration.ofHours(1)),
                 new AppProperties.Clinic(LocalTime.of(7, 0), LocalTime.of(20, 0)),
@@ -91,9 +91,11 @@ class DirectorAccountInitializerTests {
                 new AppProperties.Compliance(15),
                 new AppProperties.Appointments(Duration.ofMinutes(45)),
                 new AppProperties.Assessments(BigDecimal.valueOf(8), BigDecimal.valueOf(9), 6),
-                new AppProperties.Exams(DataSize.ofMegabytes(8), 2000, 0.85f, DataSize.ofMegabytes(800), 80),
+                new AppProperties.Exams(DataSize.ofMegabytes(8), 2000, 0.85f, DataSize.ofMegabytes(800), 80,
+                        Duration.ofMinutes(2)),
                 new AppProperties.Consents(Duration.ofMinutes(10), Duration.ofHours(48), 5, 3, 10,
-                        Duration.ofMinutes(15)));
+                        Duration.ofMinutes(15)),
+                new AppProperties.Proxies(List.of(), List.of()));
         return new DirectorAccountInitializer(users, encoder, properties, events,
                 Clock.fixed(Instant.parse("2026-11-25T15:00:00Z"), ZoneOffset.UTC));
     }

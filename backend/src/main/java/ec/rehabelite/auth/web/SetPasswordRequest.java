@@ -5,7 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
-/** Body of POST /api/auth/activate and POST /api/auth/reset-password (MEJ-01). */
+/** Body of POST /api/auth/reset-password (MEJ-01); the activation uses {@link ActivateAccountRequest}. */
 @Schema(description = "Enlace recibido por correo y la contraseña nueva")
 record SetPasswordRequest(
         @Schema(description = "Token del enlace recibido por correo", example = "q3Jx7Q0m...")

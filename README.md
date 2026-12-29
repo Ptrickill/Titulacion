@@ -101,9 +101,10 @@ Architecture overview (C4 Level 2, containers):
    | `CORS_ALLOWED_ORIGINS` | Comma-separated allowed origins |
    | `DEV_SEED_PASSWORD` | Password of the synthetic seed accounts (dev profile only, see [Development data](#development-data-dev-profile)) |
    | `MAIL_FROM`, `APP_FRONTEND_URL` | Sender of the account emails and the public frontend URL their links point to |
-   | `MAIL_TRANSPORT` | How the account emails leave: `smtp` (default, also when empty) or `api` (Brevo's HTTP API, production; see `docs/deployment/correo.md`) |
+   | `MAIL_TRANSPORT` | How the account emails leave: `smtp` (default, also when empty) or `api` (Resend's HTTP API, production; see `docs/deployment/correo.md`) |
    | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | SMTP server for `MAIL_TRANSPORT=smtp` (Mailpit on `localhost:1025` in development) |
-   | `BREVO_API_KEY` | Brevo API key, required with `MAIL_TRANSPORT=api` |
+   | `RESEND_API_KEY` | Resend API key, required with `MAIL_TRANSPORT=api` |
+   | `TRUSTED_PROXY_RANGES` | Optional: extra proxies (addresses or CIDR ranges) used to find the client IP; see `docs/deployment/render.md` |
    | `CLINICAL_DATA_KEY` | AES-256 key of the clinical free text (32 random bytes in Base64, MEJ-06). Required: the application does not start without it, and losing it makes the clinical text unreadable, so keep a copy off the server. See `docs/deployment/cifrado.md` |
    | `CLINICAL_DATA_PREVIOUS_KEYS` | Previous keys, comma-separated, only after a key rotation (they only decrypt) |
 
@@ -245,6 +246,8 @@ Branches `feature/HU-XX-short-description` from `develop`; commits in English fo
 | Backend | Temurin 21 with Maven cache → `./mvnw -B verify` (Testcontainers uses the Docker engine of `ubuntu-latest`; JaCoCo fails the build below 70 % line coverage) → uploads `surefire-reports`, the JaCoCo HTML report (`jacoco-report`) and the analysis inputs |
 | Frontend | Node 22 with npm cache → `npm ci` → `npx ng test --watch=false --coverage` → `npx ng build` → uploads the lcov coverage |
 | SonarQube | After both jobs: SonarQube Cloud analysis of the backend and the frontend with their coverage (`sonar-project.properties`). Skipped with a notice while the `SONAR_TOKEN` secret is not set |
+
+[`.github/workflows/e2e.yml`](.github/workflows/e2e.yml) runs the system tests with Playwright against a disposable application (`npm run e2e`): Chromium on every pull request to `develop`; Chromium, Firefox, Edge and WebKit on pull requests to `main`, by hand and every night. Its HTML report, with a video of every flow, is an artifact for 14 days. It is not a required check.
 
 The tests need no secrets: the backend tests use the synthetic values in `application-test.yml`. A pull request should only be merged when the Backend and Frontend jobs are green; the SonarQube quality gate is shown on the PR. Setup and coverage details in [`docs/deployment/sonarqube.md`](docs/deployment/sonarqube.md) (Spanish, TEC-14).
 

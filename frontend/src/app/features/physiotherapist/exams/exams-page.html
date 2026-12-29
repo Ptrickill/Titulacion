@@ -144,6 +144,9 @@
               >
                 <mat-icon>close</mat-icon>
               </button>
+            } @else if (item.queued) {
+              <mat-icon aria-hidden="true">schedule</mat-icon>
+              <span class="upload-text">{{ item.name }} · En espera</span>
             } @else {
               <mat-icon aria-hidden="true">upload</mat-icon>
               <span class="upload-text">{{ item.name }} · {{ item.percent }} %</span>

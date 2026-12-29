@@ -17,6 +17,9 @@ public interface AccountTokenRepository extends JpaRepository<AccountToken, Long
     Optional<AccountToken> findForUse(@Param("tokenHash") String tokenHash,
             @Param("purpose") AccountTokenPurpose purpose);
 
+    /** MEJ-22: the link read without locking it, to show what it is for before it is used. */
+    Optional<AccountToken> findByTokenHashAndPurpose(String tokenHash, AccountTokenPurpose purpose);
+
     /** Replaces the unused links of a purpose when a new one is issued. */
     @Modifying(flushAutomatically = true)
     @Query("""

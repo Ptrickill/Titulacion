@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import ec.rehabelite.aisummary.application.RecordingSummaryGenerator;
 import ec.rehabelite.auth.Role;
 import ec.rehabelite.auth.application.JwtTokenService;
 import ec.rehabelite.auth.domain.User;
@@ -176,8 +177,7 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
         // HU-17: the summary approved with a section the physiotherapist edited
         perform(physio, post("/api/ai-summaries/{id}/approve", ((Number) JsonPath.read(summary, "$.id")).longValue())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(("{\"painEvolution\":\"%s\",\"treatmentResponse\":\"Buena\",\"interventions\":\"TENS\","
-                        + "\"attendance\":\"Una\",\"pointsToReview\":\"Ninguno\"}").formatted(OBSERVATION)))
+                .content(RecordingSummaryGenerator.approvalBody("painEvolution", OBSERVATION)))
                 .andExpect(status().isOk());
         // MEJ-11: an exam with private findings and a file whose name carries the patient's name and metadata
         String exams = "/api/patients/" + patientId + "/clinical-record/exams";
@@ -274,6 +274,12 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
         perform(reception, put("/api/patients/{id}", foreignId).contentType(MediaType.APPLICATION_JSON)
                 .content(passportBody(renewedPassport, foreignEmail))).andExpect(status().isOk());
         perform(reception, get("/api/patients/{id}/data-export.pdf", foreignId)).andExpect(status().isOk());
+        // MEJ-22: the single email's link accepts and creates the portal password
+        String foreignToken = RecordingMailSender.tokenOf(mailSender.messagesTo(foreignEmail).getFirst());
+        mockMvc.perform(post("/api/consent-requests/acceptance").contentType(MediaType.APPLICATION_JSON).content("""
+                {"token":"%s","dataProcessingVersion":"%s","password":"Clave.Enlace2026",
+                 "passwordConfirmation":"Clave.Enlace2026"}""".formatted(foreignToken,
+                TestPatients.DATA_PROCESSING_VERSION))).andExpect(status().isNoContent());
 
         assertThat(userRepository.findById(userId).orElseThrow().isActive()).isFalse();
         assertThat(jdbc.queryForList("SELECT cancellation_reason FROM appointments WHERE id IN (?, ?) ORDER BY id",
@@ -285,7 +291,7 @@ class LogPrivacyIntegrationTests extends AbstractIntegrationTest {
                 "zoraida.", PHONE, NEW_PHONE, HABITS, OBSERVATION, ASSESSMENT_TEXT, "Dolor lumbar al levantar peso",
                 "Clave.Privada2026", TestExamFiles.SECRET, INSURER_TEXT, passport, renewedPassport, foreignEmail,
                 consentToken, "código: " + consentCode, "code=" + consentCode, SELF_PHONE, SELF_OCCUPATION,
-                SELF_STREET, selfEmail, "Clave.Equivocada2026")) {
+                SELF_STREET, selfEmail, "Clave.Equivocada2026", foreignToken, "Clave.Enlace2026")) {
             assertThat(logs).as("logs must not contain %s", value).doesNotContain(value);
         }
     }

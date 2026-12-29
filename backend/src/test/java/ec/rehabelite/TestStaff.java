@@ -4,6 +4,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import ec.rehabelite.auth.application.StaffTermsCatalog;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,6 +17,10 @@ import org.springframework.test.web.servlet.ResultActions;
  * is synthetic: random national IDs with a valid check digit and a fixed address of the INEC catalog.
  */
 public final class TestStaff {
+
+    /** MEJ-22 (D159): the version of the terms of the staff in force, accepted when a staff account activates. */
+    public static final String STAFF_TERMS_VERSION = new StaffTermsCatalog().current().version();
+
 
     private TestStaff() {
     }

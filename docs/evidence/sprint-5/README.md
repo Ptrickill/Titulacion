@@ -4,7 +4,7 @@ Evidencias del sprint 5. Los archivos se guardan en esta carpeta con los nombres
 
 | Fecha de inicio | Fecha de cierre | Objetivo del sprint | Versión entregada |
 |---|---|---|---|
-| 23/11/2026 | 15/12/2026 | Entregar el resumen asistido por IA (PB-08: HU-16 y HU-17), la cobertura y el análisis estático (TEC-14) y las mejoras del panel del fisioterapeuta, de la recepción y de los formularios de personas que pidió la clínica | v0.7.0 (15/12/2026; la etiqueta y el release se crean al fusionar `develop` en `main`) |
+| 23/11/2026 | 20/12/2026 | Entregar el resumen asistido por IA (PB-08: HU-16 y HU-17), la cobertura y el análisis estático (TEC-14) y las mejoras del panel del fisioterapeuta, de la recepción y de los formularios de personas que pidió la clínica | v0.7.0 (fecha del release: 15/12/2026, la de `CHANGELOG.md`; [etiqueta y release en GitHub](https://github.com/Ptrickill/Titulacion/releases/tag/v0.7.0)) |
 
 ## Alcance
 
@@ -77,20 +77,38 @@ V14 a V28 corresponden a las historias del sprint, y V5 a V13 a las mejoras de l
 | # | Evidencia | Descripción | Archivo / enlace | Estado |
 |---|---|---|---|---|
 | 1 | Tablero al inicio | Captura del tablero con el backlog comprometido | `board-start.png` | ⏳ |
-| 2 | Tablero al cierre | Captura del tablero con las historias terminadas | `board-end.png` | ⏳ |
-| 3 | Burndown | Gráfico de puntos restantes por día del sprint | [`burndown.png`](burndown.png) (ver [Burndown](#burndown)) | ⏳ |
+| 2 | Tablero al cierre | Captura del tablero con las historias terminadas | [`tablero.png`](tablero.png) (ver [Revisión con la clínica y cierre](#revisión-con-la-clínica-y-cierre)) | ✅ |
+| 3 | Burndown | Gráfico de puntos restantes por día del sprint | [`burndown.png`](burndown.png) (ver [Revisión con la clínica y cierre](#revisión-con-la-clínica-y-cierre)) | ✅ |
 | 4 | Pull requests | PR fusionados hacia `develop`, con la CI en verde y la lista de verificación completada por el autor | Tabla [Pull requests](#pull-requests) | ✅ |
 | 5 | Integración continua | Ejecución en verde del workflow **CI** (backend, frontend y SonarQube) | [Ejecución del PR #101](https://github.com/Ptrickill/Titulacion/actions/runs/49669126491) y [en `develop` tras su fusión](https://github.com/Ptrickill/Titulacion/actions/runs/49670547295) | ✅ |
 | 6 | Pruebas | Totales de `mvnw clean verify` y de `ng test` | [Resultados de pruebas](#resultados-de-pruebas) | ✅ |
 | 7 | Cobertura y análisis estático (CP-18, RNF-06) | JaCoCo, cobertura del frontend y SonarQube Cloud | [`cp-18-cobertura.md`](cp-18-cobertura.md) y [`cp-18-jacoco-backend.png`](cp-18-jacoco-backend.png) | ✅ |
 | 8 | Pantallas | Capturas de las funcionalidades entregadas | [`docs/screenshots/`](../../screenshots/) (detalle en [Pantallas](#pantallas)) | ✅ |
-| 9 | Acta | Acta de la revisión y retrospectiva (asistentes, acuerdos, acciones de mejora) | `sprint-review-minutes.pdf` | ⏳ |
+| 9 | Acta | Acta de la revisión y retrospectiva (asistentes, acuerdos, acciones de mejora) | [`acta-revision-clinica.md`](acta-revision-clinica.md) | ✅ |
 
-## Burndown
+## Revisión con la clínica y cierre
+
+El 19/12/2026 el equipo revisó la versión v0.7.0 con el director de fisioterapia de Rehab Elite, que aceptó el incremento del sprint. Los acuerdos, las firmas y la retrospectiva están en el [acta de la revisión](acta-revision-clinica.md).
+
+### Burndown
 
 ![Burndown del sprint 5](burndown.png)
 
-`docs/evidence/sprint-5/burndown.png`: pendiente de agregar.
+`burndown.png`: la gráfica de trabajo pendiente del sprint 5 en Jira, en puntos de historia, del 23/11 al 20/12/2026.
+
+> **Nota:** el trabajo restante llega a 0 el 8/12 porque las mejoras MEJ-14 a MEJ-21 y TEC-18, registradas después, no tienen puntos de historia. Se implementaron y se cerraron hasta el 15/12, pero no suman a la gráfica. Desde el sprint 6, cada tarea se estima al crearse.
+
+### Tablero
+
+![Tablero del sprint 5 al cierre](tablero.png)
+
+`tablero.png`: el tablero de Jira al cierre, con 27 elementos en *Done* y DOC-12 (RHE-58) en *In Review*.
+
+### SonarQube Cloud
+
+![Proyecto Rehab Elite en SonarQube Cloud](sonarqube.png)
+
+`sonarqube.png`: la tarjeta del proyecto en SonarQube Cloud tras el último análisis (17/12/2026 23:45), con el quality gate aprobado, cobertura de 91,3 %, duplicación de 0,5 % y los problemas del código anterior: 17 de seguridad (C), 15 de fiabilidad (D) y 28 de mantenibilidad (A).
 
 ## Pull requests
 
@@ -158,12 +176,13 @@ Consultado el 17/12/2026 en el proyecto `Ptrickill_Titulacion`:
 | Rama `develop` | ✅ **Aprobado** | Fiabilidad, seguridad y mantenibilidad A; cobertura 91,7 %; duplicación 0,0 %; puntos sensibles revisados 100 % |
 | PR #101 (último del sprint) | ✅ **Aprobado** | Fiabilidad, seguridad y mantenibilidad A; cobertura 88,4 %; duplicación 0,0 % |
 
-Sobre todo el código de `develop`, el panel muestra:
+Sobre todo el código, el último análisis (17/12/2026 23:45, captura [`sonarqube.png`](sonarqube.png)) muestra:
 
-- cobertura de 91,2 % y duplicación de 0,5 %;
-- mantenibilidad A, con 17 *code smells*;
-- fiabilidad D, con 7 bugs;
-- seguridad C, con 16 vulnerabilidades.
+- cobertura de 91,3 % y duplicación de 0,5 %;
+- mantenibilidad A, con 28 problemas;
+- fiabilidad D, con 15 problemas;
+- seguridad C, con 17 problemas;
+- puntos sensibles revisados al 100 %.
 
 El quality gate evalúa solo el código nuevo de cada análisis. Esos hallazgos vienen de código anterior y quedan para revisarse antes del despliegue (TEC-07, sprint 6).
 

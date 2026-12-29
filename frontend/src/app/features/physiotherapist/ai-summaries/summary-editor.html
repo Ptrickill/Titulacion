@@ -2,14 +2,14 @@
   <p class="hint">
     <mat-icon aria-hidden="true">edit_note</mat-icon>
     <span>
-      Corrija el texto con su criterio antes de validarlo. Se guarda como texto plano; el texto original
-      del asistente queda en el registro.
+      Corrija el texto con su criterio antes de validarlo. Se guarda como texto plano; el texto
+      original del asistente queda en el registro.
     </span>
   </p>
 
-  @for (section of sectionList; track section.key) {
+  @for (section of sections(); track section.key) {
     <mat-form-field appearance="fill" subscriptSizing="dynamic">
-      <mat-label>{{ section.label }}</mat-label>
+      <mat-label>{{ section.title }}</mat-label>
       <textarea
         matInput
         [formControlName]="section.key"

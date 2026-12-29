@@ -98,11 +98,12 @@ public class ClinicalRecordExporter {
      * are never exported.
      *
      * @param edited   whether the reviewer changed the text of the model
+     * @param systemFacts MEJ-24: what the system calculated when it was generated, empty in the summaries before
      * @param sections each section as its title and its text
      */
     public record AiSummaryExport(Instant generatedAt, String generatedByName, Instant reviewedAt,
             String reviewedByName, String model, Integer sessionsIncluded, Integer lastSessionSequence, boolean edited,
-            List<ApprovedSummary.Section> sections) {
+            List<ApprovedSummary.Section> systemFacts, List<ApprovedSummary.Section> sections) {
     }
 
     public record ResponsibleExport(Long physiotherapistId, String name, Instant validFrom, Instant validTo) {
@@ -209,7 +210,7 @@ public class ClinicalRecordExporter {
                 t.assessment(),
                 summaries.stream().map(s -> new AiSummaryExport(s.generatedAt(), names.get(s.generatedById()),
                         s.reviewedAt(), names.get(s.reviewedById()), s.model(), s.sessionsIncluded(),
-                        s.lastSessionSequence(), s.edited(), s.sections())).toList());
+                        s.lastSessionSequence(), s.edited(), s.systemFacts(), s.sections())).toList());
     }
 
 }

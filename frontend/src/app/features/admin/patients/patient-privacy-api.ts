@@ -33,6 +33,8 @@ export interface SentCode {
   codeExpiresAt: string;
   linkExpiresAt: string;
   attemptsLeft: number;
+  /** MEJ-22 (D152): the patient accepted with the code; the link still works to create its portal access. */
+  codeUsed: boolean;
 }
 
 /** GET /api/patients/{id}/consents: the status of each type, the history and the open code. */

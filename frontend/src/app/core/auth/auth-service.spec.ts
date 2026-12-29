@@ -152,4 +152,19 @@ describe('AuthService', () => {
     http.expectOne('/api/auth/login').flush(fakeLoginResponse('PATIENT'));
     expect(auth.personalDataReviewOffered()).toBe(false);
   });
+
+  it('keeps the pending terms of the staff until they are accepted (MEJ-22)', () => {
+    const auth = configure();
+    auth.login({ email: 'lucia@rehabelite.test', password: 'secret' }).subscribe();
+    http
+      .expectOne('/api/auth/login')
+      .flush({ ...fakeLoginResponse('PHYSIOTHERAPIST'), staffTermsPending: true });
+    expect(auth.staffTermsPending()).toBe(true);
+    expect(JSON.parse(sessionStorage.getItem(SESSION_STORAGE_KEY)!).staffTermsPending).toBe(true);
+
+    auth.markStaffTermsAccepted();
+
+    expect(auth.staffTermsPending()).toBe(false);
+    expect(JSON.parse(sessionStorage.getItem(SESSION_STORAGE_KEY)!).staffTermsPending).toBe(false);
+  });
 });

@@ -16,10 +16,10 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * An AI summary of the sessions of a treatment (HU-16): the five sections the model wrote, as JSON, encrypted (MEJ-06).
- * It waits as {@link AiSummaryStatus#PENDING_REVIEW} until a physiotherapist approves it, with the final text, or
- * discards it (HU-17). The treatment and the users are ids of other modules, without a JPA relation. Not versioned with
- * Envers: its changes are in audit_logs.
+ * An AI summary of the sessions of a treatment (HU-16): the sections the model wrote, as JSON, encrypted (MEJ-06), and
+ * since MEJ-24 what the system calculated when it was generated. It waits as {@link AiSummaryStatus#PENDING_REVIEW}
+ * until a physiotherapist approves it, with the final text, or discards it (HU-17). The treatment and the users are ids
+ * of other modules, without a JPA relation. Not versioned with Envers: its changes are in audit_logs.
  */
 @Entity
 @Table(name = "ai_summaries")
@@ -50,6 +50,11 @@ public class AiSummary {
     @Column(name = "final_content")
     private String finalContent;
 
+    /** What the system calculated when it was generated, as JSON (MEJ-24); null in the summaries before V32. */
+    @Convert(converter = EncryptedText.class)
+    @Column(name = "system_facts", updatable = false)
+    private String systemFacts;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     private AiSummaryStatus status;
@@ -75,16 +80,18 @@ public class AiSummary {
 
     /**
      * @param content             the sections as JSON
+     * @param systemFacts         what the system calculated, as JSON
      * @param model               the model that answered
      * @param sessionsIncluded    how many sessions the input had
      * @param lastSessionSequence the sequence number of the last session of the input
      */
-    public static AiSummary pending(Long treatmentId, Long generatedById, String content, String model,
-            int sessionsIncluded, int lastSessionSequence, Instant now) {
+    public static AiSummary pending(Long treatmentId, Long generatedById, String content, String systemFacts,
+            String model, int sessionsIncluded, int lastSessionSequence, Instant now) {
         AiSummary summary = new AiSummary();
         summary.treatmentId = treatmentId;
         summary.generatedById = generatedById;
         summary.generatedContent = content;
+        summary.systemFacts = systemFacts;
         summary.status = AiSummaryStatus.PENDING_REVIEW;
         summary.generatedAt = now;
         summary.model = model;

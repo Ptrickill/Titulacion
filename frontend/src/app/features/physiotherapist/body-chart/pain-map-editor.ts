@@ -471,6 +471,9 @@ export class PainMapEditor {
   }
 }
 
+/** Catalog codes in code-unit order: plain ASCII codes, never text shown to the user, so no locale is involved. */
+const byCode = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 /** The zones of a map as the API takes them: in the order of the catalog, each kind of pain once. */
 export function normalizePainMap(zones: readonly PainZone[]): PainZone[] {
   const order = new Map(BODY_ZONES.map((zone, index) => [zone.code, index]));
@@ -479,7 +482,7 @@ export function normalizePainMap(zones: readonly PainZone[]): PainZone[] {
     .map((zone) => ({
       zone: zone.zone,
       intensity: zone.intensity,
-      types: [...new Set(zone.types)].sort(),
+      types: [...new Set(zone.types)].sort(byCode),
       pattern: zone.pattern ?? null,
       depth: zone.depth ?? null,
       radiatesTo: zone.radiatesTo ?? null,

@@ -171,7 +171,7 @@ final class AssessmentDocument {
         return entries;
     }
 
-    private static String movement(RomMovement movement, BodySide side) {
+    static String movement(RomMovement movement, BodySide side) {
         return movement.region().label() + " " + movement.label().toLowerCase() + side(side);
     }
 
@@ -205,7 +205,7 @@ final class AssessmentDocument {
         return text + target + " · " + goal.getTargetWeeks() + " semanas · " + status;
     }
 
-    /** ": Rodilla flexión" or ": Oswestry" for the movement or scale a goal measures; also for HU-16. */
+    /** ": Rodilla flexión" or ": Oswestry" for the movement or scale a goal measures; also for {@link CodedAssessment}. */
     static String metricReference(String code) {
         if (code == null) {
             return "";
@@ -246,7 +246,7 @@ final class AssessmentDocument {
         return condition.otherText() == null ? condition.condition().label() : "Otra: " + condition.otherText();
     }
 
-    private static String side(BodySide side) {
+    static String side(BodySide side) {
         return side == BodySide.NONE ? "" : " (" + side.label().toLowerCase() + ")";
     }
 

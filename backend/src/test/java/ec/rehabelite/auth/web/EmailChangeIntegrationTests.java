@@ -311,7 +311,8 @@ class EmailChangeIntegrationTests extends AbstractIntegrationTest {
 
     private ResultActions activate(String token) throws Exception {
         return mockMvc.perform(post("/api/auth/activate").contentType(MediaType.APPLICATION_JSON).content("""
-                {"token":"%s","password":"%s","passwordConfirmation":"%s"}""".formatted(token, PASSWORD, PASSWORD)));
+                {"token":"%s","password":"%s","passwordConfirmation":"%s","staffTermsVersion":"%s"}""".formatted(token,
+                PASSWORD, PASSWORD, TestStaff.STAFF_TERMS_VERSION)));
     }
 
     private ResultActions confirmEmail(String token) throws Exception {

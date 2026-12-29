@@ -192,6 +192,55 @@ describe('ExamsPage (MEJ-11)', () => {
     );
   });
 
+  it('sends the files one at a time and goes on after one fails (TEC-20)', async () => {
+    await open();
+
+    drop([
+      fakeFile('a.png', 10, 'image/png'),
+      fakeFile('b.png', 10, 'image/png'),
+      fakeFile('c.png', 10, 'image/png'),
+    ]);
+    await settle();
+
+    // Only the first is sent; the others wait their turn
+    const first = backend.expectOne(`${LIST}/71/files`);
+    const rows = () =>
+      Array.from(element.querySelectorAll('.upload')).map((r) =>
+        r.textContent?.replace(/\s+/g, ' ').trim(),
+      );
+    expect(rows()).toEqual([
+      expect.stringContaining('a.png · 0 %'),
+      expect.stringContaining('b.png · En espera'),
+      expect.stringContaining('c.png · En espera'),
+    ]);
+
+    first.flush(
+      { detail: 'La imagen está dañada o no se puede leer.' },
+      { status: 422, statusText: 'Unprocessable' },
+    );
+    await settle();
+    const second = backend.expectOne(`${LIST}/71/files`);
+    expect(rows()).toEqual([
+      expect.stringContaining('a.png: La imagen está dañada o no se puede leer.'),
+      expect.stringContaining('b.png · 0 %'),
+      expect.stringContaining('c.png · En espera'),
+    ]);
+
+    second.flush(fakeExamFile({ id: 801, originalName: 'b.png', contentType: 'image/png' }));
+    await settle();
+    backend
+      .expectOne(`${LIST}/71/files`)
+      .flush(fakeExamFile({ id: 802, originalName: 'c.png', contentType: 'image/png' }));
+    await settle();
+
+    expect(Array.from(element.querySelectorAll('.file-name')).map((n) => n.textContent)).toEqual([
+      'placa-rodilla.jpg',
+      'b.png',
+      'c.png',
+    ]);
+    expect(rows()).toEqual([expect.stringContaining('a.png: La imagen está dañada')]);
+  });
+
   it('never sends more files than the exam admits', async () => {
     const files = Array.from({ length: 9 }, (_, i) => fakeExamFile({ id: 600 + i }));
     await open(fakeExamList({ exams: [fakeExam({ files })] }));

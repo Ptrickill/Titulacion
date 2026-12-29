@@ -3,14 +3,14 @@ import { ConsentType, LegalText, PatientConsentView } from './legal-api';
 import { DataRequest } from './privacy-labels';
 
 /** Synthetic legal texts and consents for unit tests (MEJ-06). */
-export const FAKE_VERSION = '0.1-borrador';
+export const FAKE_VERSION = '1.0';
 
 export function fakeLegalText(key: string, title: string): LegalText {
   return {
     key,
     version: FAKE_VERSION,
     title,
-    content: `> **BORRADOR.** Texto de ejemplo.\n\n## Finalidad\n\nTexto de prueba de ${title}.\n\n- Primer punto\n- Segundo punto`,
+    content: `> **Importante.** Lea el texto completo.\n\n## Finalidad\n\nTexto de prueba de ${title}.\n\n- Primer punto\n- Segundo punto`,
   };
 }
 

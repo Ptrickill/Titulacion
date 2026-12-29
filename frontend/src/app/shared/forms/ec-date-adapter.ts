@@ -90,7 +90,7 @@ export function provideEcDates(): Provider[] {
 
 /** yyyy-MM-dd (the API format) of a local date, or '' without one. */
 export function toIsoDate(date: Date | null | undefined): string {
-  if (!date || isNaN(date.getTime())) {
+  if (!date || Number.isNaN(date.getTime())) {
     return '';
   }
   const pad = (part: number) => String(part).padStart(2, '0');
@@ -110,7 +110,7 @@ export function fromIsoDate(value: string | null | undefined): Date | null {
 
 /** HH:mm (the API format of a time of day) of a local date, or '' without a valid one. */
 export function toHourMinute(date: Date | null | undefined): string {
-  if (!date || isNaN(date.getTime())) {
+  if (!date || Number.isNaN(date.getTime())) {
     return '';
   }
   const pad = (part: number) => String(part).padStart(2, '0');

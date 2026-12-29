@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
+import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -8,6 +8,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { EMPTY, Observable, Subject, catchError, concatMap, tap } from 'rxjs';
 import { FileDownload } from '../../../core/http/file-download';
 import { blobProblemDetailMessage, problemDetailMessage } from '../../../core/http/problem-detail';
 import { EmptyState } from '../../../shared/ui/empty-state';
@@ -25,12 +26,21 @@ import {
 import { openExamDialog } from './exam-dialog';
 import { openExamImageViewer } from './exam-image-viewer';
 
-/** A file being sent, or one the browser or the server refused. */
+/** A file waiting its turn, being sent, or one the browser or the server refused. */
 export interface UploadItem {
   key: number;
   name: string;
   percent: number;
   error: string | null;
+  /** Waiting for the files before it to finish (TEC-20). */
+  queued: boolean;
+}
+
+/** A file to send to an exam, in the order it was chosen. */
+interface UploadJob {
+  examId: number;
+  file: File;
+  item: UploadItem;
 }
 
 let nextUploadKey = 1;
@@ -39,7 +49,8 @@ let nextUploadKey = 1;
  * "Exámenes" of the patient record (MEJ-11), at `/physio/patients/:patientId/treatments/:treatmentId/exams`: every
  * complementary exam of the patient, the most recent first, with its files. A file is attached by dropping it on its
  * exam or choosing it, checked first in the browser (PDF, JPG or PNG up to the limit of the server) and sent with its
- * progress; an image opens in a viewer and any file can be downloaded. The server stores everything encrypted and
+ * progress, one file at a time (TEC-20: the server decodes one image at a time, and a failed file does not stop the
+ * others); an image opens in a viewer and any file can be downloaded. The server stores everything encrypted and
  * audits every view and download. With no consent or a blocked patient the exams stay readable only.
  */
 @Component({
@@ -84,6 +95,18 @@ export class ExamsPage {
   protected readonly uploads = signal<Record<number, UploadItem[]>>({});
   /** The exam a file is being dragged over. */
   protected readonly dragOver = signal<number | null>(null);
+
+  /** The files to send, one after another in the order they were chosen, for every exam of the page. */
+  private readonly queue = new Subject<UploadJob>();
+
+  constructor() {
+    this.queue
+      .pipe(
+        concatMap((job) => this.send(job)),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
+  }
 
   protected treatmentLabel(exam: Exam): string {
     const treatment = this.list()?.treatments.find((t) => t.id === exam.treatmentId);
@@ -194,7 +217,10 @@ export class ExamsPage {
     input.value = '';
   }
 
-  /** Checks each file like the server, then sends the valid ones (only as many as the exam still admits). */
+  /**
+   * Checks each file like the server, then puts the valid ones in line (only as many as the exam still admits): they
+   * are sent one at a time.
+   */
   protected attach(exam: Exam, files: File[]): void {
     const list = this.list();
     if (!list || files.length === 0) {
@@ -202,7 +228,13 @@ export class ExamsPage {
     }
     let room = list.maxFilesPerExam - exam.files.length - this.pending(exam.id);
     for (const file of files) {
-      const item: UploadItem = { key: nextUploadKey++, name: file.name, percent: 0, error: null };
+      const item: UploadItem = {
+        key: nextUploadKey++,
+        name: file.name,
+        percent: 0,
+        error: null,
+        queued: true,
+      };
       const problem = fileProblem(file, list.maxFileBytes);
       if (problem) {
         this.setUpload(exam.id, { ...item, error: problem });
@@ -217,31 +249,40 @@ export class ExamsPage {
       }
       room--;
       this.setUpload(exam.id, item);
-      this.api.upload(this.patientId, exam.id, file).subscribe({
-        next: (event) => {
-          if (event.kind === 'progress') {
-            this.setUpload(exam.id, { ...item, percent: event.percent });
-          } else {
-            this.removeUpload(exam.id, item.key);
-            this.resource.update((value) =>
-              value
-                ? {
-                    ...value,
-                    exams: value.exams.map((e) =>
-                      e.id === exam.id ? { ...e, files: [...e.files, event.file] } : e,
-                    ),
-                  }
-                : value,
-            );
-          }
-        },
-        error: (error) =>
-          this.setUpload(exam.id, {
-            ...item,
-            error: `${file.name}: ${problemDetailMessage(error, 'no se pudo subir. Intente nuevamente.')}`,
-          }),
-      });
+      this.queue.next({ examId: exam.id, file, item });
     }
+  }
+
+  /** Sends one file; a failure stays on its row and the next file goes on. */
+  private send({ examId, file, item }: UploadJob): Observable<unknown> {
+    const sending = { ...item, queued: false };
+    this.setUpload(examId, sending);
+    return this.api.upload(this.patientId, examId, file).pipe(
+      tap((event) => {
+        if (event.kind === 'progress') {
+          this.setUpload(examId, { ...sending, percent: event.percent });
+        } else {
+          this.removeUpload(examId, item.key);
+          this.resource.update((value) =>
+            value
+              ? {
+                  ...value,
+                  exams: value.exams.map((e) =>
+                    e.id === examId ? { ...e, files: [...e.files, event.file] } : e,
+                  ),
+                }
+              : value,
+          );
+        }
+      }),
+      catchError((error) => {
+        this.setUpload(examId, {
+          ...sending,
+          error: `${file.name}: ${problemDetailMessage(error, 'no se pudo subir. Intente nuevamente.')}`,
+        });
+        return EMPTY;
+      }),
+    );
   }
 
   protected dismiss(examId: number, key: number): void {

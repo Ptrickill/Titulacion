@@ -20,6 +20,13 @@ final class ClinicalRecordResponses {
             @Schema(example = "Lumbago no especificado") String description) {
     }
 
+    @Schema(description = "Diagnóstico del catálogo CIE-10 que ofrece el buscador (MEJ-23)")
+    record Icd10SearchResult(
+            @Schema(example = "M54.5") String code,
+            @Schema(example = "Lumbago no especificado") String description,
+            @Schema(description = "Frecuente en fisioterapia: el buscador lo ofrece primero") boolean frequent) {
+    }
+
     @Schema(description = "Tratamiento: información diagnóstica, evaluación del dolor, plan y responsable vigente")
     record TreatmentResponse(
             Long id,
