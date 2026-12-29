@@ -193,7 +193,7 @@ export class AssessmentPage {
 
   /** MEJ-13: the plan sets the diagnosis and the severity; completing the assessment reads the header again. */
   protected onPlan(plan: Plan): void {
-    const status = this.state()?.assessment.header.status;
+    const before = this.state()?.assessment.header;
     this.update((a) => ({
       ...a,
       plan,
@@ -205,8 +205,10 @@ export class AssessmentPage {
         severity: plan.severity,
       },
     }));
-    if (plan.treatmentStatus && plan.treatmentStatus !== status) {
+    if (plan.treatmentStatus && plan.treatmentStatus !== before?.status) {
       this.refreshHeader();
+    } else if (plan.diagnosisCode !== before?.diagnosisCode) {
+      this.notifyRecord(this.state()!.assessment.header);
     }
   }
 
@@ -218,14 +220,7 @@ export class AssessmentPage {
     this.api.page(this.treatmentId).subscribe({
       next: ({ header, reassessment, editBlocked }) => {
         this.update((a) => ({ ...a, header, reassessment, editBlocked }));
-        const { status, diagnosisCode, diagnosisDescription } = header;
-        this.record?.treatmentChanged({
-          id: this.treatmentId,
-          status,
-          diagnosis: diagnosisCode
-            ? { code: diagnosisCode, description: diagnosisDescription ?? '' }
-            : null,
-        });
+        this.notifyRecord(header);
       },
       error: () =>
         this.snackBar
@@ -234,6 +229,21 @@ export class AssessmentPage {
           })
           .onAction()
           .subscribe(() => this.refreshHeader()),
+    });
+  }
+
+  /** RHE-61: the header of the record shows the status and the diagnosis of the treatment. */
+  private notifyRecord({
+    status,
+    diagnosisCode,
+    diagnosisDescription,
+  }: Assessment['header']): void {
+    this.record?.treatmentChanged({
+      id: this.treatmentId,
+      status,
+      diagnosis: diagnosisCode
+        ? { code: diagnosisCode, description: diagnosisDescription ?? '' }
+        : null,
     });
   }
 

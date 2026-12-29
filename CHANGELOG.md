@@ -6,14 +6,16 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+## [0.8.0] - 2026-12-29
+
+Sprint 6. Incluye todo lo fusionado en `develop` después de v0.7.0: el despliegue en Render (TEC-07), las mejoras MEJ-22 a MEJ-24, las pruebas de sistema con Playwright (PRU-01 y PRU-02) y las tareas técnicas TEC-19 a TEC-21. Migraciones V29 a V32. El detalle está en [la evidencia del sprint 6](docs/evidence/sprint-6/README.md).
+
 ### Agregado
 
+- **Despliegue en Render (TEC-07, RHE-59):** dos entornos descritos en el repositorio, `pruebas` (rama `develop`, `render.yaml`) y `demostracion` (rama `main`, `render.demo.yaml`), cada uno con su dominio propio y su base de datos.
 - **Condiciones del personal (MEJ-22, RHE-111):** el personal acepta las condiciones de uso y confidencialidad (versión 1.0) al activar su cuenta. Quien ya tenía la cuenta activa las acepta en su próximo ingreso; hasta aceptarlas, solo puede cerrar la sesión. La aceptación queda registrada y auditada (V29, `staff_terms_acceptances`).
-
 - **CIE-10 completa (MEJ-23, RHE-112):** el buscador de diagnósticos tiene la lista tabular completa de la CIE-10 (12.548 códigos, de la "Lista tabular CIE-10 - agosto 2026" que publica el DEIS del Ministerio de Salud de Chile; © OMS, edición en español de la OPS). Solo se pueden elegir los 8.891 códigos de diagnóstico principal: los de asterisco, los de causa externa y U82–U85 se cargan, pero no se ofrecen y el plan los rechaza. Los 155 frecuentes en fisioterapia (los 152 de antes, Fibromialgia, Parkinsonismo vascular y Tendencia a caer) salen primero, marcados "Frecuente". La búsqueda acepta el código sin el punto (M545) o con la X de la lista (G20X) (V30 y V31).
-
 - **Pruebas de sistema (PRU-01, RHE-60):** los flujos de los cuatro roles se prueban con Playwright en Chromium, Firefox, Edge y WebKit, contra una aplicación real que `npm run e2e` levanta en Docker y borra al terminar. Corren en cada PR hacia `develop` (Chromium) y, con los cuatro navegadores, en los PR hacia `main`, a mano y cada noche. `npm run e2e:pruebas` comprueba el entorno `pruebas` sin modificar nada. La aplicación no cambia.
-
 - **Inicio de la recepción (RHE-61):** muestra las citas de hoy, los indicadores de los pacientes y los accesos a sus tareas, en lugar del aviso "próximamente".
 
 ### Cambiado
@@ -23,14 +25,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Descripciones CIE-10 (MEJ-23, RHE-112):** G80.0, G80.1, G80.9, S46.0 y S83.6 toman el texto de la lista del DEIS. Los tratamientos conservan su código.
 - **Un solo correo para el consentimiento y el acceso al portal (MEJ-22, RHE-111):** al registrar a un paciente con correo sale un solo correo, "Acepte el consentimiento y cree su acceso a Rehab Elite". Trae el código para el mostrador y el enlace. Desde el enlace, en tres pasos (leer, marcar y crear la contraseña), el paciente o su representante acepta y crea su acceso al portal en una sola operación. Si aceptó con el código en el mostrador, el mismo enlace sigue sirviendo para crear la contraseña. Revocar el tratamiento de datos cierra el enlace abierto.
 - **Textos legales 1.0 (MEJ-22, RHE-111):** el aviso de privacidad, los dos consentimientos y las condiciones del personal tienen ya los datos de la clínica y dejan de ser borradores. Los consentimientos firmados con la versión anterior siguen vigentes.
-
 - **Proveedor de correo (TEC-07, RHE-59):** los correos de las cuentas salen en producción por la API de Resend en lugar de la de Brevo. La variable `BREVO_API_KEY` se reemplaza por `RESEND_API_KEY`.
+- Versión 0.8.0 en `backend/pom.xml` y en `frontend/package.json`.
 
 ### Corregido
 
 - **Ingreso con la misma cuenta a la vez (RHE-61):** dos ingresos correctos simultáneos ya no responden 500, y los intentos fallidos simultáneos se cuentan todos, así que ya no esquivan el bloqueo de cinco. Lo mismo vale para la contraseña actual al cambiar el propio correo.
 - **Cambios simultáneos de una cuenta (RHE-61):** un cambio ya no deshace otro hecho a la vez (por ejemplo, un ingreso que volvía a activar una cuenta recién desactivada).
-- **Cabecera del expediente (RHE-61):** al completar la valoración, o al cambiar el estado en "Plan y asignación", se actualiza sin volver a abrir la página y ofrece "Registrar sesión". Lo escrito en otras pestañas de la valoración se conserva.
+- **Cabecera del expediente (RHE-61):** al completar la valoración, o al cambiar el estado en "Plan y asignación", se actualiza sin volver a abrir la página y ofrece "Registrar sesión". Lo escrito en otras pestañas de la valoración se conserva. También muestra el diagnóstico nuevo cuando se corrige en un tratamiento ya activo (RHE-62).
 - **"Siguiente" al registrar a una persona (RHE-61):** si se pulsa mientras se comprueba la cédula o el correo, el formulario lo indica y avanza al terminar.
 - **Auditoría en español (RHE-61):** todas las acciones, entidades y áreas tienen su etiqueta, también en los filtros. Faltaban "Anonimización" y "Código de consentimiento enviado".
 - **Saludo en el teléfono (RHE-61):** un nombre largo ya no queda cortado en la cabecera.
@@ -38,6 +40,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### Seguridad
 
+- **Problemas de SonarQube Cloud (TEC-19, RHE-109):** de los 32 problemas de seguridad y fiabilidad del código anterior, 14 se corrigen y 18 son falsos positivos revisados.
 - **IP de la auditoría (TEC-21, RHE-114):** el cliente ya no puede escribir la IP que se registra. El backend lee `X-Forwarded-For` desde el final, omite los proxies conocidos e ignora la cabecera `Forwarded`. La variable opcional `TRUSTED_PROXY_RANGES` agrega otros proxies.
 
 ## [0.7.0] - 2026-12-15
@@ -114,5 +117,6 @@ Sprint 5. Incluye todo lo fusionado en `develop` después de v0.6.0: los resúme
 - Las pruebas de integración generan cédulas únicas y sin prefijos comunes, para no chocar en la base compartida.
 - Se corrigieron 8 descripciones CIE-10 del catálogo inicial que no coincidían con la OPS (MEJ-19).
 
-[Sin publicar]: https://github.com/Ptrickill/Titulacion/compare/v0.7.0...HEAD
+[Sin publicar]: https://github.com/Ptrickill/Titulacion/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/Ptrickill/Titulacion/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Ptrickill/Titulacion/compare/v0.6.0...v0.7.0
