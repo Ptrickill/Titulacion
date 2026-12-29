@@ -94,3 +94,16 @@ Los flujos de los cuatro roles se prueban desde el navegador contra la aplicaci�
 - ninguna falla de otra forma ni quedó inestable.
 
 WebKit aproxima a Safari, no lo reemplaza. Las pruebas encontraron cuatro defectos (dos de severidad media y dos de severidad baja), que se corrigen en RHE-61. La aplicación no cambia en esta tarea: sin migraciones, endpoints ni textos nuevos.
+
+## PRU-02 — Regresión y corrección de defectos
+
+Jira RHE-61. Detalle de cada defecto, con su causa, corrección y prueba, en [`pru-02-regresion.md`](pru-02-regresion.md).
+
+Se corrigieron los cuatro defectos de PRU-01 y siete más que se pidieron o aparecieron al corregirlos: seis de severidad media y cinco de severidad baja en total, ninguno alto. Los principales:
+
+- los ingresos simultáneos de una misma cuenta ya no fallan, y sus intentos fallidos se cuentan todos;
+- la cabecera del expediente se actualiza al completar la valoración;
+- la recepción tiene su página de inicio;
+- la auditoría se lee completa en español.
+
+En la corrida final del 28/12/2026, **las 125 pruebas de sistema pasan** en Chromium, Firefox, Edge y WebKit, sin defectos conocidos ni pruebas inestables. También pasan las 1645 pruebas del backend (95,7 % de líneas) y las 830 del frontend. Quedan cubiertos además CP-06, CP-07, CP-08, CP-10, CP-11, CP-19 y CP-20.

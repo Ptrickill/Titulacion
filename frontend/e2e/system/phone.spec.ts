@@ -13,6 +13,14 @@ async function expectNoSidewaysScroll(page: Page): Promise<void> {
   expect(overflow, 'píxeles fuera del ancho de la pantalla').toBeLessThanOrEqual(0);
 }
 
+/** The greeting with the whole name fits in the header, which keeps the height of the sticky table headers. */
+async function expectWholeGreeting(page: Page): Promise<void> {
+  const header = (await page.getByRole('banner').boundingBox())!;
+  const greeting = (await page.getByText(/^Bienvenid/).boundingBox())!;
+  expect(header.height, 'alto de la cabecera').toBeLessThanOrEqual(73);
+  expect(greeting.y, 'el saludo empieza dentro de la cabecera').toBeGreaterThanOrEqual(header.y);
+}
+
 test.describe('En un teléfono (390 px)', () => {
   test(
     'el paciente ingresa y ve su tratamiento',
@@ -36,6 +44,7 @@ test.describe('En un teléfono (390 px)', () => {
     covers('Recepción', 'CP-14'),
     async ({ page, clinic }) => {
       await logIn(page, await clinic.reception());
+      await expectWholeGreeting(page);
       await page.getByRole('button', { name: 'Abrir menú' }).click();
       await openSection(page, 'Registro de Pacientes');
       await expect(page.getByRole('table')).toBeVisible();

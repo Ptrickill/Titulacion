@@ -1,9 +1,18 @@
 import { readFile } from 'node:fs/promises';
+import { inflateSync } from 'node:zlib';
 import { ACTIVATION_SUBJECT, linkOf } from '../support/mailbox';
-import { choose, fillChecked, logIn, logOut, openSection } from '../support/pages';
+import { choose, logIn, logOut, openSection } from '../support/pages';
 import { ADDRESS, newPassword, newPerson } from '../support/people';
 import { quitoDate } from '../support/quito';
 import { covers, expect, test } from '../support/test';
+
+/** The content of the pages of a PDF of the application: compressed streams with the standard fonts. */
+function textOf(pdf: Buffer): string {
+  return [...pdf.toString('latin1').matchAll(/<<([^>]*)>>\s*stream\r?\n/g)]
+    .filter((stream) => stream[1].includes('/FlateDecode'))
+    .map((stream) => inflateSync(pdf.subarray(stream.index + stream[0].length)).toString('latin1'))
+    .join('\n');
+}
 
 test.describe('Dirección', () => {
   test(
@@ -21,14 +30,14 @@ test.describe('Dirección', () => {
         const next = form.getByRole('button', { name: 'Siguiente' });
         await form.getByRole('radio', { name: 'Fisioterapeuta' }).click();
         await next.click();
-        await fillChecked(page, form.getByRole('textbox', { name: 'Cédula' }), person.nationalId);
+        await form.getByRole('textbox', { name: 'Cédula' }).fill(person.nationalId);
         await next.click();
         await form.getByLabel('Nombres').fill(person.firstName);
         await form.getByLabel('Apellidos').fill(person.lastName);
         await form.getByRole('textbox', { name: 'Fecha de nacimiento' }).fill('14/05/1990');
         await choose(form, 'Sexo', 'Femenino');
         await form.getByLabel('Teléfono').fill(person.phone);
-        await fillChecked(page, form.getByLabel('Correo electrónico'), person.email);
+        await form.getByLabel('Correo electrónico').fill(person.email);
         await choose(form, 'Provincia', 'Pichincha');
         await choose(form, 'Cantón', 'Distrito Metropolitano de Quito');
         await choose(form, 'Parroquia', 'Conocoto');
@@ -69,15 +78,15 @@ test.describe('Dirección', () => {
   );
 
   test(
-    'reasigna al responsable de un tratamiento activo',
-    covers('Dirección'),
+    'reasigna al responsable de un tratamiento activo y él lo recibe con su historial',
+    covers('Dirección', 'CP-20'),
     async ({ page, clinic }) => {
       const [current, other, patient] = await Promise.all([
         clinic.physiotherapist(),
         clinic.physiotherapist(),
         clinic.patient(),
       ]);
-      await clinic.treatment(current, patient);
+      const treatment = await clinic.treatment(current, patient);
       await logIn(page, await clinic.direction());
       await openSection(page, 'Horarios y asignaciones');
 
@@ -99,18 +108,36 @@ test.describe('Dirección', () => {
       await dialog.getByRole('radio', { name: new RegExp(other.fullName) }).check();
       await dialog.getByRole('button', { name: 'Reasignar' }).click();
       await expect(page.getByText(`Responsable actualizado: ${other.fullName}.`)).toBeVisible();
+      await logOut(page);
+
+      // The new one finds the patient among the assigned ones; the previous assignment is kept
+      await logIn(page, other);
+      await openSection(page, 'Mis Pacientes');
+      await expect(page.getByRole('row').filter({ hasText: patient.fullName })).toBeVisible();
+      await page.goto(`/physio/patients/${patient.id}/treatments/${treatment}/plan`);
+      const responsibles = page
+        .getByRole('region', { name: 'Historial de responsables' })
+        .getByRole('listitem');
+      await expect(responsibles).toHaveCount(2);
+      await expect(responsibles.filter({ hasText: 'Vigente' })).toContainText(other.fullName);
+      await expect(responsibles.filter({ hasText: current.fullName })).not.toContainText('Vigente');
     },
   );
 
   test(
-    'filtra los reportes por fisioterapeuta y descarga el PDF',
-    covers('Dirección'),
+    'filtra los reportes por fisioterapeuta y descarga el PDF con el mismo resultado',
+    covers('Dirección', 'CP-10'),
     async ({ page, clinic }) => {
-      const [physiotherapist, patient] = await Promise.all([
+      const [physiotherapist, patient, other, otherPatient] = await Promise.all([
+        clinic.physiotherapist(),
+        clinic.patient(),
         clinic.physiotherapist(),
         clinic.patient(),
       ]);
-      const treatment = await clinic.treatment(physiotherapist, patient);
+      const [treatment] = await Promise.all([
+        clinic.treatment(physiotherapist, patient),
+        clinic.treatment(other, otherPatient),
+      ]);
       await clinic.session(physiotherapist, treatment, 4);
       await logIn(page, await clinic.direction());
 
@@ -130,6 +157,10 @@ test.describe('Dirección', () => {
       );
       const content = await readFile(await file.path());
       expect(content.subarray(0, 5).toString()).toBe('%PDF-');
+      const report = textOf(content);
+      expect(report).toContain('Tratamientos \\(1\\)');
+      expect(report).toContain(patient.lastName.split(' ')[0]);
+      expect(report).not.toContain(otherPatient.lastName.split(' ')[0]);
     },
   );
 });

@@ -74,18 +74,6 @@ export async function search(
   await page.getByRole('option', { name: option }).click();
 }
 
-/**
- * Types a value that the form checks with the server (a national ID or an email already registered) and waits for the
- * answer: until then the form does not go to the next step.
- */
-export async function fillChecked(page: Page, field: Locator, value: string): Promise<void> {
-  const checked = page.waitForResponse((response) =>
-    decodeURIComponent(response.url()).endsWith(`=${value}`),
-  );
-  await field.fill(value);
-  await checked;
-}
-
 /** The role of the session kept by the browser; the server never trusts it. */
 export async function pretendRole(page: Page, role: string): Promise<void> {
   await page.evaluate(

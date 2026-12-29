@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import type { Clinic } from '../support/clinic';
 import { ACTIVATION_SUBJECT, codeOf, CONSENT_SUBJECT } from '../support/mailbox';
-import { choose, fillChecked, logIn, openSection, search } from '../support/pages';
+import { choose, logIn, openSection, search } from '../support/pages';
 import { ADDRESS, newPerson, wrongNationalId } from '../support/people';
 import { weeksUntil } from '../support/quito';
 import { covers, expect, test } from '../support/test';
@@ -17,6 +17,28 @@ async function openRegistration(page: Page, clinic: Clinic): Promise<Locator> {
 
 test.describe('Recepción', () => {
   test(
+    'desde su inicio ve las citas de hoy y los indicadores, y registra a un paciente',
+    covers('Recepción'),
+    async ({ page, clinic }) => {
+      await clinic.registeredPatient();
+      await logIn(page, await clinic.reception());
+
+      const indicators = page.getByRole('region', { name: 'Indicadores de los pacientes' });
+      await expect(indicators).toContainText(/Pacientes registrados\s*[1-9]/);
+      const today = page.getByRole('region', { name: 'Citas de hoy' });
+      // The appointments of today of the seed, or none on a Sunday
+      await expect(
+        today
+          .getByRole('listitem')
+          .first()
+          .or(today.getByText(/^No hay/)),
+      ).toBeVisible();
+      await page.getByRole('button', { name: 'Registrar paciente' }).click();
+      await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Cédula' })).toBeVisible();
+    },
+  );
+
+  test(
     'registra a un paciente, acepta el consentimiento con el código y crea su acceso',
     covers('Recepción', 'CP-04'),
     async ({ page, clinic }) => {
@@ -25,8 +47,9 @@ test.describe('Recepción', () => {
       const next = form.getByRole('button', { name: 'Siguiente' });
 
       await test.step('Registro en cuatro pasos', async () => {
-        await fillChecked(page, form.getByRole('textbox', { name: 'Cédula' }), person.nationalId);
+        await form.getByRole('textbox', { name: 'Cédula' }).fill(person.nationalId);
         await expect(form.getByLabel('N.º de historia clínica')).toHaveValue(person.nationalId);
+        // At once, while the national ID is still being checked: the form waits and goes on by itself
         await next.click();
 
         await form.getByLabel('Nombres').fill(person.firstName);
@@ -34,7 +57,7 @@ test.describe('Recepción', () => {
         await form.getByRole('textbox', { name: 'Fecha de nacimiento' }).fill('20/03/1985');
         await choose(form, 'Sexo', 'Masculino');
         await form.getByLabel('Teléfono').fill(person.phone);
-        await fillChecked(page, form.getByLabel('Correo electrónico'), person.email);
+        await form.getByLabel('Correo electrónico').fill(person.email);
         await choose(form, 'Provincia', 'Pichincha');
         await choose(form, 'Cantón', 'Distrito Metropolitano de Quito');
         await choose(form, 'Parroquia', 'Conocoto');
@@ -59,6 +82,7 @@ test.describe('Recepción', () => {
         const code = codeOf(await clinic.mail.receive(person.email, CONSENT_SUBJECT));
         await page.getByRole('button', { name: 'Aceptar con el código' }).click();
         const dialog = page.getByRole('dialog', { name: 'Aceptar con el código' });
+        await expect(dialog.getByRole('checkbox', { name: /^Tratamiento de datos/ })).toBeChecked();
         await dialog.getByLabel('Código del correo').fill(code);
         await dialog.getByRole('button', { name: 'Aceptar consentimientos' }).click();
         await expect(dialog).toBeHidden();
@@ -97,6 +121,8 @@ test.describe('Recepción', () => {
       const registered = await clinic.registeredPatient();
       const form = await openRegistration(page, clinic);
       await form.getByRole('textbox', { name: 'Cédula' }).fill(registered.nationalId);
+      // Also when "Siguiente" is pressed before the check ends
+      await form.getByRole('button', { name: 'Siguiente' }).click();
       await expect(form.getByRole('alert')).toContainText(
         'Ya existe un paciente registrado con esta cédula',
       );

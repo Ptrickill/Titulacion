@@ -72,6 +72,8 @@ El trabajo "E2E" (`.github/workflows/e2e.yml`) usa el mismo comando. No es un ch
 
 Ninguno se corrige en esta tarea: pasan a RHE-61.
 
+> **Nota posterior:** los cuatro defectos se corrigieron en RHE-61. La corrección y su prueba están en [`pru-02-regresion.md`](pru-02-regresion.md). Los resultados de este documento son los de la corrida original y no cambian.
+
 ### 1. Dos ingresos simultáneos con la misma cuenta responden 500 (severidad media)
 
 - **Pasos:** enviar a la vez dos `POST /api/auth/login` correctos de la misma cuenta.

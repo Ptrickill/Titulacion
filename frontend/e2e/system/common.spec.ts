@@ -12,7 +12,7 @@ test.describe('Ingreso y acceso por rol', () => {
     async ({ page, clinic }) => {
       await logIn(page, await clinic.reception());
       await expect(page).toHaveURL(/\/admin$/);
-      await expect(page.getByRole('link', { name: 'Registro de Pacientes' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Citas de hoy' })).toBeVisible();
     },
   );
 

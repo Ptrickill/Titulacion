@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
-import { choose, logIn, openSection, search } from '../support/pages';
-import { quitoDate, shown } from '../support/quito';
+import { choose, logIn, logOut, openSection, search } from '../support/pages';
+import { quitoDate, shown, weeksUntil } from '../support/quito';
 import { covers, expect, test } from '../support/test';
 
 /** With this diagnosis the local stand-in of the AI service answers as an outage (e2e/stack/fake-anthropic.mjs). */
@@ -63,7 +63,7 @@ async function completePlan(page: Page): Promise<void> {
 test.describe('Fisioterapeuta', () => {
   test(
     'crea el historial, completa la valoración, registra una sesión SOAP y ve la línea de tiempo',
-    covers('Fisioterapeuta'),
+    covers('Fisioterapeuta', 'CP-07', 'CP-08'),
     async ({ page, clinic }) => {
       const [physiotherapist, patient] = await Promise.all([
         clinic.physiotherapist(),
@@ -106,11 +106,12 @@ test.describe('Fisioterapeuta', () => {
       });
 
       await test.step('Sesión SOAP', async () => {
-        // The open record does not offer the session yet: see the known defect at the end of this file
-        await openSection(page, 'Mis Pacientes');
-        await page.getByRole('link', { name: `Abrir expediente de ${patient.fullName}` }).click();
         await page.getByRole('link', { name: 'Registrar sesión' }).click();
         await registerSession(page, 'Movilización lumbar');
+        // The number and the responsible physiotherapist are set by the server
+        const session = page.getByRole('row', { name: 'Movilización lumbar' });
+        await expect(session.getByRole('cell').first()).toHaveText('N.º 1');
+        await expect(session).toContainText(physiotherapist.fullName);
       });
 
       await test.step('Línea de tiempo', async () => {
@@ -163,7 +164,7 @@ test.describe('Fisioterapeuta', () => {
 
   test(
     'genera un resumen de IA y lo valida',
-    covers('Fisioterapeuta', 'CP-12'),
+    covers('Fisioterapeuta', 'CP-11'),
     async ({ page, clinic }) => {
       const [physiotherapist, patient] = await Promise.all([
         clinic.physiotherapist(),
@@ -215,8 +216,187 @@ test.describe('Fisioterapeuta', () => {
   );
 
   test(
+    'la valoración rechaza una EVA fuera de 0 a 10 y cero sesiones',
+    covers('Fisioterapeuta', 'CP-06'),
+    async ({ page, clinic }) => {
+      const [physiotherapist, patient] = await Promise.all([
+        clinic.physiotherapist(),
+        clinic.patient(),
+      ]);
+      const treatment = await clinic.treatmentInAssessment(physiotherapist, patient);
+      const assessment = page.locator('app-assessment-page');
+      await logIn(page, physiotherapist);
+      await page.goto(recordOf(patient.id, treatment, 'assessment'));
+
+      await test.step('La EVA no sale de 0 a 10', async () => {
+        await assessment.getByRole('tab', { name: 'Mapa del dolor' }).click();
+        await page
+          .getByRole('region', { name: 'Lista de zonas' })
+          .getByRole('button', { name: /Columna lumbar/ })
+          .click();
+        const score = page.getByRole('region', { name: /^Zona: / }).getByRole('slider');
+        await score.press('End');
+        await score.press('ArrowRight');
+        await expect(score).toHaveValue('10');
+        await score.press('Home');
+        await score.press('ArrowLeft');
+        await expect(score).toHaveValue('0');
+        for (const intensity of [-1, 11]) {
+          const { status } = await clinic.answer(
+            physiotherapist,
+            'put',
+            `/api/treatments/${treatment}/initial-assessment/pain-map`,
+            { zones: [{ zone: 'LUMBAR_SPINE', intensity }] },
+          );
+          expect(status, `EVA ${intensity}`).toBe(400);
+        }
+      });
+
+      await test.step('Las sesiones estimadas empiezan en 1', async () => {
+        await page.reload();
+        await assessment.getByRole('tab', { name: 'Diagnóstico y plan' }).click();
+        const plan = page.getByRole('tabpanel', { name: 'Diagnóstico y plan' });
+        await search(plan, /CIE-10/, 'M54.5', /M54\.5/);
+        await choose(plan, 'Severidad', 'Moderada');
+        await plan.getByLabel('Sesiones estimadas').fill('0');
+        await plan.getByRole('button', { name: 'Guardar diagnóstico y plan' }).click();
+        await expect(plan.getByText('Indique las sesiones estimadas (de 1 a 200).')).toBeVisible();
+        const { status } = await clinic.answer(
+          physiotherapist,
+          'put',
+          `/api/treatments/${treatment}/plan`,
+          { diagnosisCode: 'M54.5', severity: 'MODERATE', plannedSessions: 0 },
+        );
+        expect(status).toBe(400);
+        await expect(page.getByText(/^En valoración\./)).toBeVisible();
+      });
+    },
+  );
+
+  test(
+    'la línea de tiempo ordena las sesiones por fecha y hora, con la curva de la EVA',
+    covers('Fisioterapeuta', 'CP-08'),
+    async ({ page, clinic }) => {
+      const [physiotherapist, patient] = await Promise.all([
+        clinic.physiotherapist(),
+        clinic.patient(),
+      ]);
+      const treatment = await clinic.treatment(physiotherapist, patient);
+      // Registered the other way round
+      await clinic.session(physiotherapist, treatment, 3, '10:00');
+      await clinic.session(physiotherapist, treatment, 5, '08:00');
+      await logIn(page, physiotherapist);
+      await page.goto(recordOf(patient.id, treatment, 'timeline'));
+
+      const sessions = page
+        .getByRole('list', { name: 'Sesiones en orden cronológico' })
+        .getByRole('article');
+      await expect(sessions).toHaveCount(2);
+      await expect(sessions.nth(0)).toHaveAccessibleName('Sesión 2');
+      await expect(sessions.nth(1)).toHaveAccessibleName('Sesión 1');
+      // The curve as text: the initial score of the pain map and then each session
+      const points = page.getByRole('table', { name: 'Curva de EVA' }).getByRole('row');
+      await expect(points).toContainText([
+        'Punto',
+        /Evaluación inicial.*7\/10/s,
+        /Sesión 0?2.*5\/10/s,
+        /Sesión 0?1.*3\/10/s,
+      ]);
+    },
+  );
+
+  test(
+    'un tratamiento finalizado no vuelve a activo',
+    covers('Fisioterapeuta', 'CP-19'),
+    async ({ page, clinic }) => {
+      const [physiotherapist, patient] = await Promise.all([
+        clinic.physiotherapist(),
+        clinic.patient(),
+      ]);
+      const treatment = await clinic.treatment(physiotherapist, patient);
+      await logIn(page, physiotherapist);
+      await page.goto(recordOf(patient.id, treatment, 'plan'));
+      await expect(page.getByRole('link', { name: 'Registrar sesión' })).toBeVisible();
+
+      const change = page.getByRole('button', { name: 'Cambiar estado' });
+      await change.click();
+      const dialog = page.getByRole('dialog', { name: 'Cambiar estado del tratamiento' });
+      await choose(dialog, 'Nuevo estado', 'Finalizado');
+      await dialog.getByLabel('Motivo del cambio').fill('Objetivos cumplidos.');
+      await dialog.getByRole('button', { name: 'Guardar cambio' }).click();
+
+      await expect(
+        page.getByText(/^\s*lock\s*Tratamiento finalizado: es un estado final/),
+      ).toBeVisible();
+      await expect(change).toBeDisabled();
+      // The header of the open record follows the change
+      await expect(page.getByRole('link', { name: 'Registrar sesión' })).toBeHidden();
+      const { status, body } = await clinic.answer(
+        physiotherapist,
+        'patch',
+        `/api/treatments/${treatment}/status`,
+        { newStatus: 'ACTIVE', reason: 'Intento de reactivar.' },
+      );
+      expect(status).toBe(422);
+      expect(body).toContain('Transición de estado no permitida.');
+    },
+  );
+
+  test(
+    'reserva un equipo desde su cita y la ocupación no muestra al paciente',
+    covers('Fisioterapeuta'),
+    async ({ page, clinic }) => {
+      const [physiotherapist, patient, unit] = await Promise.all([
+        clinic.physiotherapist(),
+        clinic.patient(),
+        clinic.equipment(),
+      ]);
+      const { date, start } = await clinic.appointment(physiotherapist.staffId, patient.id);
+      await logIn(page, physiotherapist);
+
+      await test.step('Reserva desde "Mi Agenda"', async () => {
+        await openSection(page, 'Mi Agenda');
+        for (let week = weeksUntil(date); week > 0; week--) {
+          const loaded = page.waitForResponse('**/api/physio/appointments?*');
+          await page.getByRole('button', { name: 'Semana siguiente' }).click();
+          await loaded;
+        }
+        const appointment = page.getByRole('article', { name: `${start} ${patient.fullName}` });
+        await appointment.getByRole('button', { name: 'Reservar equipo' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Reservar equipo' });
+        await dialog.getByRole('option', { name: /^Ultrasonido/ }).click();
+        await dialog.getByRole('radio', { name: new RegExp(unit.code) }).check();
+        await dialog.getByRole('button', { name: 'Reservar', exact: true }).click();
+        await expect(page.getByText(`Se reservó ${unit.name}`)).toBeVisible();
+        await expect(
+          page.getByRole('list', { name: `Equipos de la cita de ${patient.fullName}` }),
+        ).toContainText(unit.code);
+      });
+      await logOut(page);
+
+      await test.step('Ocupación de la semana para la recepción', async () => {
+        await logIn(page, await clinic.reception());
+        await openSection(page, 'Equipos');
+        await page.getByRole('radio', { name: 'Semana' }).click();
+        for (let week = weeksUntil(date); week > 0; week--) {
+          const loaded = page.waitForResponse('**/api/equipment/occupancy?*');
+          await page.getByRole('button', { name: 'Semana siguiente' }).click();
+          await loaded;
+        }
+        const row = page
+          .getByRole('table', { name: 'Ocupación de la semana por equipo' })
+          .getByRole('row')
+          .filter({ hasText: unit.code });
+        await expect(row).toContainText(start);
+        await expect(row).toContainText(physiotherapist.fullName);
+        await expect(page.locator('main')).not.toContainText(patient.lastName);
+      });
+    },
+  );
+
+  test(
     'el expediente abierto ofrece registrar la sesión al completar la valoración',
-    covers('Fisioterapeuta', 'Defecto RHE-61'),
+    covers('Fisioterapeuta', 'RHE-61'),
     async ({ page, clinic }) => {
       const [physiotherapist, patient] = await Promise.all([
         clinic.physiotherapist(),
@@ -231,9 +411,6 @@ test.describe('Fisioterapeuta', () => {
         .click();
       await completePlan(page);
       await expect(page.getByText(/^En valoración\./)).toBeHidden();
-      // Known defect: the header keeps "En valoración" until the page is opened again. The mark goes away with its
-      // fix (RHE-61): from then on Playwright reports this test as an unexpected pass.
-      test.fail();
       await expect(page.getByRole('link', { name: 'Registrar sesión' })).toBeVisible();
     },
   );
