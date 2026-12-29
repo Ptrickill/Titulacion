@@ -1,6 +1,6 @@
 # Historias de usuario — Rehab Elite
 
-> El sprint 3 incorpora las historias de PB-03, PB-04, PB-05 y HU-18, planificadas originalmente para el sprint 4; por eso PB-06 y PB-07 pasan al sprint 4 y PB-08 al sprint 5. El sprint 6 se dedica a TEC-07 (despliegue en Render) y a las pruebas con Playwright; los sprints 7 y 8, a las pruebas no funcionales, la aceptación y el cierre. El sprint 5 entregó PB-08 y, además, las mejoras pedidas por la clínica (MEJ-01 a MEJ-21) y las tareas técnicas TEC-14, TEC-16, TEC-17 y TEC-18, registradas en la sección PB-09; todo forma parte de la versión v0.7.0.
+> El sprint 3 incorpora las historias de PB-03, PB-04, PB-05 y HU-18, planificadas originalmente para el sprint 4; por eso PB-06 y PB-07 pasan al sprint 4 y PB-08 al sprint 5. El sprint 6 se dedica a TEC-07 (despliegue en Render), a las pruebas con Playwright (PRU-01 y PRU-02) y a las mejoras MEJ-22 a MEJ-24, y forma parte de la versión v0.8.0; los sprints 7 y 8, a las pruebas no funcionales, la aceptación y el cierre. El sprint 5 entregó PB-08 y, además, las mejoras pedidas por la clínica (MEJ-01 a MEJ-21) y las tareas técnicas TEC-14, TEC-16, TEC-17 y TEC-18, registradas en la sección PB-09; todo forma parte de la versión v0.7.0.
 
 Formato: Como <rol>, quiero <acción>, para <propósito>. Criterios en Dado/Cuando/Entonces. Puntos en Fibonacci. Anexo 18 del documento.
 
@@ -146,3 +146,12 @@ Mejoras que pidió la clínica después de v0.7.0, cada una con su clave de Jira
   - El resumen tiene nueve secciones y, aparte, lo que el sistema calculó: EVA, asistencia, objetivos, reevaluación y alertas. Los resúmenes anteriores se siguen leyendo.
   - Al servicio de IA solo van datos codificados que el aviso de privacidad nombra, y puedo ver exactamente el texto antes de enviarlo.
   - Dado que la respuesta se corta, entonces la pestaña sigue esperando y muestra el resumen cuando está listo, sin pedirlo dos veces.
+
+Tareas técnicas y de pruebas del sprint 6:
+
+- TEC-07 (RHE-59) Despliegue en Render, con un entorno `pruebas` y otro `demostracion`.
+- TEC-19 (RHE-109) Corrección de los problemas de seguridad y fiabilidad de SonarQube Cloud.
+- TEC-20 (RHE-110) Imágenes de los exámenes procesadas dentro de la memoria del servidor.
+- TEC-21 (RHE-114) IP de la auditoría que el cliente no puede falsear.
+- PRU-01 (RHE-60) Pruebas de sistema con Playwright para los cuatro roles.
+- PRU-02 (RHE-61) Regresión y corrección de los defectos encontrados.

@@ -514,6 +514,37 @@ describe('AssessmentPage (MEJ-08)', () => {
     });
   });
 
+  it('tells the record the new diagnosis of an active treatment, without reading the page again (RHE-62)', async () => {
+    inRecord = true;
+    await open();
+    await openTab('Diagnóstico y plan');
+    const save = async (diagnosis?: { code: string; description: string }) => {
+      if (diagnosis) {
+        tabInstance(PlanTab)['form'].patchValue({ diagnosis });
+      }
+      await settle();
+      button('Guardar diagnóstico y plan')!.click();
+      const request = backend.expectOne('/api/treatments/30/plan');
+      request.flush({
+        ...request.request.body,
+        diagnosisDescription: diagnosis?.description ?? null,
+        treatmentStatus: 'ACTIVE',
+      });
+      await settle();
+    };
+
+    await save();
+    expect(record.treatmentChanged).not.toHaveBeenCalled();
+
+    await save({ code: 'M75.1', description: 'Síndrome del manguito rotatorio' });
+    expect(record.treatmentChanged).toHaveBeenCalledExactlyOnceWith({
+      id: 30,
+      status: 'ACTIVE',
+      diagnosis: { code: 'M75.1', description: 'Síndrome del manguito rotatorio' },
+    });
+    backend.expectNone('/api/treatments/30/assessment');
+  });
+
   it('keeps what is being typed in another tab when the assessment is completed, also if reading it fails (RHE-61)', async () => {
     await open(fakeAssessmentInProgress());
     const page = harness.fixture.debugElement.query(By.directive(AssessmentPage))

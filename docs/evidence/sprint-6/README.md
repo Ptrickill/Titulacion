@@ -1,6 +1,74 @@
 # Evidencias — Sprint 6
 
-Evidencias del sprint 6: el despliegue en Render (TEC-07), las pruebas de sistema con Playwright y, antes del despliegue, la corrección de los problemas de SonarQube Cloud (TEC-19). Esta carpeta se completa a medida que se cierra cada tarea.
+Evidencias del sprint 6. Los archivos se guardan en esta carpeta con los nombres indicados, y la columna **Estado** se actualiza (✅ entregada, ⏳ pendiente).
+
+| Fecha de inicio | Fecha de cierre | Objetivo del sprint | Versión entregada |
+|---|---|---|---|
+| 21/12/2026 | 31/12/2026 | Despliegue en Render y pruebas de sistema | v0.8.0 (29/12/2026, la fecha de `CHANGELOG.md`) |
+
+El sprint se planificó hasta el 26/12/2026. El 27/12/2026 se amplió hasta el 31/12/2026 para incorporar tres mejoras que se pidieron el 22/12/2026 (MEJ-22, MEJ-23 y MEJ-24).
+
+## Alcance
+
+Las mejoras están descritas en [`docs/user-stories.md`](../../user-stories.md) (PB-10), su detalle técnico está en `CLAUDE.md` y los cambios, en [`CHANGELOG.md`](../../../CHANGELOG.md). Todos los PR se fusionaron hacia `develop` con los checks Backend, Frontend y SonarQube en verde.
+
+| Tarea | Jira | PR | Migración | Fusionado (hora de Ecuador) | CI |
+|---|---|---|---|---|---|
+| TEC-19 Problemas de seguridad y fiabilidad de SonarQube Cloud (3 pts) | RHE-109 | [#105](https://github.com/Ptrickill/Titulacion/pull/105) | — | 21/12/2026 14:26 | ✅ [ejecución](https://github.com/Ptrickill/Titulacion/actions/runs/50878711331) |
+| TEC-07 Despliegue en Render (5 pts) | RHE-59 | [#106](https://github.com/Ptrickill/Titulacion/pull/106) | — | 22/12/2026 16:53 | ✅ [ejecución](https://github.com/Ptrickill/Titulacion/actions/runs/50920332449) |
+| TEC-07 Un Blueprint por entorno | RHE-59 | [#107](https://github.com/Ptrickill/Titulacion/pull/107) | — | 22/12/2026 17:54 | ✅ [ejecución](https://github.com/Ptrickill/Titulacion/actions/runs/51184707320) |
+| TEC-07 Dominio propio de cada entorno | RHE-59 | [#108](https://github.com/Ptrickill/Titulacion/pull/108) | — | 22/12/2026 18:30 | ✅ [ejecución](https://github.com/Ptrickill/Titulacion/actions/runs/51197209116) |
+| TEC-07 Comprobación de estado sin el servidor de correo | RHE-59 | [#109](https://github.com/Ptrickill/Titulacion/pull/109) | — | 22/12/2026 19:10 | ✅ [ejecución](https://github.com/Ptrickill/Titulacion/actions/runs/51204046305) |
+| TEC-07 Correos por la API de Resend | RHE-59 | [#110](https://github.com/Ptrickill/Titulacion/pull/110) | — | 22/12/2026 19:19 | ✅ [ejecución](https://github.com/Ptrickill/Titulacion/actions/runs/51205983981) |
+| TEC-21 IP registrada en la auditoría (1 pt) | RHE-114 | [#111](https://github.com/Ptrickill/Titulacion/pull/111) | — | 22/12/2026 21:13 | ✅ [ejecución](https://github.com/Ptrickill/Titulacion/actions/runs/51224987045) |
+| TEC-20 Imágenes de los exámenes dentro de la memoria de Render (2 pts) | RHE-110 | [#112](https://github.com/Ptrickill/Titulacion/pull/112) | — | 24/12/2026 01:22 | ✅ [ejecución](https://github.com/Ptrickill/Titulacion/actions/runs/51523410031) |
+| TEC-20 Documentación de la subida | RHE-110 | [#113](https://github.com/Ptrickill/Titulacion/pull/113) | — | 27/12/2026 15:21 | ✅ [ejecución](https://github.com/Ptrickill/Titulacion/actions/runs/52165310223) |
+| MEJ-22 Consentimiento y contraseña en un solo correo (5 pts) | RHE-111 | [#114](https://github.com/Ptrickill/Titulacion/pull/114) | V29 | 28/12/2026 00:44 | ✅ [ejecución](https://github.com/Ptrickill/Titulacion/actions/runs/52232651691) |
+| MEJ-23 CIE-10 completa (3 pts) | RHE-112 | [#115](https://github.com/Ptrickill/Titulacion/pull/115) | V30, V31 | 28/12/2026 01:50 | ✅ [ejecución](https://github.com/Ptrickill/Titulacion/actions/runs/52240767493) |
+| MEJ-24 Resumen de IA más completo (5 pts) | RHE-113 | [#116](https://github.com/Ptrickill/Titulacion/pull/116) | V32 | 28/12/2026 03:05 | ✅ [ejecución](https://github.com/Ptrickill/Titulacion/actions/runs/52251961348) |
+| PRU-01 Pruebas de sistema con Playwright (5 pts) | RHE-60 | [#117](https://github.com/Ptrickill/Titulacion/pull/117) | — | 28/12/2026 21:10 | ✅ [ejecución](https://github.com/Ptrickill/Titulacion/actions/runs/52426056965) |
+| PRU-02 Regresión y corrección de defectos (3 pts) | RHE-61 | [#118](https://github.com/Ptrickill/Titulacion/pull/118) | — | 28/12/2026 23:58 | ✅ [ejecución](https://github.com/Ptrickill/Titulacion/actions/runs/52451363533) |
+
+El cierre del sprint (DOC-13, 1 pt, RHE-62) sube la versión a 0.8.0 y corrige un detalle que apareció al revisar el PR #118: la cabecera del expediente muestra el diagnóstico nuevo cuando se corrige en un tratamiento ya activo. El sprint suma 33 puntos.
+
+### Migraciones
+
+Cada una tiene su prueba sobre una base en la versión anterior (`FlywayMigrationTests`), y ninguna se editó después de aplicarse.
+
+| Migración | Tarea | Cambio |
+|---|---|---|
+| V29 | MEJ-22 | Un solo correo de activación y aceptación de las condiciones del personal |
+| V30, V31 | MEJ-23 | Columnas y catálogo completo de la CIE-10 |
+| V32 | MEJ-24 | Datos calculados por el sistema en los resúmenes de IA |
+
+## Evidencias
+
+| # | Evidencia | Descripción | Archivo / enlace | Estado |
+|---|---|---|---|---|
+| 1 | Pull requests e integración continua | PR fusionados y sus ejecuciones de la CI | Tabla [Alcance](#alcance) | ✅ |
+| 2 | Pruebas de sistema | Flujos de los cuatro roles en cuatro navegadores | [`pru-01-pruebas-de-sistema.md`](pru-01-pruebas-de-sistema.md) y [`pru-02-regresion.md`](pru-02-regresion.md) | ✅ |
+| 3 | Pruebas y cobertura | Totales del backend y del frontend | [Resultados de pruebas](#resultados-de-pruebas) | ✅ |
+| 4 | Análisis estático | Problemas de SonarQube Cloud, antes y después | [TEC-19](#tec-19--problemas-de-seguridad-y-fiabilidad-de-sonarqube-cloud) | ✅ |
+| 5 | Pantallas | Capturas de MEJ-22, MEJ-23 y MEJ-24 | [`mej-22`](../../screenshots/mej-22-single-activation-email/), [`mej-23`](../../screenshots/mej-23-full-icd10-catalog/) y [`mej-24`](../../screenshots/mej-24-richer-ai-summary/) | ✅ |
+| 6 | Verificación del despliegue | Cabeceras, 401 sin sesión e IP de la auditoría en el entorno `pruebas` | Comprobaciones de [`render.md`](../../deployment/render.md) | ⏳ |
+| 7 | Tablero al cierre | Captura del tablero con las tareas terminadas | `tablero.png` | ⏳ |
+| 8 | Burndown | Gráfico de trabajo pendiente del sprint | `burndown.png` | ⏳ |
+| 9 | Acta | Revisión del sistema desplegado con la clínica y retrospectiva | `acta-revision-clinica.md` | ⏳ |
+
+## Resultados de pruebas
+
+CI de `develop` tras fusionar el PR #118 ([ejecución](https://github.com/Ptrickill/Titulacion/actions/runs/52452769463), 29/12/2026):
+
+| Comando | Pruebas | Fallos | Cobertura |
+|---|---|---|---|
+| `./mvnw -B verify` (en `backend/`) | 1645 | 0 | Mínimo de 70 % de líneas cumplido; 95,7 % medido en PRU-02 |
+| `ng test --coverage` (en `frontend/`) | 830 en 136 archivos | 0 | Líneas **92,8 %** (7025 de 7568), ramas 87,9 % (4418 de 5025) |
+
+Pruebas de sistema:
+
+- **PRU-02, 28/12/2026:** las 125 pruebas pasan en Chromium, Firefox, Edge y WebKit con `npm run e2e` ([detalle](pru-02-regresion.md)).
+- **PR #118 en GitHub:** en verde en Chromium, el navegador que corre en los PR hacia `develop` ([ejecución](https://github.com/Ptrickill/Titulacion/actions/runs/52451363546)).
+- **`develop` antes del PR #118:** en verde en los cuatro navegadores ([ejecución](https://github.com/Ptrickill/Titulacion/actions/runs/52432259204)).
 
 ## TEC-19 — Problemas de seguridad y fiabilidad de SonarQube Cloud
 
