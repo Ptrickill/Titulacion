@@ -82,3 +82,15 @@ La CI del PR #105 pasó los checks Backend, Frontend y SonarQube.
 | Puntos sensibles | 0 | 0 (100 % revisados) |
 
 El análisis de un PR evalúa solo el código que cambia. Las cifras de todo el código cambian al fusionar el PR en `develop`. Entonces, de los 32 problemas quedan abiertos los 18 falsos positivos: 14 de seguridad y 4 de fiabilidad. Cuando se marcan en SonarQube Cloud, no queda ningún problema de seguridad ni de fiabilidad abierto.
+
+## PRU-01 — Pruebas de sistema con Playwright
+
+Jira RHE-60, RNF-07. Detalle por caso, rol y navegador en [`pru-01-pruebas-de-sistema.md`](pru-01-pruebas-de-sistema.md).
+
+Los flujos de los cuatro roles se prueban desde el navegador contra la aplicación completa, que `npm run e2e` levanta en Docker y borra al terminar. En la corrida del 28/12/2026, de 105 pruebas en Chromium, Firefox, Edge y WebKit:
+
+- **101 pasan;**
+- **4 llegan a un defecto conocido de la aplicación** (la misma prueba en los cuatro navegadores);
+- ninguna falla de otra forma ni quedó inestable.
+
+WebKit aproxima a Safari, no lo reemplaza. Las pruebas encontraron cuatro defectos (dos de severidad media y dos de severidad baja), que se corrigen en RHE-61. La aplicación no cambia en esta tarea: sin migraciones, endpoints ni textos nuevos.

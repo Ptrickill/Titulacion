@@ -247,6 +247,8 @@ Branches `feature/HU-XX-short-description` from `develop`; commits in English fo
 | Frontend | Node 22 with npm cache → `npm ci` → `npx ng test --watch=false --coverage` → `npx ng build` → uploads the lcov coverage |
 | SonarQube | After both jobs: SonarQube Cloud analysis of the backend and the frontend with their coverage (`sonar-project.properties`). Skipped with a notice while the `SONAR_TOKEN` secret is not set |
 
+[`.github/workflows/e2e.yml`](.github/workflows/e2e.yml) runs the system tests with Playwright against a disposable application (`npm run e2e`): Chromium on every pull request to `develop`; Chromium, Firefox, Edge and WebKit on pull requests to `main`, by hand and every night. Its HTML report, with a video of every flow, is an artifact for 14 days. It is not a required check.
+
 The tests need no secrets: the backend tests use the synthetic values in `application-test.yml`. A pull request should only be merged when the Backend and Frontend jobs are green; the SonarQube quality gate is shown on the PR. Setup and coverage details in [`docs/deployment/sonarqube.md`](docs/deployment/sonarqube.md) (Spanish, TEC-14).
 
 ## Project documentation
