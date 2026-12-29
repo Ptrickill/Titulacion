@@ -113,6 +113,14 @@ class RenderBlueprintTests {
         assertThat(variable(api(environment("demostracion")), "ANTHROPIC_API_KEY")).containsEntry("sync", false);
     }
 
+    /** RHE-114: without it, the audit records the proxy of the rewrite of /api/* instead of the client. */
+    @Test
+    void eachBackendTrustsOnlyTheProxyOfTheRewrite() {
+        for (Map<String, Object> environment : environments) {
+            assertThat(variable(api(environment), "TRUSTED_PROXY_RANGES")).containsEntry("value", "74.220.48.0/24");
+        }
+    }
+
     @Test
     void eachBackendReadsItsOwnDatabaseAndServesItsOwnSite() {
         for (Map<String, Object> environment : environments) {

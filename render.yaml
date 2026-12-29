@@ -72,6 +72,10 @@ projects:
               # The site also answers at its onrender.com address
               - key: CORS_ALLOWED_ORIGINS
                 value: https://pruebas.rehabeliteec.com,https://rehab-elite-web-pruebas.onrender.com
+              # The proxy of Render behind the rewrite of /api/* (TEC-21). Never the outbound ranges of the service
+              # (Connect > Outbound): other customers of Render connect from them and could forge their address
+              - key: TRUSTED_PROXY_RANGES
+                value: 74.220.48.0/24
               # No ANTHROPIC_API_KEY in pruebas: the AI assistant shows as not available and nothing is sent
           - type: web
             name: rehab-elite-web-pruebas

@@ -41,7 +41,7 @@ Sprint 6. Incluye todo lo fusionado en `develop` después de v0.7.0: el desplieg
 ### Seguridad
 
 - **Problemas de SonarQube Cloud (TEC-19, RHE-109):** de los 32 problemas de seguridad y fiabilidad del código anterior, 14 se corrigen y 18 son falsos positivos revisados.
-- **IP de la auditoría (TEC-21, RHE-114):** el cliente ya no puede escribir la IP que se registra. El backend lee `X-Forwarded-For` desde el final, omite los proxies conocidos e ignora la cabecera `Forwarded`. La variable opcional `TRUSTED_PROXY_RANGES` agrega otros proxies.
+- **IP de la auditoría (TEC-21, RHE-114):** el cliente ya no puede escribir la IP que se registra. El backend lee `X-Forwarded-For` desde el final, omite los proxies conocidos e ignora la cabecera `Forwarded`. La variable opcional `TRUSTED_PROXY_RANGES` agrega otros proxies; en Render lleva el del rewrite de la API.
 
 ## [0.7.0] - 2026-12-15
 
