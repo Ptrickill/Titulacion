@@ -13,7 +13,9 @@
     "e2e:layout": "playwright test --project=layout",
     "e2e:pruebas": "playwright test --config=playwright.pruebas.config.ts",
     "e2e:evidence": "node e2e/stack/report.mjs",
-    "e2e:types": "tsc -p e2e/tsconfig.json"
+    "e2e:types": "tsc -p e2e/tsconfig.json",
+    "perf": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON perf/run.mjs",
+    "perf:report": "node perf/report.mjs"
   },
   "private": true,
   "packageManager": "npm@10.9.9",
