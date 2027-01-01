@@ -1,0 +1,56 @@
+name: Performance
+
+# PRU-03 (RHE-63, CP-13): the performance test with k6, only by hand ("Run workflow") and never a required check. It
+# proves that the test works on another machine. The servers of GitHub change from one run to the next, so the official
+# result of CP-13 is the one measured by hand in docs/evidence/sprint-7/pru-03-rendimiento.md.
+#
+# GitHub offers "Run workflow" once this file is in the default branch of the repository.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'smoke: one run of a minute. complete: the three runs of five minutes'
+        type: choice
+        options: [smoke, complete]
+        default: smoke
+
+permissions:
+  contents: read
+
+concurrency:
+  group: performance
+  cancel-in-progress: false
+
+jobs:
+  k6:
+    name: k6 (${{ inputs.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      # The test uses only Node and Docker: nothing of npm is installed
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      # It generates the passwords and keys, and removes the application and the data. No secret of the repository is used
+      - name: Measure
+        run: npm run -s perf -- ${{ inputs.mode == 'smoke' && '--smoke' || '' }}
+
+      - name: Summarize the results
+        if: ${{ !cancelled() }}
+        run: npm run -s perf:report >> "$GITHUB_STEP_SUMMARY"
+
+      # Synthetic data only, without passwords, keys nor tokens
+      - name: Upload the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: performance-${{ inputs.mode }}
+          path: frontend/perf-results/*.json
+          if-no-files-found: warn
+          retention-days: 14
