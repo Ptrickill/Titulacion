@@ -19,7 +19,7 @@ Un Blueprint crea todos los recursos que declara. Con los dos entornos en un sol
 | Entorno | Rama | Base PostgreSQL 16 | Backend (Docker) | Frontend (sitio estático) | Uso |
 |---|---|---|---|---|---|
 | `pruebas` | `develop` | `rehab-elite-db-pruebas`, gratuita | `rehab-elite-api-pruebas`, gratuito | `rehab-elite-web-pruebas` | Pruebas de integración y Playwright (sprint 6) |
-| `demostracion` | `main` | `rehab-elite-db-demo`, `0.1c-256mb` con 1 GB | `rehab-elite-api-demo`, `0.5c-512mb` | `rehab-elite-web-demo` | Demostración a la clínica, k6, ZAP y UptimeRobot (sprints 7 y 8) |
+| `demostracion` | `main` | `rehab-elite-db-demo`, `0.1c-256mb` con 1 GB | `rehab-elite-api-demo`, `0.5c-512mb` | `rehab-elite-web-demo` | Demostración a la clínica y UptimeRobot (sprints 7 y 8). k6 y ZAP no corren aquí: corren en Docker, contra una aplicación desechable ([PRU-03](../evidence/sprint-7/pru-03-rendimiento.md)); ZAP hace además un análisis pasivo sobre `pruebas` |
 
 - **Despliegue automático:** `autoDeployTrigger: checksPass`. Cada push a la rama despliega solo después de que los checks de GitHub (Backend y Frontend) pasan. `buildFilter` limita cada servicio a su carpeta: un cambio solo en `frontend/` no reconstruye el backend.
 - **Base solo interna:** `ipAllowList: []`. Nadie se conecta a la base desde internet; el backend la usa por la red interna de Render.
