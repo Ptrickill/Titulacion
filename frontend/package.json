@@ -15,7 +15,11 @@
     "e2e:evidence": "node e2e/stack/report.mjs",
     "e2e:types": "tsc -p e2e/tsconfig.json",
     "perf": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON perf/run.mjs",
-    "perf:report": "node perf/report.mjs"
+    "perf:report": "node perf/report.mjs",
+    "zap": "node zap/run.mjs",
+    "zap:report": "node zap/report.mjs",
+    "zap:pruebas": "node zap/pruebas.mjs",
+    "zap:types": "tsc -p zap/tsconfig.json"
   },
   "private": true,
   "packageManager": "npm@10.9.9",

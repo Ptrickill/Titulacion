@@ -13,7 +13,7 @@ function reply(response, status, body) {
     response.end(JSON.stringify(body));
 }
 
-createServer((request, response) => {
+const server = createServer((request, response) => {
     let raw = '';
     request.on('data', (chunk) => (raw += chunk));
     request.on('end', () => {
@@ -56,4 +56,7 @@ createServer((request, response) => {
             DELAY_MS,
         );
     });
-}).listen(9099, () => console.log('ready'));
+});
+// Node closes an idle connection after 5 seconds; the backend could send the next request on it and get a 503
+server.keepAliveTimeout = 0;
+server.listen(9099, () => console.log('ready'));

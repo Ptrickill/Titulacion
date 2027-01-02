@@ -1,0 +1,222 @@
+{
+  "verdicts": [
+    {
+      "risk": "medium",
+      "everyPage": "10055-6",
+      "verdict": "accepted",
+      "reason": "Angular Material inserta sus estilos en la página y necesita `style-src 'unsafe-inline'`. La política sigue sin admitir scripts en línea. Riesgo aceptado en TEC-07."
+    },
+    {
+      "risk": "high",
+      "verdict": "false-positive",
+      "reason": "La búsqueda quita `%` y las comillas y envía el texto como parámetro. ZAP comparó una búsqueda que encuentra datos con otra que no existe.",
+      "proof": "shared/web/InputIsDataIntegrationTests.java#aSearchReadsWildcardsAndSqlAsText",
+      "alerts": [
+        {
+          "rule": "40018",
+          "operation": "GET /api/patients",
+          "field": "q",
+          "session": "ADMINISTRATOR"
+        },
+        {
+          "rule": "40018",
+          "operation": "GET /api/people",
+          "field": "q",
+          "session": "ADMINISTRATOR"
+        },
+        {
+          "rule": "40018",
+          "operation": "GET /api/patients",
+          "field": "q",
+          "session": "PHYSIOTHERAPIST"
+        },
+        {
+          "rule": "40018",
+          "operation": "GET /api/physio/patients",
+          "field": "q",
+          "session": "PHYSIOTHERAPIST"
+        },
+        {
+          "rule": "40018",
+          "operation": "GET /api/icd10-diagnoses",
+          "field": "q",
+          "session": "PHYSIOTHERAPIST"
+        },
+        {
+          "rule": "40018",
+          "operation": "GET /api/staff",
+          "field": "q",
+          "session": "OPERATIONS_DIRECTOR"
+        }
+      ]
+    },
+    {
+      "risk": "high",
+      "verdict": "false-positive",
+      "reason": "El número de calle se guarda y se devuelve como texto: la respuesta correcta es la misma con cualquier valor que la regla admite.",
+      "proof": "shared/web/InputIsDataIntegrationTests.java#theStreetNumberIsStoredAndReturnedAsText",
+      "alerts": [
+        {
+          "rule": "40018",
+          "operation": "POST /api/patients",
+          "field": "streetNumber",
+          "session": "ADMINISTRATOR"
+        },
+        {
+          "rule": "40018",
+          "operation": "POST /api/staff",
+          "field": "streetNumber",
+          "session": "OPERATIONS_DIRECTOR"
+        },
+        {
+          "rule": "6-5",
+          "operation": "PUT /api/patients/{id}",
+          "field": "streetNumber",
+          "session": "ADMINISTRATOR"
+        },
+        {
+          "rule": "6-5",
+          "operation": "PUT /api/staff/me/personal-data",
+          "field": "streetNumber",
+          "session": "ADMINISTRATOR"
+        },
+        {
+          "rule": "6-5",
+          "operation": "PUT /api/staff/me/personal-data",
+          "field": "streetNumber",
+          "session": "PHYSIOTHERAPIST"
+        },
+        {
+          "rule": "6-5",
+          "operation": "PUT /api/portal/personal-data",
+          "field": "streetNumber",
+          "session": "PATIENT"
+        },
+        {
+          "rule": "6-5",
+          "operation": "PUT /api/staff/{id}",
+          "field": "streetNumber",
+          "session": "OPERATIONS_DIRECTOR"
+        },
+        {
+          "rule": "6-5",
+          "operation": "PUT /api/staff/me/personal-data",
+          "field": "streetNumber",
+          "session": "OPERATIONS_DIRECTOR"
+        }
+      ]
+    },
+    {
+      "risk": "high",
+      "verdict": "false-positive",
+      "reason": "Las dos respuestas comparadas solo se diferencian en los intentos que quedan: son dos códigos equivocados.",
+      "proof": "shared/web/InputIsDataIntegrationTests.java#aConsentCodeWithSqlIsJustAWrongCode",
+      "alerts": [
+        {
+          "rule": "40018",
+          "operation": "POST /api/patients/{patientId}/consents/code-acceptance",
+          "field": "code",
+          "session": "ADMINISTRATOR"
+        }
+      ]
+    },
+    {
+      "risk": "high",
+      "verdict": "false-positive",
+      "reason": "El valor es un identificador, un número o un código que la operación admite; nunca es el nombre de un archivo.",
+      "proof": "shared/web/InputIsDataIntegrationTests.java#anIdentifierOrANumberIsNeverAPath",
+      "alerts": [
+        {
+          "rule": "6-5",
+          "operation": "GET /api/people/matches",
+          "field": "nationalId",
+          "session": "ADMINISTRATOR"
+        },
+        {
+          "rule": "6-5",
+          "operation": "GET /api/people/matches",
+          "field": "nationalId",
+          "session": "OPERATIONS_DIRECTOR"
+        },
+        {
+          "rule": "6-5",
+          "operation": "POST /api/equipment/units",
+          "field": "code",
+          "session": "OPERATIONS_DIRECTOR"
+        },
+        {
+          "rule": "6-5",
+          "operation": "GET /api/patients/{patientId}/clinical-record/exams/{examId}/files/{fileId}",
+          "field": "{id}",
+          "session": "PHYSIOTHERAPIST"
+        },
+        {
+          "rule": "6-5",
+          "operation": "PUT /api/patients/{patientId}/clinical-record/exams/{examId}",
+          "field": "treatmentId",
+          "session": "PHYSIOTHERAPIST"
+        },
+        {
+          "rule": "6-5",
+          "operation": "PUT /api/therapy-sessions/{sessionId}",
+          "field": "durationMinutes",
+          "session": "PHYSIOTHERAPIST"
+        },
+        {
+          "rule": "6-5",
+          "operation": "PUT /api/therapy-sessions/{sessionId}",
+          "field": "intensity",
+          "session": "PHYSIOTHERAPIST"
+        },
+        {
+          "rule": "6-5",
+          "operation": "PUT /api/therapy-sessions/{sessionId}",
+          "field": "painScore",
+          "session": "PHYSIOTHERAPIST"
+        },
+        {
+          "rule": "6-5",
+          "operation": "PUT /api/treatments/{treatmentId}/goals/{goalId}",
+          "field": "{id}",
+          "session": "PHYSIOTHERAPIST"
+        },
+        {
+          "rule": "6-5",
+          "operation": "PUT /api/treatments/{treatmentId}/goals/{goalId}",
+          "field": "targetValue",
+          "session": "PHYSIOTHERAPIST"
+        },
+        {
+          "rule": "6-5",
+          "operation": "PUT /api/treatments/{treatmentId}/goals/{goalId}",
+          "field": "targetWeeks",
+          "session": "PHYSIOTHERAPIST"
+        },
+        {
+          "rule": "6-5",
+          "operation": "PUT /api/therapy-sessions/{sessionId}",
+          "field": "repetitions",
+          "session": "PHYSIOTHERAPIST"
+        },
+        {
+          "rule": "6-5",
+          "operation": "PUT /api/therapy-sessions/{sessionId}",
+          "field": "sets",
+          "session": "PHYSIOTHERAPIST"
+        },
+        {
+          "rule": "6-5",
+          "operation": "PUT /api/therapy-sessions/{sessionId}",
+          "field": "timesPerDay",
+          "session": "PHYSIOTHERAPIST"
+        },
+        {
+          "rule": "6-5",
+          "operation": "PUT /api/therapy-sessions/{sessionId}",
+          "field": "value",
+          "session": "PHYSIOTHERAPIST"
+        }
+      ]
+    }
+  ]
+}
