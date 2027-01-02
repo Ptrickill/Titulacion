@@ -17,7 +17,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### Corregido
 
-- **Validación de las peticiones (TEC-23, RHE-116):** una petición con parámetros, archivos o caracteres que el servidor no puede leer responde 400, o 413 si supera el tamaño, con el mensaje en español de siempre. Un fallo del servidor sigue respondiendo 500.
+- **Validación de las peticiones (TEC-23, RHE-116):** una petición con parámetros, archivos o caracteres que el servidor no puede leer responde 400, o 413 si supera el tamaño, con el mensaje en español de siempre. Un formulario donde la API espera JSON responde 415. Un fallo del servidor sigue respondiendo 500.
 
 ## [0.8.0] - 2026-12-29
 

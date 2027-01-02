@@ -855,6 +855,7 @@ Reglas:
   - **Peticiones que no se pueden leer (TEC-23, Jira RHE-116):** estos casos responden "La solicitud no tiene un formato válido.", salvo el 413.
     - `org.apache.tomcat.util.http.InvalidParameterException` (la de Tomcat, no la de `java.security`): 400, o su propio código si es otro 4xx. En un filtro la responde Tomcat con ese mismo código y la página de error de Spring Boot.
     - `MultipartException`: `MultipartFailures` decide por la causa. Solo las causas conocidas de la petición dan 400; cualquier otra (el archivo temporal no se puede escribir, una configuración que falta) sigue en 500 con su `errorId`. El 413 de un archivo demasiado grande no cambia.
+    - Un formulario en un `PUT`, `PATCH` o `DELETE`: la API solo recibe JSON en esos métodos, así que `spring.mvc.formcontent.filter.enabled` es `false` y responde 415 (o 401, 403 o 405), nunca 500. No volver a activarlo.
     - Un texto con un carácter que PostgreSQL no guarda (SQLState `22021`): 400 en `handleDataIntegrityViolation`, el único lugar que lo trata; las restricciones reales siguen en 409.
     - Los enums del cuerpo se leen solo por su nombre (`spring.jackson.datatype.enum.fail-on-numbers-for-enums`): su posición, `2` o `"2"`, responde 400.
     - MockMvc no analiza la query ni el multipart como Tomcat: estas pruebas usan `RANDOM_PORT` (`MalformedRequestIntegrationTests`). Las demás están en `RequestValuesIntegrationTests` y `GlobalExceptionHandlerTests`.

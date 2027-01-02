@@ -7,6 +7,12 @@ spring:
     multipart:
       max-file-size: 10MB
       max-request-size: 11MB
+  # TEC-23: no PUT, PATCH nor DELETE of the API takes a form. Spring's filter would read it before the security and
+  # the controllers, and answer 500 when it cannot; without the filter it is a content type that is not supported
+  mvc:
+    formcontent:
+      filter:
+        enabled: false
   # No default profile: without one the app runs with these common settings only. Activate "dev" explicitly
   # (synthetic seed data and debug logging, see README); tests activate "test", the Docker image "prod".
   config:
