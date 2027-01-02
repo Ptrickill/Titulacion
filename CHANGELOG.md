@@ -10,6 +10,15 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Prueba de rendimiento (PRU-03, RHE-63):** `npm run perf` mide con k6 a 20 fisioterapeutas que consultan historiales y registran sesiones durante 5 minutos, sobre 200 pacientes y 2.000 sesiones sintéticas, contra una aplicación desechable en Docker con los recursos de Render. CP-13 se cumple en las tres corridas: el p95 más alto de una operación fue de 103 ms (máximo 2 s), sin errores. El detalle está en [la evidencia de PRU-03](docs/evidence/sprint-7/pru-03-rendimiento.md). La aplicación no cambia.
 
+### Cambiado
+
+- **Documentación de la API (TEC-23, RHE-116):** `/swagger-ui.html` y `/v3/api-docs` están apagadas por defecto y responden 404. Se activan con `API_DOCS_ENABLED=true` o con el perfil `dev`.
+- **Valores de listas cerradas (TEC-23, RHE-116):** la API solo los acepta por su nombre; un número responde 400.
+
+### Corregido
+
+- **Validación de las peticiones (TEC-23, RHE-116):** una petición con parámetros, archivos o caracteres que el servidor no puede leer responde 400, o 413 si supera el tamaño, con el mensaje en español de siempre. Un formulario donde la API espera JSON responde 415. Un fallo del servidor sigue respondiendo 500.
+
 ## [0.8.0] - 2026-12-29
 
 Sprint 6. Incluye todo lo fusionado en `develop` después de v0.7.0: el despliegue en Render (TEC-07), las mejoras MEJ-22 a MEJ-24, las pruebas de sistema con Playwright (PRU-01 y PRU-02) y las tareas técnicas TEC-19 a TEC-21. Migraciones V29 a V32. El detalle está en [la evidencia del sprint 6](docs/evidence/sprint-6/README.md).

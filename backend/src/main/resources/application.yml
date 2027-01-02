@@ -7,6 +7,12 @@ spring:
     multipart:
       max-file-size: 10MB
       max-request-size: 11MB
+  # TEC-23: no PUT, PATCH nor DELETE of the API takes a form. Spring's filter would read it before the security and
+  # the controllers, and answer 500 when it cannot; without the filter it is a content type that is not supported
+  mvc:
+    formcontent:
+      filter:
+        enabled: false
   # No default profile: without one the app runs with these common settings only. Activate "dev" explicitly
   # (synthetic seed data and debug logging, see README); tests activate "test", the Docker image "prod".
   config:
@@ -18,6 +24,12 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/rehab_elite}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+  # TEC-23: an enum is only read by its name. Jackson also accepts its position by default, which changes its meaning
+  # when a value is added
+  jackson:
+    datatype:
+      enum:
+        fail-on-numbers-for-enums: true
   jpa:
     open-in-view: false
     hibernate:
@@ -87,10 +99,14 @@ management:
     mail:
       enabled: false
 
+# TEC-23: the documentation of the API is off unless API_DOCS_ENABLED=true (then it is public). The dev and test
+# profiles turn it on. Off, its paths answer 404
 springdoc:
   api-docs:
+    enabled: ${API_DOCS_ENABLED:false}
     path: /v3/api-docs
   swagger-ui:
+    enabled: ${API_DOCS_ENABLED:false}
     path: /swagger-ui.html
 
 app:
