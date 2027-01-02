@@ -89,7 +89,7 @@ Los comentarios `# TODO` de `.env` / `.env.example` son instrucciones para el de
 - **Frontend:** Angular 22 con Angular Material.
 - **Base de datos:** PostgreSQL 16.
 - **IA:** API de Claude con el SDK oficial `com.anthropic:anthropic-java` 3.18.0 (HU-16, módulo `aisummary`).
-- **Pruebas:** JUnit 5, Mockito, Testcontainers (backend); Vitest (frontend) y, desde PRU-01, pruebas de sistema con Playwright contra una aplicación desechable en Docker (`frontend/e2e`, ver "Pruebas de sistema"), y desde PRU-03 la prueba de rendimiento con k6 (`frontend/perf`).
+- **Pruebas:** JUnit 5, Mockito, Testcontainers (backend); Vitest (frontend) y, desde PRU-01, pruebas de sistema con Playwright contra una aplicación desechable en Docker (`frontend/e2e`, ver "Pruebas de sistema"), y desde PRU-03 la prueba de rendimiento con k6 (`frontend/perf`) y, desde PRU-04, el análisis de seguridad con OWASP ZAP (`frontend/zap`).
 - **Calidad (TEC-14, Jira RHE-57):** cobertura con JaCoCo 0.8.16 (backend) y `@vitest/coverage-v8` (frontend), y análisis estático en SonarQube Cloud. Ver "Convenciones de repositorio".
 
 ## Arquitectura backend: monolito modular
@@ -1251,6 +1251,12 @@ Se mapean a `app.jwt.secret`, `app.jwt.expiration-minutes`, `app.initial-directo
   - **Escenario** (`scenario.js`, k6 2.4.0 fijado por su digest): 20 fisioterapeutas durante 5 minutos, con 30 s de subida aparte y **sin calentamiento**. Cada operación envía lo que envía su pantalla (en paralelo o en secuencia): si una página cambia sus peticiones, cambiarlo aquí.
   - **Meta:** p95 ≤ 2 s en total y por operación completa, y menos de 1 % de errores. Nunca bajar la carga, cambiar los umbrales ni agregar calentamiento para cumplirla. Una corrida en la que el equipo se detuvo (suspensión) no vale.
   - Nunca usa `.env`, la base de Windows, los entornos de Render ni Anthropic. El resultado oficial son las tres corridas en el equipo de Daniel; `perf.yml` solo comprueba que la prueba funciona.
+- **Análisis de seguridad (PRU-04, Jira RHE-64, CP-16, RNF-02)**, en `frontend/zap`. Evidencia en `docs/evidence/sprint-7/pru-04-seguridad.md`:
+  - **Dos análisis que nunca se mezclan.** El activo (`npm run zap`) ataca solo una aplicación desechable en Docker, en una red sin salida a internet, y no tiene opción para elegir otro objetivo: no agregarla. El pasivo (`npm run zap:pruebas`) lee las páginas públicas de `https://pruebas.rehabeliteec.com` (solo `GET`, una por segundo); **solo lo ejecuta Daniel**, nunca Claude Code.
+  - **Cinco sesiones** (sin sesión y los cuatro roles), cada una con una aplicación nueva, y las comprobaciones de Playwright (`tests/`): cada operación con cada sesión y con tokens falsos, y los textos libres guardados con marcado. OWASP ZAP 2.17.1, fijado por su digest y sin actualizaciones.
+  - **Al agregar o cambiar un endpoint**, agregar su ejemplo, una petición que responde 2xx, en `tests/world.ts`: el comando queda en rojo si una operación de la API no responde 2xx con ninguna sesión.
+  - **Veredictos** (`verdicts.json`): cada alerta alta o media necesita uno, que coincide exactamente con regla, operación, campo y sesión y, si es un falso positivo, nombra la prueba automática que lo demuestra (`InputIsDataIntegrationTests`). Nunca ampliar uno para tapar una alerta nueva: se comprueba a mano y lo aprueba Daniel.
+  - Termina en rojo con cualquier 5xx, alerta alta o media sin veredicto, acceso inesperado, regla sin terminar o secreto en los resultados. **El repositorio es público:** el detalle de un hallazgo sin corregir nunca va en una rama, un commit, un PR ni el log de la CI; queda en `frontend/zap-results/`, ignorado por Git.
 - Indentación de 2 espacios (ver `.editorconfig`).
 
 ## Convenciones de repositorio
@@ -1270,6 +1276,7 @@ Se mapean a `app.jwt.secret`, `app.jwt.expiration-minutes`, `app.initial-directo
 - CI (`.github/workflows/ci.yml`) corre en push y PR hacia `main` y `develop`: backend `./mvnw -B verify`, frontend `npm ci` + `ng test --coverage` + `ng build`. No fusionar con CI en rojo. `backend/mvnw` debe conservar el modo ejecutable en Git (`git update-index --chmod=+x backend/mvnw`).
 - **E2E** (`.github/workflows/e2e.yml`, PRU-01): trabajo aparte, que **no** es un check obligatorio. En los PR hacia `develop` corre Chromium con la comprobación de anchos; en los PR hacia `main`, a mano y cada noche sobre `develop`, los cuatro navegadores. GitHub ejecuta `schedule` solo desde la rama por defecto del repositorio, que hoy es `develop`: la corrida nocturna empieza cuando el archivo llega a `develop`. El reporte HTML, con los videos, queda 14 días como artefacto.
 - **Performance** (`.github/workflows/perf.yml`, PRU-03): solo a mano (`workflow_dispatch`, `smoke` o `complete`) y **no** es un check obligatorio. Los servidores de GitHub cambian de una corrida a otra: su resultado no es el de CP-13. GitHub lo ofrece cuando el archivo está en la rama por defecto.
+- **Security** (`.github/workflows/zap.yml`, PRU-04): solo a mano (`smoke` o `complete`) y **no** es un check obligatorio. Muestra solo conteos; el reporte se sube como artefacto únicamente si todo termina en verde.
 - **Cobertura y análisis estático (TEC-14, Jira RHE-57, RNF-06, CP-18).** Configuración y pasos de SonarQube Cloud en `docs/deployment/sonarqube.md`; evidencia en `docs/evidence/sprint-5/cp-18-cobertura.md`.
   - **JaCoCo** (`backend/pom.xml`): `prepare-agent`, y en `verify` el reporte (`target/site/jacoco/`, con `jacoco.xml` para SonarQube) y `check`, que **hace fallar el build si la cobertura de líneas del backend baja de 70 %** (`jacoco.minimum-line-coverage`). Excluye `BackendApplication` y los `*MapperImpl` de MapStruct. Una prueba nueva nunca baja el umbral: si la cobertura cae, se agregan pruebas.
   - **Frontend:** `ng test --coverage` escribe `frontend/coverage/rehab-elite/lcov.info` (`angular.json`: todos los `.ts` de `src/` sin los `*.spec.ts`, los `*-testing.ts` ni `features/dev/**`). Solo se informa, sin mínimo.
@@ -1307,7 +1314,7 @@ El autor marca esta lista en la descripción del PR (sección "Definición de te
 | 4 | HU-12 a HU-15 (terminadas) |
 | 5 (terminado, v0.7.0) | HU-16, HU-17, SonarQube y las mejoras del panel del fisioterapeuta: TEC-17 (RHE-92, citas huérfanas), MEJ-08 (RHE-94, valoración estructurada), MEJ-09 (RHE-95, mapa corporal), MEJ-10 (RHE-96, sesiones SOAP), MEJ-13 (RHE-99, flujo de admisión), MEJ-11 (RHE-97, exámenes adjuntos), MEJ-12 (RHE-98, equipos), TEC-18 (RHE-100, estándar de diseño) y las validaciones de los formularios de personas: MEJ-14 (RHE-101, reglas y V22), MEJ-15 (RHE-102, pasaporte) y MEJ-16 (RHE-103, consentimiento con autenticación); y MEJ-19 (RHE-106, catálogo CIE-10), MEJ-17 (RHE-104, aseguradora), MEJ-21 (RHE-108, hoja de reembolso), MEJ-18 (RHE-105, equipos e intervenciones) y MEJ-20 (RHE-107, datos personales completados por la propia persona), un PR a la vez |
 | 6 (v0.8.0) | TEC-19 (RHE-109, SonarQube), TEC-07 (RHE-59, despliegue en Render), TEC-20 (RHE-110, memoria de las imágenes de exámenes), TEC-21 (RHE-114, IP de la auditoría), MEJ-22 (RHE-111, correo único y condiciones del personal, V29), MEJ-23 (RHE-112, CIE-10 completa, V30 y V31) y MEJ-24 (RHE-113, resumen de IA más completo, V32), un PR a la vez, PRU-01 (RHE-60, pruebas de sistema con Playwright) y RHE-61 (regresión y corrección de los defectos que encontró) |
-| 7 | PRU-03 (RHE-63, rendimiento con k6, CP-13), TEC-23 (RHE-116, validación de las peticiones), OWASP ZAP, UptimeRobot y compatibilidad |
+| 7 | PRU-03 (RHE-63, rendimiento con k6, CP-13), TEC-23 (RHE-116, validación de las peticiones), PRU-04 (RHE-64, análisis de seguridad con OWASP ZAP, CP-16), UptimeRobot y compatibilidad |
 | 8 | Aceptación, SUS y `v1.0.0` |
 
 ## Docker
@@ -1372,4 +1379,9 @@ npm run e2e:pruebas                 # solo lectura contra el entorno pruebas de 
 npm run perf                        # PRU-03: las tres corridas de CP-13 con k6 en Docker (unos 25 minutos; no usar el equipo mientras tanto)
 npm run perf -- --smoke             # una corrida de un minuto, solo para saber que la prueba funciona
 npm run -s perf:report              # los resultados de la última vez, en Markdown
+npm run zap                         # PRU-04: los accesos y los cinco análisis activos con OWASP ZAP en Docker (unos 25 minutos)
+npm run zap -- --role=patient       # uno solo: checks, public, reception, physiotherapist, patient o direction
+npm run zap -- --smoke              # cuatro reglas, solo para saber que la herramienta funciona
+npm run -s zap:report               # los resultados de la última vez, en Markdown
+npm run zap:pruebas                 # el análisis pasivo del entorno pruebas de Render (lo corre Daniel)
 ```

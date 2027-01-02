@@ -193,6 +193,21 @@ npm run e2e:pruebas
 - Si una cuenta del personal aún no aceptó las condiciones de uso, la prueba lo dice y se detiene: hay que aceptarlas a mano. La revisión de los datos personales se deja para "Más tarde".
 - `E2E_PRUEBAS_URL` cambia la dirección; sin ella, `https://pruebas.rehabeliteec.com`.
 
+### Análisis pasivo con OWASP ZAP (`zap:pruebas`)
+
+PRU-04 (RHE-64, CP-16). Lo ejecuta solo Daniel Díaz, a mano, desde `frontend/` y con Docker encendido. Tarda unos 10 minutos.
+
+```powershell
+npm run zap:pruebas
+```
+
+- Pide escribir el dominio antes de empezar y no acepta otro.
+- Despierta el ambiente, comprueba el certificado, la redirección a HTTPS y los encabezados, y ZAP lee las páginas públicas.
+- **Solo lee:** envía `GET`, uno por segundo, sin sesión ni formularios.
+- El resultado queda en `frontend/zap-results/pruebas.json`, que Git ignora. Con él se completa `docs/evidence/sprint-7/pru-04-seguridad.md`.
+
+El análisis activo (`npm run zap`) nunca se dirige a Render.
+
 ## Verificación después del despliegue
 
 En cada entorno, después del primer despliegue y de cualquier cambio en su Blueprint. `<web>` es la URL del frontend y `<api>` la del backend.

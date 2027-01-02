@@ -67,7 +67,7 @@ server {
         proxy_read_timeout 180s;
     }
 
-    # Render does not publish the definition through the site: it is open only on the address of the backend
+    # In Render the definition is off (TEC-23): the analysis turns it on and reads it from the backend, never from the site
     location / {
         ${headers.join('\n        ')}
         try_files $uri /index.html;
