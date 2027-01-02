@@ -204,7 +204,7 @@ npm run zap:pruebas
 - Pide escribir el dominio antes de empezar y no acepta otro.
 - Despierta el ambiente, comprueba el certificado, la redirección a HTTPS y los encabezados, y ZAP lee las páginas públicas.
 - **Solo lee:** envía `GET`, uno por segundo, sin sesión ni formularios.
-- El resultado queda en `frontend/zap-results/pruebas.json`, que Git ignora. Con él se completa `docs/evidence/sprint-7/pru-04-seguridad.md`.
+- El resultado queda en `frontend/zap-results/pruebas.json`, que Git ignora. El del 01/01/2027, sin alertas altas ni medias pendientes, está en [la evidencia de PRU-04](../evidence/sprint-7/pru-04-seguridad.md).
 
 El análisis activo (`npm run zap`) nunca se dirige a Render.
 

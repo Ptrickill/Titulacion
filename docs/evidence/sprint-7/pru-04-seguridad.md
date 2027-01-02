@@ -6,9 +6,12 @@ Ningún texto visible, endpoint ni migración cambia con esta tarea. Lo que se c
 
 ## Resultado
 
-**La parte activa de CP-16 se cumple** en la segunda ronda, del 01/01/2027: ningún error 5xx, ninguna alerta alta ni media sin veredicto y las 137 operaciones de la API atacadas con una sesión que llega a su código.
+**CP-16 se cumple.** Las dos partes terminaron el 01/01/2027 sin alertas altas reales ni medias pendientes:
 
-**Falta la parte pasiva**, sobre `https://pruebas.rehabeliteec.com`. Está preparada (`npm run zap:pruebas`) y la ejecuta Daniel Díaz. Hasta entonces CP-16 no está cerrado: el TLS, el certificado y la redirección a HTTPS solo se pueden comprobar ahí.
+- **Análisis activo, segunda ronda:** ningún error 5xx, ninguna alerta alta ni media sin veredicto y las 137 operaciones de la API atacadas con una sesión que llega a su código.
+- **Análisis pasivo de `https://pruebas.rehabeliteec.com`:** las 31 comprobaciones de transporte y encabezados correctas, ninguna alerta alta y una media, la misma que se aceptó en TEC-07.
+
+Las dos rondas del análisis activo:
 
 | Condición | Primera ronda | Segunda ronda |
 | --- | --- | --- |
@@ -184,13 +187,65 @@ Se guardó código HTML en los 84 campos de texto libre y se abrieron las págin
 
 ### Encabezados
 
-La aplicación desechable envía los de `render.demo.yaml`, y `RenderBlueprintTests` comprueba que coincidan con el frontend y el backend: `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` y `Permissions-Policy`. La única observación de ZAP es la media de arriba. Lo que entrega Render de verdad lo comprueba `npm run zap:pruebas`.
+La aplicación desechable envía los de `render.demo.yaml`, y `RenderBlueprintTests` comprueba que coincidan con el frontend y el backend: `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` y `Permissions-Policy`. La única observación de ZAP es la media de arriba. Lo que entrega Render de verdad está en la sección siguiente.
+
+## Análisis pasivo de `pruebas`
+
+Lo ejecutó Daniel Díaz el 01/01/2027 y terminó a las 22:47 (hora de Quito), con OWASP ZAP 2.17.1. Solo envió `GET`, uno por segundo, sin sesión ni formularios.
+
+Estaban desplegados el backend de `1d8c793`, con TEC-23, y el frontend de `368550d`, porque TEC-23 no lo cambió.
+
+### Transporte
+
+| Comprobación | Resultado |
+| --- | --- |
+| Redirección a HTTPS | `http://pruebas.rehabeliteec.com/login` responde 301 hacia la misma página con `https://` |
+| Versión de TLS | TLS 1.3 (se exige 1.2 o superior) |
+| Certificado | Válido para el dominio, de Google Trust Services, hasta el 20/02/2027. Lo emite y lo renueva Render |
+
+### Encabezados por ruta
+
+Las cuatro rutas responden lo esperado y llevan los seis encabezados.
+
+| Encabezado | `/` (200) y `/login` (200) | `/api/legal/privacy-notice` (200) y `/api/patients` (401, sin sesión) |
+| --- | --- | --- |
+| `Strict-Transport-Security` | `max-age=31536000` | `max-age=31536000 ; includeSubDomains` |
+| `Content-Security-Policy` | La de `render.yaml`, completa (ver abajo) | `default-src 'none'; frame-ancestors 'none'` |
+| `X-Content-Type-Options` | `nosniff` | `nosniff` |
+| `X-Frame-Options` | `DENY` | `DENY` |
+| `Referrer-Policy` | `no-referrer` | `no-referrer` |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` | `camera=(), microphone=(), geolocation=()` |
+
+La política de las páginas:
+
+```text
+default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+```
+
+### Alertas
+
+| Riesgo | Regla | Alerta | Dónde | Explicación |
+| --- | --- | --- | --- | --- |
+| Media | 10055-6 | CSP: style-src unsafe-inline | `/` y `/sitemap.xml` | Aceptada en TEC-07: Angular Material inserta sus estilos en la página. La política no admite scripts en línea |
+| Baja | 10035-1 | Strict-Transport-Security Header Not Set | `/robots.txt` | La respuesta es un 404 de Render, no de la aplicación (ver abajo) |
+| Informativa | 10109 | Modern Web Application | `/` y `/sitemap.xml` | Reconoce que es una aplicación de una sola página. No señala un problema |
+| Informativa | 10015 | Re-examine Cache-control Directives | `/` y `/sitemap.xml` | Render guarda la página hasta 5 minutos (`public, max-age=0, s-maxage=300`). Es el mismo `index.html` para todos, sin datos de nadie |
+| Informativa | 10050-2 | Retrieved from Cache | `/` | La página llegó de la caché de Render, por el motivo anterior |
+
+`/sitemap.xml` no existe en la aplicación: Render responde con `index.html`, como con cualquier ruta que no es un archivo, y por eso repite las alertas de `/`.
+
+**La alerta baja, 10035-1.** La aplicación tampoco tiene un `robots.txt`, pero en esa dirección Render no entrega `index.html`: responde él mismo 404, con el texto `Not Found`. Una lectura posterior de la dirección lo confirmó: la respuesta trae el identificador de Render (`rndr-id`) y ninguno de los encabezados del sitio, salvo `X-Content-Type-Options`.
+
+- **Por qué falta el encabezado:** `render.yaml` lo pide para todas las rutas (`/*`), pero Render no aplica los encabezados del sitio a esta respuesta suya. Su documentación no describe este caso para los sitios estáticos.
+- **Por qué no es un riesgo:** la respuesta no lleva datos ni código. El navegador recuerda la regla de usar HTTPS desde cualquier otra página del sitio, y todas las comprobadas la envían.
+- **Qué se hace:** nada en esta tarea. La causa no está en `render.yaml` ni en el código.
 
 ## Límites
 
 - **Abrir `/error` directamente responde 500.** Es la página de errores de Spring Boot cuando no hay un error que mostrar. Se acepta porque no dice nada: solo la fecha, el estado `999` y `None`, sin la excepción, la traza ni lo que envió el cliente, aunque los pida. Lo comprueba `ErrorPageIntegrationTests`.
 - **Límites de envío.** Se subieron los de los consentimientos (`app.consents.max-invalid-links` y `max-sends-per-hour`), porque con los normales los ataques se detienen antes de llegar al código. El de restablecer la contraseña, 3 por hora, no es configurable y se dejó: después del tercer enlace, ZAP solo ve la respuesta genérica. Los límites tienen sus propias pruebas.
-- **Render, Cloudflare y el TLS no se atacan.** Son de un proveedor y están fuera del análisis activo.
+- **Render, Cloudflare y el TLS no se atacan.** Son de un proveedor: solo se leyó lo que responden.
+- **El análisis pasivo cubre `pruebas`, sin sesión.** `demostracion` no se analizó. Sus encabezados son los mismos, y `RenderBlueprintTests` comprueba los dos archivos.
 - **ZAP no entiende las reglas de la clínica.** Por eso la matriz de accesos y las pruebas de integración comprueban quién puede ver y cambiar qué.
 - **Un análisis sin alertas no demuestra que no haya vulnerabilidades.** Dice que estas reglas, en esta versión, no encontraron ninguna.
 - **Cuatro reglas activas no enviaron peticiones** (10058, 40044, 90023 y 90024), porque no encontraron a qué aplicarse: la API no recibe XML ni formularios, y sus parámetros no van cifrados.
