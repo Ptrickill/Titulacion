@@ -1,0 +1,75 @@
+name: Security
+
+# PRU-04 (RHE-64, CP-16): the active analysis with OWASP ZAP, only by hand ("Run workflow") and never a required check.
+# It attacks an application in Docker that it creates and removes: the command has no option to choose another target.
+#
+# This repository is public, and so are its logs, summaries and artifacts. The command prints only counts. The complete
+# report is uploaded only when it ends well: no high alert, every medium one with its decision, no 5xx, nothing left
+# unfinished and no secret in a file. Otherwise the detail is seen by running the same command on a machine.
+#
+# GitHub offers "Run workflow" once this file is in the default branch of the repository.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'smoke: four rules, to know that the tool works. complete: every rule'
+        type: choice
+        options: [smoke, complete]
+        default: smoke
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security
+  cancel-in-progress: false
+
+jobs:
+  zap:
+    name: ZAP (${{ matrix.analysis }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        analysis: [checks, public, reception, physiotherapist, patient, direction]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check the types
+        run: npm run zap:types
+
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+
+      # It generates the passwords and keys. No secret of the repository is used
+      - name: Analyze
+        run: npm run -s zap -- --role=${{ matrix.analysis }} ${{ inputs.mode == 'smoke' && '--smoke' || '' }}
+
+      - name: Summarize the results
+        if: ${{ !cancelled() }}
+        run: npm run -s zap:report >> "$GITHUB_STEP_SUMMARY"
+
+      # success(): with anything to correct, nothing is uploaded
+      - name: Upload the report
+        if: ${{ success() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: security-${{ inputs.mode }}-${{ matrix.analysis }}
+          path: |
+            frontend/zap-results/*-zap.html
+            frontend/zap-results/*-zap.json
+          if-no-files-found: ignore
+          retention-days: 14

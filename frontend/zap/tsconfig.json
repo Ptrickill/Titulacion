@@ -1,0 +1,5 @@
+/* Type check of the security analysis (npm run zap:types); Playwright compiles the tests on its own. */
+{
+  "extends": "../e2e/tsconfig.json",
+  "include": ["**/*.ts"]
+}
