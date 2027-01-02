@@ -9,6 +9,13 @@ spring:
     # Synthetic development data (db/dev-seed/R__dev_seed.sql), loaded only with this profile
     locations: classpath:db/migration,classpath:db/dev-seed
 
+# TEC-23: the documentation of the API, off in the common settings
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
 app:
   dev-seed:
     # Password of the seed accounts, from DEV_SEED_PASSWORD in .env; hashed with BCrypt at startup

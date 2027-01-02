@@ -34,6 +34,16 @@ class ProfileConfigurationTests {
         assertThat(load("application-test.yml").getProperty("spring.flyway.locations")).isNull();
     }
 
+    /** TEC-23: the documentation of the API is public when it is on, so only these profiles turn it on. */
+    @Test
+    void theApiDocumentationIsOffUnlessTheVariableOrTheDevAndTestProfilesTurnItOn() throws IOException {
+        for (String property : List.of("springdoc.api-docs.enabled", "springdoc.swagger-ui.enabled")) {
+            assertThat(load("application.yml").getProperty(property)).isEqualTo("${API_DOCS_ENABLED:false}");
+            assertThat(load("application-dev.yml").getProperty(property)).isEqualTo(true);
+            assertThat(load("application-test.yml").getProperty(property)).isEqualTo(true);
+        }
+    }
+
     private static PropertySource<?> load(String file) throws IOException {
         return new YamlPropertySourceLoader().load(file, new ClassPathResource(file)).getFirst();
     }

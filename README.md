@@ -99,6 +99,7 @@ Architecture overview (C4 Level 2, containers):
    | `INITIAL_DIRECTOR_EMAIL`, `INITIAL_DIRECTOR_PASSWORD` | Initial operations director account, created only while no active director exists (MEJ-05) |
    | `ANTHROPIC_API_KEY` | Claude API key for the AI session summaries (HU-16). Optional: when empty, the assistant shows as unavailable and nothing is sent. Model, effort, timeout and token limit are `app.ai.*` in `application.yml` |
    | `CORS_ALLOWED_ORIGINS` | Comma-separated allowed origins |
+   | `API_DOCS_ENABLED` | `true` publishes the API documentation (`/swagger-ui.html`, `/v3/api-docs`) without a session. Off by default, when both answer 404; the `dev` profile always turns it on |
    | `DEV_SEED_PASSWORD` | Password of the synthetic seed accounts (dev profile only, see [Development data](#development-data-dev-profile)) |
    | `MAIL_FROM`, `APP_FRONTEND_URL` | Sender of the account emails and the public frontend URL their links point to |
    | `MAIL_TRANSPORT` | How the account emails leave: `smtp` (default, also when empty) or `api` (Resend's HTTP API, production; see `docs/deployment/correo.md`) |
@@ -126,7 +127,7 @@ Architecture overview (C4 Level 2, containers):
    ```
 
    - Health: <http://localhost:8080/actuator/health>
-   - OpenAPI UI: <http://localhost:8080/swagger-ui.html> (public; use **Authorize** with the token from `POST /api/auth/login`)
+   - OpenAPI UI: <http://localhost:8080/swagger-ui.html> (only with the `dev` profile or `API_DOCS_ENABLED=true`; otherwise 404. Use **Authorize** with the token from `POST /api/auth/login`)
    - On start, if no active operations director exists, the account from `INITIAL_DIRECTOR_EMAIL` / `INITIAL_DIRECTOR_PASSWORD` is created, already activated. The operations director registers the rest of the staff, including the reception (role `ADMINISTRATOR`, MEJ-05), which registers the patients
 
 4. **Frontend.** In a second terminal:

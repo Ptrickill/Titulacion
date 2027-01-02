@@ -103,7 +103,8 @@ class RenderBlueprintTests {
         assertThat(environments.stream().flatMap(environment -> services(environment).stream())
                 .filter(service -> service.containsKey("envVars"))
                 .flatMap(service -> envVars(service).stream()).map(variable -> variable.get("key")))
-                .doesNotContain("DEV_SEED_PASSWORD", "SPRING_PROFILES_ACTIVE", "CLINICAL_DATA_PREVIOUS_KEYS");
+                .doesNotContain("DEV_SEED_PASSWORD", "SPRING_PROFILES_ACTIVE", "CLINICAL_DATA_PREVIOUS_KEYS",
+                        "API_DOCS_ENABLED");
     }
 
     @Test

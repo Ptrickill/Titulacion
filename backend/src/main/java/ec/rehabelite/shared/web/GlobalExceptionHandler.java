@@ -5,9 +5,12 @@ import ec.rehabelite.shared.domain.ConflictException;
 import ec.rehabelite.shared.domain.ExternalServiceException;
 import ec.rehabelite.shared.domain.InvalidRequestException;
 import ec.rehabelite.shared.domain.ResourceNotFoundException;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSourceResolvable;
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
@@ -35,6 +39,9 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    /** SQLState of PostgreSQL for a text with a character that its encoding does not store. */
+    private static final String INVALID_CHARACTER = "22021";
 
     private record Message(String title, String detail) {
     }
@@ -59,6 +66,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
         problem.setTitle(messageFor(status).title());
         return problem;
+    }
+
+    /** The problem of a status with its own detail. */
+    private static ProblemDetail problem(HttpStatusCode status) {
+        return problem(status, messageFor(status).detail());
     }
 
     private static Message messageFor(HttpStatusCode status) {
@@ -99,9 +111,34 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     ProblemDetail handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        if (hasInvalidCharacter(ex)) {
+            // No constraint is involved: the text of the request cannot be stored nor searched
+            return problem(HttpStatus.BAD_REQUEST);
+        }
         // The driver message contains the offending values (personal data), so only the constraint name is logged
         log.warn("Data integrity violation: constraint={}", constraintName(ex));
         return problem(HttpStatus.CONFLICT, "La operación viola una restricción de integridad de los datos.");
+    }
+
+    /**
+     * Tomcat reads the query string and the form body when the first parameter is requested, already inside the
+     * controller's dispatch, and raises this exception when it cannot. It carries its own status: 400, or another
+     * 4xx such as 413.
+     */
+    @ExceptionHandler(InvalidParameterException.class)
+    ProblemDetail handleInvalidParameter(InvalidParameterException ex) {
+        HttpStatusCode status = HttpStatusCode.valueOf(ex.getErrorCode());
+        return status.is4xxClientError() ? problem(status) : handleUnexpected(ex);
+    }
+
+    /**
+     * A multipart body that cannot be read is an error of the request. A failure of the server, such as a temporary
+     * file that cannot be written, is still a 500. The parent class answers the 413 of a file over the limit.
+     */
+    @ExceptionHandler(MultipartException.class)
+    ProblemDetail handleMultipart(MultipartException ex) {
+        Optional<HttpStatusCode> status = MultipartFailures.clientStatus(ex);
+        return status.isPresent() ? problem(status.get()) : handleUnexpected(ex);
     }
 
     /**
@@ -120,7 +157,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         log.error("Unhandled exception errorId={} type={}", errorId, ex.getClass().getName());
         // Exception messages may carry personal data: the stack trace is only logged at DEBUG level
         log.debug("Stack trace for errorId={}", errorId, ex);
-        ProblemDetail problem = problem(HttpStatus.INTERNAL_SERVER_ERROR, messageFor(HttpStatus.INTERNAL_SERVER_ERROR).detail());
+        ProblemDetail problem = problem(HttpStatus.INTERNAL_SERVER_ERROR);
         problem.setProperty("errorId", errorId);
         return problem;
     }
@@ -170,6 +207,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             body = problem;
         }
         return super.handleExceptionInternal(ex, body, headers, statusCode, request);
+    }
+
+    private static boolean hasInvalidCharacter(Throwable ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sql && INVALID_CHARACTER.equals(sql.getSQLState())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String constraintName(Throwable ex) {

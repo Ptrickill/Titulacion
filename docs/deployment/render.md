@@ -75,7 +75,7 @@ El dominio es `rehabeliteec.com`, registrado en Cloudflare el 22/12/2026. Cada s
 
 ## Variables
 
-Ningún valor real va en el repositorio. Los secretos son `sync: false` (Render los pide) o los genera Render (`generateValue`). `RenderBlueprintTests` falla si un secreto aparece con un valor escrito, si falta alguno o si aparece `DEV_SEED_PASSWORD`, `SPRING_PROFILES_ACTIVE` o `CLINICAL_DATA_PREVIOUS_KEYS`. La imagen fija el perfil `prod`; **nunca se activa `dev`** en Render.
+Ningún valor real va en el repositorio. Los secretos son `sync: false` (Render los pide) o los genera Render (`generateValue`). `RenderBlueprintTests` falla si un secreto aparece con un valor escrito, si falta alguno o si aparece `DEV_SEED_PASSWORD`, `SPRING_PROFILES_ACTIVE`, `CLINICAL_DATA_PREVIOUS_KEYS` o `API_DOCS_ENABLED`. La imagen fija el perfil `prod`; **nunca se activa `dev`** en Render.
 
 | Variable | Origen | Cómo obtenerla |
 |---|---|---|
@@ -94,6 +94,8 @@ Ningún valor real va en el repositorio. Los secretos son `sync: false` (Render 
 | `NODE_VERSION` (frontend) | `22` | Fija, la misma versión que la CI. |
 
 `PORT` la pone Render (10000) y el backend la lee (`server.port`).
+
+**`API_DOCS_ENABLED` no se define en Render (TEC-23):** sin ella, la documentación de la API está apagada en los dos entornos. Para consultarla, arrancar el backend en la computadora con el perfil `dev`.
 
 ## Frontend: rutas y cabeceras
 
@@ -286,4 +288,5 @@ Si hiciera falta conservar los datos: antes del vencimiento, agregar temporalmen
 - **Sin secretos en el repositorio:** los dos Blueprints no tienen ningún valor secreto, y `RenderBlueprintTests` lo comprueba.
 - **Sin secretos en los logs:** ni la URL de la base, ni las claves, ni los correos (`LogPrivacyIntegrationTests`, `RenderDatabaseUrlTests`).
 - **`CLINICAL_DATA_KEY`:** una por entorno, generada localmente, guardada primero en la bóveda de la clínica y nunca en el mismo lugar que los respaldos de la base ([cifrado.md](cifrado.md)).
+- **Documentación de la API apagada (TEC-23):** `/swagger-ui.html` y `/v3/api-docs` del backend responden 404. Comprobarlo después de cada despliegue que cambie la configuración: `curl.exe -s -o NUL -w "%{http_code}" https://rehab-elite-api-pruebas.onrender.com/v3/api-docs` debe escribir `404`.
 - **Transferencia internacional:** la base y los servicios están en Estados Unidos (`virginia`). Render es encargado del tratamiento: ver [lopdp.md](../compliance/lopdp.md).

@@ -11,6 +11,13 @@ spring:
         # Lets tests count the SQL statements of a request (HU-09: the clinical record view has no N+1)
         generate_statistics: true
 
+# TEC-23: the tests check the documentation of the API, off in the common settings
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
 logging:
   level:
     # With statistics on, Hibernate logs a summary per session at INFO; keep the test output quiet
